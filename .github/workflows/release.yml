@@ -37,13 +37,13 @@ jobs:
             display_os: macos
             display_arch: x86_64
             target: darwin/amd64
-            runner: macos-14
+            runner: macos-15
           - os: darwin
             arch: arm64
             display_os: macos
             display_arch: arm64
             target: darwin/arm64
-            runner: macos-14
+            runner: macos-15
           - os: windows
             arch: amd64
             display_os: windows
@@ -83,6 +83,9 @@ jobs:
         shell: bash
         env:
           GOPRIVATE: github.com/ParallaxProtocol/*
+          # The cgo backend's oldest macOS, as when built on macos-14, where
+          # the runner's own version would be taken otherwise
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
           make prlx-gui-package \
             GOOS="${{ matrix.os }}" GOARCH="${{ matrix.arch }}" \

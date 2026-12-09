@@ -87,7 +87,7 @@ jobs:
   # read its memory, and one without it as the control; as the runner's
   # user, and as root, which shows the try is a real one
   macos-hardening:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -111,7 +111,7 @@ jobs:
   # on the runner's desktop, its backend signed with the hardened runtime
   # (make backend)
   macos-e2e:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
