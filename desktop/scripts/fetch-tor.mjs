@@ -11,8 +11,8 @@
 // 9329 8290) checked when the version was pinned. To move to a newer one,
 // check that file's signature and copy its expert bundles' lines here.
 //
-// The Tor Project builds no bundle for Linux on arm64: that build has no
-// Tor of its own and uses the one running on the computer.
+// The app ships no Tor for Linux on arm64: that build uses the one running
+// on the computer.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -20,12 +20,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const RELEASE = "15.0.25"; // Tor 0.4.9.14
+const RELEASE = "16.0.4"; // Tor 0.4.9.18
 const BUNDLES = {
-  "linux-amd64": ["linux-x86_64", "19cf18726eecb362e0f21d27afa9ea9efe5da928bfdfbb1ceb5fe54519e87f4a"],
-  "darwin-amd64": ["macos-x86_64", "e1ae4d4a734d28bb590839188511deb3cebc26fcbce9df66d01b2c452060fe95"],
-  "darwin-arm64": ["macos-aarch64", "a3febb6179152b0b4f56a0f5cc57bf5cc8ecef7db35e7c3e9d5a044c8158c26c"],
-  "windows-amd64": ["windows-x86_64", "c1988c701de2f24f7d098d1d6d7f507b58f27740d097f29c246e0524d639b252"],
+  "linux-amd64": ["linux-x86_64", "a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7"],
+  "darwin-amd64": ["macos-x86_64", "ef8d2b4e251b4649816caccac4b1006c0b44aa1d61ee7f08f3e10bb7724a6fd0"],
+  "darwin-arm64": ["macos-aarch64", "cad68d130daeaa24a10a6dd3c42174f5c20cbc0a91e84a9e0a88422fafebf0c8"],
+  "windows-amd64": ["windows-x86_64", "a604c095282582fb7a466a47c945715f0ea148cbe8bbfe71a070970c702dbbd9"],
 };
 // What is kept of the bundle's tor/ folder: the executable and its libraries
 const KEEP = /^(tor|tor\.exe|lib.*\.(so[.0-9]*|dylib))$/;
@@ -54,13 +54,19 @@ fs.mkdirSync(cache, { recursive: true });
 const archive = path.join(cache, name);
 const hash = (file) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 if (!fs.existsSync(archive) || hash(archive) !== sha256) {
-  const url = `https://dist.torproject.org/torbrowser/${RELEASE}/${name}`;
-  console.log(`Downloading ${url}`);
-  const res = await fetch(url);
-  if (!res.ok) {
+  // dist keeps only the newest releases; the archive keeps them all
+  let res;
+  for (const site of [
+    "https://dist.torproject.org/torbrowser",
+    "https://archive.torproject.org/tor-package-archive/torbrowser",
+  ]) {
+    const url = `${site}/${RELEASE}/${name}`;
+    console.log(`Downloading ${url}`);
+    res = await fetch(url);
+    if (res.ok) break;
     console.error(`${url}: HTTP ${res.status}`);
-    process.exit(1);
   }
+  if (!res.ok) process.exit(1);
   fs.writeFileSync(archive, Buffer.from(await res.arrayBuffer()));
 }
 const got = hash(archive);
