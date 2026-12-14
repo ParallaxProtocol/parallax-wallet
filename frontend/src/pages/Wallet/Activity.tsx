@@ -52,6 +52,7 @@ import { usePopup } from "../../components/ui/popup";
 import { Hex, Party, Unfold } from "../Overview/parts";
 import { NODE_ICON } from "../../components/shell/NodeBar";
 import { ReplaceModal } from "./Replace";
+import { confirmationsOf, FINAL_DEPTH } from "../../lib/finality";
 
 export type Activity = {
   /** The row's key, and what opens it: the transaction's hash, or a mined block's. */
@@ -507,9 +508,16 @@ function HistoryList({
                 onToggle={onToggle}
                 details={details[it.a.hash]}
                 // What a row shows of the head: a reward's maturity until it's
-                // spendable, an opened one's confirmations. Others get none, so
-                // a new block doesn't draw them all again
-                head={opened === it.a.key ? head : it.a.mined ? Math.min(head, it.a.mined.maturesAt ?? 0) : 0}
+                // spendable, an opened one's confirmations, a recent one's way
+                // to final. Past those it stops moving, so a new block doesn't
+                // draw every row again
+                head={
+                  opened === it.a.key
+                    ? head
+                    : it.a.mined
+                      ? Math.min(head, it.a.mined.maturesAt ?? 0)
+                      : Math.min(head, it.a.block + FINAL_DEPTH - 1)
+                }
                 now={nowFor(it.a.time, now)}
                 arrive={intro}
                 // The panel's corners, which its hover and opened backgrounds keep within; a hairline between rows
@@ -1320,6 +1328,18 @@ export const ActivityRow = memo(function ActivityRow({
           <div className="flex items-center gap-2 font-medium">
             {a.cancel ? t(a.pending ? "wallet.kind.cancelling" : "wallet.kind.cancelled") : t(`wallet.kind.${a.kind}`)}
             {a.failed && <Pill tone="critical">{t("wallet.tx.status.failed")}</Pill>}
+            {!a.pending &&
+              !a.failed &&
+              a.kind !== "mined" &&
+              confirmationsOf(a.block, head) < FINAL_DEPTH &&
+              head > 0 && (
+                <Pill tone="info" className="tabular-nums">
+                  {t("wallet.tx.finalizing", {
+                    n: formatInt(confirmationsOf(a.block, head)),
+                    total: formatInt(FINAL_DEPTH),
+                  })}
+                </Pill>
+              )}
           </div>
           <div className="truncate text-sm text-muted-foreground tabular-nums">
             {a.pending ? t("wallet.inPool") : t("wallet.inBlock", { block: formatInt(a.block) })}
@@ -1422,18 +1442,30 @@ function ActivityDetails({
   }
 
   const pending = d.status === "pending";
-  const confirmations = pending || head < d.block ? 0 : head - d.block + 1;
+  const confirmations = pending ? 0 : confirmationsOf(d.block, head);
+  const final = confirmations >= FINAL_DEPTH;
   const used = d.gasLimit > 0 ? Math.round((d.gasUsed / d.gasLimit) * 100) : 0;
   return (
     <div className={`flex flex-col gap-3 ${inset}`}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        {/* Confirmed, the pill counts its confirmations */}
-        <Pill
-          tone={pending ? "info" : d.status === "failed" ? "critical" : cancel ? "neutral" : "good"}
-          className="tabular-nums"
-        >
-          {d.status === "success" ? tn("wallet.tx.confirmations", confirmations) : t(`wallet.tx.status.${d.status}`)}
-        </Pill>
+        {/* In a block, the pill says how close to final it is, then that it
+            is and how deep: green only once a reorg can't undo it */}
+        {d.status === "success" && !final ? (
+          <Tooltip content={t("wallet.tx.finalizingTip")}>
+            <Pill tone={cancel ? "neutral" : "info"} className="tabular-nums">
+              {t("wallet.tx.finalizing", { n: formatInt(confirmations), total: formatInt(FINAL_DEPTH) })}
+            </Pill>
+          </Tooltip>
+        ) : (
+          <Pill
+            tone={pending ? "info" : d.status === "failed" ? "critical" : cancel ? "neutral" : "good"}
+            className="tabular-nums"
+          >
+            {d.status === "success"
+              ? `${t("wallet.tx.final")} · ${tn("wallet.tx.confirmations", confirmations)}`
+              : t(`wallet.tx.status.${d.status}`)}
+          </Pill>
+        )}
         {!pending && (
           <span className="ml-auto text-muted-foreground tabular-nums">
             {new Date(d.timestamp * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "medium" })}
