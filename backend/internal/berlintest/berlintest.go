@@ -24,7 +24,11 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/kernel"
 	"github.com/ParallaxProtocol/parallax/v2/kernel/chainparams"
 	"github.com/ParallaxProtocol/parallax/v2/kernel/xhash"
+	"github.com/ParallaxProtocol/parallax/v2/node"
+	fullnode "github.com/ParallaxProtocol/parallax/v2/node/fullnode"
+	"github.com/ParallaxProtocol/parallax/v2/node/nodeconfig"
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
+	"github.com/ParallaxProtocol/parallax/v2/rpc"
 	"github.com/ParallaxProtocol/parallax/v2/script"
 	"github.com/ParallaxProtocol/parallax/v2/util"
 	"github.com/ParallaxProtocol/parallax/v2/validation"
@@ -188,4 +192,50 @@ func (c *Chain) Times(block *types.Block, n int) []uint64 {
 		h = c.BC.GetHeader(h.ParentHash, h.Number.Uint64()-1)
 	}
 	return out
+}
+
+// Node is a full node running the Berlin chain in-process, for what goes
+// through the node's RPC (eth_call with state overrides, eth_estimateGas):
+// its blocks are built with Chain, which wraps its blockchain.
+type Node struct {
+	Stack *node.Node
+	Prl   *fullnode.Parallax
+	RPC   *rpc.Client
+	*Chain
+}
+
+// StartNode starts a private node (no peers, no discovery, any port) on
+// a Berlin genesis on chainID holding alloc, with proof of work faked.
+func StartNode(t testing.TB, chainID uint64, alloc validation.GenesisAlloc) *Node {
+	t.Helper()
+	g := Genesis(chainID, alloc)
+	p2p := node.DefaultConfig.P2P
+	p2p.ListenAddr = "127.0.0.1:0"
+	p2p.NoDiscovery = true
+	p2p.DNSSeeds = nil
+	p2p.MaxPeers = 0
+	stack, err := node.New(&node.Config{DataDir: t.TempDir(), P2P: p2p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stack.Close() })
+	cfg := nodeconfig.Defaults
+	cfg.Genesis = g
+	cfg.NetworkId = chainID
+	cfg.XHash.PowMode = xhash.ModeFake
+	// The wallet's node and the reference relayer raise the fee cap (§3)
+	cfg.RPCTxFeeCap = 5
+	prl, err := fullnode.New(stack, &cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stack.Start(); err != nil {
+		t.Fatal(err)
+	}
+	c, err := stack.Attach()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	return &Node{Stack: stack, Prl: prl, RPC: c, Chain: Wrap(t, prl.BlockChain(), g)}
 }

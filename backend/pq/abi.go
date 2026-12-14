@@ -67,7 +67,17 @@ const verifierABIJSON = `[
 {"type":"function","name":"keyLength","stateMutability":"pure","inputs":[],"outputs":[{"name":"","type":"uint256"}]}
 ]`
 
+// harnessABIJSON is DryRunHarness's (contracts repo src/DryRunHarness.sol).
+const harnessABIJSON = `[
+{"type":"function","name":"run","stateMutability":"nonpayable","inputs":[
+ {"name":"factory","type":"address"},{"name":"deployCall","type":"bytes"},{"name":"value","type":"uint256"},{"name":"executes","type":"bytes[]"}],
+ "outputs":[{"name":"account","type":"address"},
+  {"name":"deployed","type":"tuple","components":[{"name":"ok","type":"bool"},{"name":"ret","type":"bytes"}]},
+  {"name":"results","type":"tuple[]","components":[{"name":"ok","type":"bool"},{"name":"ret","type":"bytes"}]}]}
+]`
+
 var (
+	HarnessABI  = mustABI(harnessABIJSON)
 	AccountABI  = mustABI(accountABIJSON)
 	FactoryABI  = mustABI(factoryABIJSON)
 	VerifierABI = mustABI(verifierABIJSON)
