@@ -5,10 +5,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -141,7 +143,7 @@ func TestTorHTTPFailsClosed(t *testing.T) {
 
 	tc := NewTorController(t.TempDir())
 	defer tc.Close()
-	hc := tc.HTTPClient()
+	hc := tc.HTTPClient(PurposeAssistant, 0)
 	tc.Apply(GUIConfig{Tor: true, TorSystem: true, Proxy: closedPort(t)})
 	// The first look for Tor runs in the background: wait for its answer
 	deadline := time.Now().Add(5 * time.Second)
@@ -195,7 +197,7 @@ func TestTorBundled(t *testing.T) {
 	if _, err := tc.Route(ctx); err != nil {
 		t.Fatal(err)
 	}
-	resp, err := tc.HTTPClient().Get("https://check.torproject.org/api/ip")
+	resp, err := tc.HTTPClient(PurposeAssistant, 0).Get("https://check.torproject.org/api/ip")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,5 +240,78 @@ func TestTorVersion(t *testing.T) {
 	}
 	if got := torVersion(mute); got != "" {
 		t.Fatalf("torVersion(failing) = %q", got)
+	}
+}
+
+// TestHTTPTimeouts: a server that accepts and never answers can't hold
+// one of the app's requests forever, nor can a slow one past the client's
+// own timeout (B5).
+func TestHTTPTimeouts(t *testing.T) {
+	stall := make(chan struct{})
+	defer close(stall)
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-stall:
+		case <-r.Context().Done():
+		}
+	})}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go srv.Serve(l)
+	defer srv.Close()
+	url := "http://" + l.Addr().String() + "/"
+
+	saved := httpHeaderTimeout
+	httpHeaderTimeout = 300 * time.Millisecond
+	directOnce = sync.Once{}
+	t.Cleanup(func() { httpHeaderTimeout = saved; directOnce = sync.Once{} })
+
+	tc := NewTorController(t.TempDir())
+	defer tc.Close()
+	start := time.Now()
+	if resp, err := tc.HTTPClient(PurposeUpdates, 0).Get(url); err == nil {
+		resp.Body.Close()
+		t.Fatal("a server that never answers was answered")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("the header timeout took %v", d)
+	}
+	httpHeaderTimeout = time.Hour
+	directOnce = sync.Once{}
+	start = time.Now()
+	if resp, err := tc.HTTPClient(PurposeAssistant, 200*time.Millisecond).Get(url); err == nil {
+		resp.Body.Close()
+		t.Fatal("the client's timeout didn't apply")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("the client timeout took %v", d)
+	}
+}
+
+// TestTorPurposesIsolated: each purpose goes by its own SOCKS
+// credentials, hence its own Tor circuits (B5).
+func TestTorPurposesIsolated(t *testing.T) {
+	tc := NewTorController(t.TempDir())
+	defer tc.Close()
+	creds := map[string]string{}
+	for _, p := range []string{PurposeUpdates, PurposeAssistant, PurposeRelayer("a.onion"), PurposeRelayer("b.example")} {
+		tr := tc.transport("127.0.0.1:9050", p)
+		if tr != tc.transport("127.0.0.1:9050", p) {
+			t.Fatalf("%s: a new transport for each request", p)
+		}
+		u, err := tr.Proxy(&http.Request{URL: &url.URL{Scheme: "https", Host: "x"}})
+		if err != nil || u == nil || u.User == nil {
+			t.Fatalf("%s: no SOCKS credentials", p)
+		}
+		pw, _ := u.User.Password()
+		if other, dup := creds[pw]; dup {
+			t.Fatalf("%s shares circuits with %s", p, other)
+		}
+		creds[pw] = p
+		if tr.ResponseHeaderTimeout == 0 {
+			t.Fatalf("%s: no header timeout", p)
+		}
 	}
 }

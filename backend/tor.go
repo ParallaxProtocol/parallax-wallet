@@ -119,7 +119,7 @@ type TorController struct {
 	changed   chan struct{} // closed and replaced on every change of st
 	emitter   func(TorStatus)
 	onRoute   func() // Tor ready on a new route (rerouteNode, app.go)
-	// The transports the app's requests go by, one per SOCKS port
+	// The transports the app's requests go by, one per SOCKS port and purpose
 	transports map[string]*http.Transport
 }
 
@@ -314,18 +314,43 @@ func (t *TorController) Route(ctx context.Context) (torRoute, error) {
 	}
 }
 
-// HTTPClient is the client the app's own requests go by: through Tor
-// while the switch is on, waiting for Tor to be ready and failing if it
-// isn't, never going out directly; directly while it's off.
-func (t *TorController) HTTPClient() *http.Client {
-	return &http.Client{Transport: torTransport{t}}
+// What the app's own requests are for. Each purpose goes over Tor
+// circuits of its own (B5): the update check can't be linked to the
+// assistant's lookups, nor one relayer's traffic to another's.
+const (
+	PurposeUpdates   = "updates"
+	PurposeAssistant = "assistant"
+)
+
+// PurposeRelayer is the purpose of the requests to one relay service.
+func PurposeRelayer(host string) string { return "relayer/" + host }
+
+// Timeouts every request of the app's own has, whatever its client's
+// overall Timeout: connecting (through Tor, a circuit can take a while),
+// and the server's answer starting. A server that accepts and never
+// answers can't hold a request forever (B5).
+var (
+	httpDialTimeout   = 60 * time.Second
+	httpHeaderTimeout = 90 * time.Second
+)
+
+// HTTPClient is a client for the app's own requests for purpose: through
+// Tor while the switch is on, waiting for Tor to be ready and failing if
+// it isn't, never going out directly; directly while it's off. timeout
+// bounds a whole request, body included; 0 leaves only the connect and
+// first-answer timeouts, for downloads.
+func (t *TorController) HTTPClient(purpose string, timeout time.Duration) *http.Client {
+	return &http.Client{Transport: torTransport{t: t, purpose: purpose}, Timeout: timeout}
 }
 
-type torTransport struct{ t *TorController }
+type torTransport struct {
+	t       *TorController
+	purpose string
+}
 
 func (tt torTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !tt.t.Enabled() {
-		return http.DefaultTransport.RoundTrip(req)
+		return directTransport().RoundTrip(req)
 	}
 	route, err := tt.t.Route(req.Context())
 	if err != nil {
@@ -334,31 +359,50 @@ func (tt torTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		return nil, err
 	}
-	return tt.t.transport(route.SOCKS).RoundTrip(req)
+	return tt.t.transport(route.SOCKS, tt.purpose).RoundTrip(req)
 }
 
-// transport is the HTTP transport through the SOCKS port socks. Its
-// credentials set the app's requests apart from the node's peers, onto
-// circuits of their own (Tor isolates streams by SOCKS credentials); names
-// are resolved by Tor, at the exit.
-func (t *TorController) transport(socks string) *http.Transport {
+var (
+	directOnce sync.Once
+	direct     *http.Transport
+)
+
+// directTransport is Go's default transport with the app's timeouts.
+func directTransport() *http.Transport {
+	directOnce.Do(func() {
+		direct = http.DefaultTransport.(*http.Transport).Clone()
+		direct.DialContext = (&net.Dialer{Timeout: httpDialTimeout, KeepAlive: 30 * time.Second}).DialContext
+		direct.ResponseHeaderTimeout = httpHeaderTimeout
+	})
+	return direct
+}
+
+// transport is the HTTP transport through the SOCKS port socks for
+// purpose. Its credentials set these requests apart from the node's peers
+// and from every other purpose's, onto circuits of their own (Tor
+// isolates streams by SOCKS credentials); names are resolved by Tor, at
+// the exit.
+func (t *TorController) transport(socks, purpose string) *http.Transport {
+	key := socks + "\x00" + purpose
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if tr, ok := t.transports[socks]; ok {
+	if tr, ok := t.transports[key]; ok {
 		return tr
 	}
 	tr := &http.Transport{
 		Proxy: http.ProxyURL(&url.URL{
 			Scheme: "socks5h",
 			Host:   socks,
-			User:   url.UserPassword("parallax-wallet", "app"),
+			User:   url.UserPassword("parallax-wallet", "app/"+purpose),
 		}),
-		ForceAttemptHTTP2:   true,
-		MaxIdleConns:        10,
-		IdleConnTimeout:     90 * time.Second,
-		TLSHandshakeTimeout: 30 * time.Second,
+		DialContext:           (&net.Dialer{Timeout: httpDialTimeout, KeepAlive: 30 * time.Second}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          10,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   30 * time.Second,
+		ResponseHeaderTimeout: httpHeaderTimeout,
 	}
-	t.transports[socks] = tr
+	t.transports[key] = tr
 	return tr
 }
 

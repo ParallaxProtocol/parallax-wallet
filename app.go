@@ -155,7 +155,7 @@ func (a *App) startup(ctx context.Context) {
 			Wallet:   a.wallet,
 			Contacts: a.contacts,
 			Logs:     a.logs,
-			HTTP:     a.tor.HTTPClient(),
+			HTTP:     a.tor.HTTPClient(backend.PurposeAssistant, 60*time.Second),
 			Tor:      a.tor,
 		})
 		a.mcp.SetEmitter(func(st backend.MCPStatus) {
@@ -181,7 +181,8 @@ func (a *App) startup(ctx context.Context) {
 
 	// Auto-updater: check for new releases on startup and periodically.
 	backend.CleanupOldBinary()
-	a.updater = backend.NewUpdater(a.tor.HTTPClient())
+	// No overall timeout: a release downloads for as long as it takes
+	a.updater = backend.NewUpdater(a.tor.HTTPClient(backend.PurposeUpdates, 0))
 	a.updater.SetEmitter(func(p backend.UpdateProgress) {
 		a.events.emit("update-progress", p)
 	})
