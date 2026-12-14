@@ -7,6 +7,9 @@ import { FindAccounts } from "./Find";
 import { FindHardwareAccounts } from "./Hardware";
 import { DEVICE_NAME } from "../../../components/hardware/Device";
 import { DrillIn } from "./flow";
+import { UpgradeQuantumSafe } from "./UpgradeQuantumSafe";
+import { useNavigate } from "react-router-dom";
+import { useSettingsSheet } from "../../../lib/settingsSheet";
 
 /**
  * AccountPage is a page the Accounts section drills into: adding accounts,
@@ -70,9 +73,30 @@ export function AccountPage({ page, onLeave }: { page: SettingsPage; onLeave: ()
       </DrillIn>
     );
   }
+  if (page.kind === "accounts.upgradePQ") return <Upgrade parent={parent} onLeave={onLeave} />;
   return (
     <DrillIn title={t("wallet.accounts.createTitle")} parent={parent} onLeave={onLeave}>
       <AddAccounts onLeave={onLeave} onDone={onLeave} />
+    </DrillIn>
+  );
+}
+
+/** Upgrade is the upgrade to a quantum-safe account, ending on the Quantum-safe page. */
+function Upgrade({ parent, onLeave }: { parent: string; onLeave: () => void }) {
+  const t = useT();
+  const navigate = useNavigate();
+  const sheet = useSettingsSheet();
+  return (
+    <DrillIn title={t("pq.upgrade.title")} parent={parent} onLeave={onLeave}>
+      <UpgradeQuantumSafe
+        lead={t("pq.upgrade.title")}
+        onBack={onLeave}
+        onDone={() => {
+          onLeave();
+          sheet.setOpen(false);
+          navigate("/quantum-safe");
+        }}
+      />
     </DrillIn>
   );
 }

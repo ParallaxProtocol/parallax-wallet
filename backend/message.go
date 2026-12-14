@@ -239,6 +239,8 @@ func (w *Wallet) signMessage(acc wallet.Account, message, password string) (Sign
 	}
 	id := messageID(message)
 	logging.Info("Signed a message", "address", acc.Address, "id", id)
+	// Its public key is out now: an upgrade moves it first (§10.1)
+	w.NoteExposed(acc.Address)
 	return SignedMessage{
 		Address: acc.Address.Hex(), Message: message, Signature: encodeSignature(sig),
 		ID: id, Fingerprint: Fingerprint(id),

@@ -655,6 +655,14 @@ func (w *Wallet) PQRefresh(password string) error {
 			}
 		}
 	}
+	// A move of plain accounts into one of them, a step further
+	if store.Migration != nil && store.Migration.Stage != MoveDone {
+		if err := w.moveStep(sc, &store, password); err != nil {
+			errs = append(errs, fmt.Errorf("move: %w", err))
+		}
+	}
+	// LAX that reached a retired account later: offered to move
+	w.noticeRetired(sc, store.Retired)
 	if err := w.savePQLocked(store); err != nil {
 		return err
 	}

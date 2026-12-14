@@ -21,6 +21,7 @@ import { Address } from "../Wallet/common";
 import { PQPayments, PQSend } from "./Send";
 import { RelayServices } from "./Relays";
 import { PQActivity } from "./Activity";
+import { MoveProgress, useMove } from "./Move";
 
 const LAX_DECIMALS = 18;
 /** How often the page brings the accounts up to date: deposits swept, activations shown. */
@@ -57,6 +58,7 @@ function rememberSender(id: string, s: Sender) {
 export default function QuantumSafePage() {
   const t = useT();
   const stagger = useStagger();
+  const move = useMove();
   const [accounts, setAccounts] = useState<PQAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -95,6 +97,12 @@ export default function QuantumSafePage() {
         </div>
       </div>
       {error && <Notice tone="critical">{error}</Notice>}
+      {move && move.stage !== "done" && (
+        <div className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">{t("pq.move.title")}</h2>
+          <MoveProgress move={move} />
+        </div>
+      )}
       {accounts === null && !error && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
       {accounts?.length === 0 && <Notice tone="info">{t("pq.none")}</Notice>}
       <motion.div {...stagger} className="flex flex-col gap-5">

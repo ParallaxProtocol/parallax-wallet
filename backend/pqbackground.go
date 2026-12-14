@@ -51,6 +51,8 @@ type BackgroundEvent struct {
 	Kind     string `json:"kind"`
 	Account  string `json:"account"` // its id
 	ValueWei string `json:"valueWei,omitempty"`
+	// Address is the retired account LAX reached ("retired")
+	Address string `json:"address,omitempty"`
 }
 
 // bgDeposit is a deposit address and its key.
@@ -79,6 +81,7 @@ type background struct {
 	watched  []bgWatched
 	raws     [][]byte // gas-key transactions to send again
 	waiting  []string // accounts with payments waiting to be signed
+	moving   string   // the account a move into is paused while locked
 	told     map[string]bool
 	emit     func(BackgroundEvent)
 	cancel   context.CancelFunc
@@ -274,14 +277,32 @@ func (w *Wallet) refreshBackground(password string) error {
 		keep = append(keep, ba)
 	}
 
+	// Retired accounts: what reaches them waits for an unlock, to be moved;
+	// a move in progress waits for one too
+	w.pq.mu.Lock()
+	store, err := w.loadPQLocked()
+	w.pq.mu.Unlock()
+	if err != nil {
+		for _, k := range fresh {
+			k.Destroy()
+		}
+		return err
+	}
+	for _, r := range store.Retired {
+		watched = append(watched, bgWatched{id: r.Into, addrs: []util.Address{util.HexToAddress(r.Address)}})
+	}
+	moving := ""
+	if m := store.Migration; m != nil && m.Stage != MoveDone {
+		moving = m.Into
+	}
+
 	w.bg.mu.Lock()
 	for addr, k := range old {
 		if !used[addr] {
 			k.Destroy()
 		}
 	}
-	w.bg.accounts, w.bg.watched, w.bg.raws, w.bg.waiting = keep, watched, raws, waiting
-	w.bg.told = map[string]bool{}
+	w.bg.accounts, w.bg.watched, w.bg.raws, w.bg.waiting, w.bg.moving = keep, watched, raws, waiting, moving
 	w.bg.mu.Unlock()
 	return nil
 }
@@ -305,10 +326,10 @@ func (a *bgAccount) signSweep(d bgDeposit, tx *types.Transaction, chainID *big.I
 // waits for an unlock.
 func (w *Wallet) backgroundTick(ctx context.Context) {
 	w.bg.mu.Lock()
-	accounts, watched, raws, waiting := w.bg.accounts, w.bg.watched, w.bg.raws, w.bg.waiting
+	accounts, watched, raws, waiting, moving := w.bg.accounts, w.bg.watched, w.bg.raws, w.bg.waiting, w.bg.moving
 	emit := w.bg.emit
 	w.bg.mu.Unlock()
-	if len(accounts) == 0 && len(watched) == 0 && len(raws) == 0 && len(waiting) == 0 {
+	if len(accounts) == 0 && len(watched) == 0 && len(raws) == 0 && len(waiting) == 0 && moving == "" {
 		return
 	}
 	ec, _, chainID, done, err := w.pqNode()
@@ -318,18 +339,7 @@ func (w *Wallet) backgroundTick(ctx context.Context) {
 	defer done()
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	tell := func(key string, e BackgroundEvent) {
-		w.bg.mu.Lock()
-		first := !w.bg.told[key]
-		if w.bg.told == nil {
-			w.bg.told = map[string]bool{}
-		}
-		w.bg.told[key] = true
-		w.bg.mu.Unlock()
-		if first && emit != nil {
-			emit(e)
-		}
-	}
+	tell := w.tell
 
 	for _, raw := range raws {
 		tx := new(types.Transaction)
@@ -364,6 +374,33 @@ func (w *Wallet) backgroundTick(ctx context.Context) {
 	for _, id := range waiting {
 		tell("send:"+id, BackgroundEvent{Kind: "unlockToSend", Account: id})
 	}
+	// Locked mid-move: it pauses until the next unlock (W4)
+	if moving != "" {
+		tell("move:"+moving, BackgroundEvent{Kind: "unlockToFinishMove", Account: moving})
+	}
+}
+
+// tell tells the app of e once for key.
+func (w *Wallet) tell(key string, e BackgroundEvent) {
+	w.bg.mu.Lock()
+	if w.bg.told == nil {
+		w.bg.told = map[string]bool{}
+	}
+	first := !w.bg.told[key]
+	w.bg.told[key] = true
+	emit := w.bg.emit
+	w.bg.mu.Unlock()
+	if first && emit != nil {
+		emit(e)
+	}
+}
+
+// ResetTold lets what was told before be told again: as the wallet
+// unlocks, what still waits is news to whoever unlocked it.
+func (w *Wallet) ResetTold() {
+	w.bg.mu.Lock()
+	w.bg.told = nil
+	w.bg.mu.Unlock()
 }
 
 // backgroundSweep moves deposit d's balance, less its fee, into its

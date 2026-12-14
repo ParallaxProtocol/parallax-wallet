@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import {
   ArrowDownLeft,
@@ -13,9 +13,11 @@ import {
   Lock,
   Plus,
   OctagonAlert,
+  ShieldAlert,
+  ShieldCheck,
   TriangleAlert,
 } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, walletError, type WalletAccount } from "../../lib/api";
 import { formatBalanceAmount, formatInt, formatLax, sameAddress, shortHex } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
 import { STAGGER, useStagger } from "../../lib/motion";
@@ -48,6 +50,108 @@ export default function WalletPage() {
   if (!wallet.info.hasPassword) return null;
   // With no account the window is EmptyWallet's (App's Shell), not a page's
   return wallet.account ? <Overview /> : null;
+}
+
+/** How long "No rush" stays dismissed, per account (implementation plan §4.2). */
+const NUDGE_DISMISS_MS = 30 * 24 * 60 * 60 * 1000;
+const nudgeKey = (address: string) => `pq.nudge.${address.toLowerCase()}`;
+
+/**
+ * QuantumRow is the account card's row about quantum safety (implementation
+ * plan §4.2): an account that has sent, so its key is public, is asked to
+ * upgrade; one that never has is told there's no rush, which it can put
+ * away for 30 days. A retired account says where its LAX went, and offers
+ * to move what reached it since.
+ */
+function QuantumRow({
+  account,
+  balanceWei,
+  exposed,
+}: {
+  account: WalletAccount;
+  balanceWei: string;
+  exposed: boolean;
+}) {
+  const t = useT();
+  const navigate = useNavigate();
+  const [dismissed, setDismissed] = useState(() => {
+    const at = Number(localStorage.getItem(nudgeKey(account.address)) ?? 0);
+    return Date.now() - at < NUDGE_DISMISS_MS;
+  });
+  const [moving, setMoving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (account.watchOnly || account.hardware || balanceWei === "") return null;
+  const balance = BigInt(balanceWei);
+  if (account.retiredInto) {
+    if (balance === 0n) return null;
+    return (
+      <CardRow
+        tone="info"
+        icon={ShieldCheck}
+        title={t("pq.retired.arrived", { amount: `${formatLax(balanceWei, 6)} LAX` })}
+        desc={error ?? t("pq.retired.arrivedDesc")}
+        action={
+          <button
+            type="button"
+            className="btn btn-tinted"
+            disabled={moving}
+            onClick={async () => {
+              setMoving(true);
+              setError(null);
+              try {
+                await api.pqMoveRetired(account.address);
+              } catch (e) {
+                setError(walletError(e, t));
+              } finally {
+                setMoving(false);
+              }
+            }}
+          >
+            {t("pq.retired.move")}
+          </button>
+        }
+      />
+    );
+  }
+  if (balance === 0n) return null;
+  if (exposed) {
+    return (
+      <CardRow
+        tone="warn"
+        icon={ShieldAlert}
+        title={t("pq.nudge.exposed")}
+        desc={t("pq.nudge.exposedDesc")}
+        label={t("pq.nudge.exposed")}
+        onClick={() => navigate("/accounts/upgrade")}
+      />
+    );
+  }
+  if (dismissed) return null;
+  return (
+    <CardRow
+      tone="info"
+      icon={ShieldCheck}
+      title={t("pq.nudge.unexposed")}
+      desc={t("pq.nudge.unexposedDesc")}
+      action={
+        <span className="flex gap-2">
+          <button
+            type="button"
+            className="btn btn-flat"
+            onClick={() => {
+              localStorage.setItem(nudgeKey(account.address), String(Date.now()));
+              setDismissed(true);
+            }}
+          >
+            {t("pq.nudge.later")}
+          </button>
+          <button type="button" className="btn btn-tinted" onClick={() => navigate("/accounts/upgrade")}>
+            {t("pq.nudge.upgrade")}
+          </button>
+        </span>
+      }
+    />
+  );
 }
 
 /**
@@ -176,6 +280,11 @@ function Overview() {
                 detail={err}
               />
             )}
+            <QuantumRow
+              account={account}
+              balanceWei={view?.balanceWei ?? ""}
+              exposed={(view?.nonce ?? 0) > 0 || outgoing > 0 || !!account.signedMessage}
+            />
             {!account.backedUp &&
               (account.fromSeed ? (
                 <CardRow

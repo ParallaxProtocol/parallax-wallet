@@ -78,6 +78,16 @@ export function ShortAddress({ address }: { address: string }) {
   );
 }
 
+/** RetiredBadge marks a plain account whose LAX moved into a quantum-safe account. */
+export function RetiredBadge({ className = "" }: { className?: string }) {
+  const t = useT();
+  return (
+    <Tooltip content={t("pq.retired.desc")}>
+      <Pill className={`shrink-0 ${className}`}>{t("pq.retired")}</Pill>
+    </Tooltip>
+  );
+}
+
 /** WatchOnlyBadge marks an account whose key is on an offline signer. */
 export function WatchOnlyBadge({ className = "" }: { className?: string }) {
   const t = useT();
@@ -100,6 +110,7 @@ export function HardwareBadge({ kind, className = "" }: { kind: HardwareKind; cl
 
 /** AccountBadge is the badge an account's kind takes, if any: watch-only, or its hardware wallet. */
 export function AccountBadge({ account, className }: { account: WalletAccount; className?: string }) {
+  if (account.retiredInto) return <RetiredBadge className={className} />;
   if (account.watchOnly) return <WatchOnlyBadge className={className} />;
   if (account.hardware) return <HardwareBadge kind={account.hardware} className={className} />;
   return null;

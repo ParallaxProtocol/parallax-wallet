@@ -29,6 +29,7 @@ export type SettingsPage =
   /** Importing, at following a watch-only account (an offline signer's) */
   | { kind: "accounts.watch" }
   | { kind: "accounts.restorePQ" }
+  | { kind: "accounts.upgradePQ" }
   | { kind: "accounts.find"; seedId: string }
   /** Finding more of a hardware wallet's accounts ("" for those of no known wallet), on a device of its kind */
   | { kind: "accounts.findHardware"; device: HardwareKind; wallet: string };

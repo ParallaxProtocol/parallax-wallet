@@ -15,6 +15,7 @@ import {
   Trash2,
   Usb,
   X,
+  ShieldCheck,
 } from "lucide-react";
 import {
   api,
@@ -113,6 +114,17 @@ export function AccountsSettings() {
             chevron
           />
         </div>
+        {/* Moving plain accounts' LAX into a quantum-safe account (implementation plan §4.2) */}
+        {info.accounts.some((a) => !a.watchOnly && !a.hardware && !a.retiredInto) && (
+          <div className="border-t border-border">
+            <AddRow
+              icon={ShieldCheck}
+              label={t("pq.upgrade.title")}
+              onClick={() => drill({ kind: "accounts.upgradePQ" })}
+              chevron
+            />
+          </div>
+        )}
       </Panel>
 
       {info.seeds.length > 0 && (

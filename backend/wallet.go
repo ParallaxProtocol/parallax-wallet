@@ -110,6 +110,12 @@ type WalletAccount struct {
 	// (hardware.go)
 	Hardware     string `json:"hardware"`
 	HardwarePath string `json:"hardwarePath"`
+	// RetiredInto is the quantum-safe account (its id) this account's LAX
+	// moved into: it's retired, kept watched for what arrives later
+	RetiredInto string `json:"retiredInto,omitempty"`
+	// SignedMessage: it signed a message here, so its public key is out
+	// even if it never sent
+	SignedMessage bool `json:"signedMessage,omitempty"`
 	// HardwareWallet is the hardware wallet it is on (HardwareWalletInfo's
 	// ID), empty until a device that holds it has said which
 	HardwareWallet string `json:"hardwareWallet"`
@@ -214,6 +220,10 @@ type Wallet struct {
 	tokens  tokenMetaCache
 	// bg is the background signer (pqbackground.go)
 	bg background
+	// moveRelease lets the wallet lock itself again once a move into a
+	// quantum-safe account is done (pqmigrate.go)
+	moveMu      sync.Mutex
+	moveRelease func()
 
 	// damaged names the stores found damaged as the wallet opened, for
 	// the app to tell, until it has (sealed.go)

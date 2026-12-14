@@ -577,7 +577,35 @@ export type PQAccount = {
 };
 
 /** What the background signer did, or what waits for an unlock (backend/pqbackground.go). */
-export type BackgroundEvent = { kind: "swept" | "unlockToMove" | "unlockToSend"; account: string; valueWei?: string };
+export type BackgroundEvent = {
+  kind: "swept" | "unlockToMove" | "unlockToSend" | "unlockToFinishMove" | "retired";
+  account: string;
+  valueWei?: string;
+  /** The retired account LAX reached ("retired"). */
+  address?: string;
+};
+
+/** One account an upgrade can move (backend/pqmigrate.go). */
+export type PQMoveSource = {
+  address: string;
+  balanceWei: string;
+  /** It has sent before, or signed a message here: it moves first. */
+  exposed: boolean;
+  tokens: HistoryToken[];
+  staysBehind: { kind: "approval" | "operator" | "owner" | "role"; contract: string; other?: string }[];
+  /** A key this wallet holds: not watch-only, not on a device. */
+  movable: boolean;
+};
+
+export type PQMovePlan = { sources: PQMoveSource[]; feeWei: string; feeMaxWei: string };
+
+/** A move into a quantum-safe account, as its progress shows. */
+export type PQMove = {
+  into: string;
+  stage: "" | "activating" | "moving" | "finalizing" | "done";
+  sources: { address: string; state: "waiting" | "sent" | "mined" | "final"; valueWei: string }[];
+  confirmations: number;
+};
 
 /** Restoring a phrase's quantum-safe accounts: one in the wallet, or typed back (backend/pqrestore.go). */
 export type PQRestoreRequest = { seedId?: string; words?: string; passphrase?: string };
@@ -699,6 +727,10 @@ export type WalletAccount = {
   hardwarePath: string;
   /** The hardware wallet it is on (HardwareWalletInfo's id); "" until a device that holds it has said. */
   hardwareWallet: string;
+  /** The quantum-safe account (its id) this one's LAX moved into: retired. */
+  retiredInto?: string;
+  /** It signed a message here: its public key is out though it may never have sent. */
+  signedMessage?: boolean;
 };
 
 /** A hardware wallet the wallet has accounts of: the wallet a device holds, told apart by the address it derives first. */
@@ -1348,6 +1380,10 @@ export const api = {
     call<PQRestoreResult>("PQRestore", { seedId: "", words: "", passphrase: "", ...req }),
   pqCancelPending: (id: string) => call<SentTx>("PQCancelPending", id),
   pqSetBackground: (id: string, on: boolean) => call<void>("PQSetBackground", id, on),
+  pqMovePlan: (id: string) => call<PQMovePlan>("PQMovePlan", id),
+  pqMove: (id: string, sources: string[]) => call<PQMove>("PQMove", id, sources),
+  pqMoveStatus: () => call<PQMove>("PQMoveStatus"),
+  pqMoveRetired: (address: string) => call<SentTx>("PQMoveRetired", address),
   pqAccounts: () => call<PQAccount[]>("PQAccounts"),
   pqDepositAddress: (id: string, kind: PQDepositKind, name: string) =>
     call<PQDeposit>("PQDepositAddress", id, kind, name),

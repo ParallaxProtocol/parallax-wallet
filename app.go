@@ -246,7 +246,9 @@ func (a *App) walletOpened() {
 			logging.Warn("Failed to keep the logs", "err", err)
 		}
 	}
-	// The background signer's keys, for when it locks again
+	// What waits is news again to whoever unlocked; the background
+	// signer's keys, for when it locks again
+	a.wallet.ResetTold()
 	go a.wallet.BackgroundRefresh()
 	if err := a.wallet.OpenLogs(a.logs); err != nil {
 		logging.Warn("Failed to read back the earlier logs", "err", err)
@@ -946,6 +948,40 @@ func (a *App) PQRestore(req backend.PQRestoreRequest) (backend.PQRestoreResult, 
 func (a *App) PQCancelPending(id string) (backend.SentTx, error) {
 	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
 		return w.PQCancelPending(id, password)
+	})
+}
+
+// PQMovePlan lists what an upgrade into a quantum-safe account could move
+// (backend/pqmigrate.go).
+func (a *App) PQMovePlan(id string) (backend.PQMovePlan, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PQMovePlan{}, err
+	}
+	return w.PQMovePlan(id)
+}
+
+// PQMove starts moving plain accounts' LAX into a quantum-safe account.
+func (a *App) PQMove(id string, sources []string) (backend.PQMoveView, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQMoveView, error) {
+		return w.PQMove(id, sources, password)
+	})
+}
+
+// PQMoveStatus is the move in progress, or the last one.
+func (a *App) PQMoveStatus() (backend.PQMoveView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PQMoveView{}, err
+	}
+	return w.PQMoveStatus()
+}
+
+// PQMoveRetired moves what reached a retired account into its
+// quantum-safe account.
+func (a *App) PQMoveRetired(address string) (backend.SentTx, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
+		return w.PQMoveRetired(address, password)
 	})
 }
 

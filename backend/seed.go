@@ -977,6 +977,8 @@ func (w *Wallet) viewLocked(address string) WalletAccount {
 		Hardware:       hw.Device,
 		HardwarePath:   hw.Path,
 		HardwareWallet: hw.Wallet,
+		RetiredInto:    w.retiredInto(address),
+		SignedMessage:  w.signedHere(address),
 	}
 }
 

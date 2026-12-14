@@ -249,6 +249,65 @@ test("a pool address moves deposits while locked and keeps the app running in th
   await expect(page.getByText("Deposits wait until you next unlock the wallet.")).toBeVisible();
 });
 
+test("upgrades a plain account into a quantum-safe one, and retires it", async ({ page }) => {
+  test.setTimeout(300_000);
+  await nodeRunning(page);
+  const words = await call<string[]>(page, "PQNewWords");
+  await call(page, "PQCreate", { words: words.join(" "), confirmed: true, name: "Vault" });
+  // Savings, in the wallet too, has never sent: its key isn't public yet
+  await call(page, "WalletImportPrivateKey", OTHER.name, OTHER.key);
+  await sendRaw(page, FUNDED.address, OTHER.address, 20n);
+  const elsewhere = "0x000000000000000000000000000000000000dEaD";
+  const seal = async (n: number) => {
+    for (let i = 0; i < n; i++) await sendRaw(page, FUNDED.address, elsewhere, 1n);
+  };
+
+  await call(page, "WalletSelect", OTHER.address);
+  await page.reload();
+  await expect(page.getByText("No rush to upgrade")).toBeVisible();
+  await page.getByRole("button", { name: "Upgrade", exact: true }).click();
+
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: /Vault/ }).click();
+  await expect(page.getByText("Accounts to move")).toBeVisible();
+  // Every account with LAX is picked: Main stays here, it pays the blocks
+  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(2);
+  await page.getByRole("checkbox", { name: /^Main/ }).uncheck();
+  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText(/A mining pool paying an old address/)).toBeVisible();
+  const go = page.getByRole("button", { name: "Continue" });
+  await expect(go).toBeDisabled();
+  await page.getByText("I understand these stay with the old addresses").click();
+  await go.click();
+  await expect(page.getByText(/You'll move .* LAX from 1 accounts/)).toBeVisible();
+  await page.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Progress" })).toBeVisible();
+
+  // The chain goes on: activated, moved, final
+  for (let round = 0; round < 6; round++) {
+    await seal(12);
+    await call(page, "PQRefresh");
+    const st = await call<{ stage: string }>(page, "PQMoveStatus");
+    if (st.stage === "done") break;
+  }
+  expect((await call<{ stage: string }>(page, "PQMoveStatus")).stage).toBe("done");
+  const [acct] = await accounts(page);
+  expect(acct.state).toBe("deployed");
+  expect(await balance(page, acct.address)).toBeGreaterThan(19n * LAX);
+  expect(await balance(page, OTHER.address)).toBeLessThan(LAX / 100n);
+
+  // Retired, and what reaches it later is offered to move
+  await sendRaw(page, FUNDED.address, OTHER.address, 2n);
+  await call(page, "WalletSelect", OTHER.address); // balance() selected the account it watched
+  await page.reload();
+  await expect(page.getByText("Retired").first()).toBeVisible();
+  await expect(page.getByText(/arrived at this retired account/)).toBeVisible();
+  await page.getByRole("button", { name: "Move it" }).click();
+  await seal(1);
+  await expect.poll(() => balance(page, acct.address), { timeout: 30_000 }).toBeGreaterThan(21n * LAX);
+});
+
 test("keeps a list of relay services, refusing an address that isn't https or an onion service", async ({ page }) => {
   await goTo(page, "Quantum-safe");
   await expect(page.getByText("No relay service set up.")).toBeVisible();

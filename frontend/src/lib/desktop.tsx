@@ -138,10 +138,19 @@ export function DesktopBehaviors({
               ? (["received", t("notify.pq.unlockToMove", { amount }), t("notify.pq.unlockToMove.body")] as const)
               : e?.kind === "unlockToSend"
                 ? (["sent", t("notify.pq.unlockToSend"), t("notify.pq.unlockToSend.body")] as const)
-                : ([] as const);
+                : e?.kind === "unlockToFinishMove"
+                  ? (["sent", t("notify.pq.unlockToFinishMove"), t("notify.pq.unlockToFinishMove.body")] as const)
+                  : e?.kind === "retired"
+                    ? (["received", t("notify.pq.retired", { amount }), t("notify.pq.retired.body")] as const)
+                    : ([] as const);
         if (!kind) return;
-        push(kind, title, body, "/quantum-safe");
-        if (on.current) notify(title, body, () => go.current("/quantum-safe"));
+        // A retired account's LAX moves from its own card
+        const link =
+          e?.kind === "retired" && e.address
+            ? `/history?${new URLSearchParams({ account: e.address })}`
+            : "/quantum-safe";
+        push(kind, title, body, link);
+        if (on.current) notify(title, body, () => go.current(link));
       }),
     [t, push],
   );
