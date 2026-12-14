@@ -792,6 +792,69 @@ func (a *App) WalletRemove(address, password string) error {
 
 // WalletSummary reports an account's balance, the newest page of its
 // history and the transactions it has waiting in the pool.
+// PQNewWords makes a new quantum-safe account's 24-word phrase, stored
+// only once the account passes its checks (PQCreate).
+func (a *App) PQNewWords() ([]string, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return nil, err
+	}
+	return w.PQNewWords()
+}
+
+// PQCreate makes a quantum-safe account after its checks
+// (backend/pqaccount.go).
+func (a *App) PQCreate(req backend.PQCreateRequest) (backend.PQAccountView, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQAccountView, error) {
+		return w.PQCreate(req, password)
+	})
+}
+
+// PQAccounts lists the quantum-safe accounts.
+func (a *App) PQAccounts() ([]backend.PQAccountView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return nil, err
+	}
+	return w.PQAccounts()
+}
+
+// PQDepositAddress gives a quantum-safe account a deposit address:
+// "onetime" for an exchange or a one-off payment, "pool" for a mining pool.
+func (a *App) PQDepositAddress(id, kind, name string) (backend.PQDepositView, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQDepositView, error) {
+		return w.PQDepositAddress(id, kind, name, password)
+	})
+}
+
+// PQRefresh brings the quantum-safe accounts up to date with the chain:
+// marks and sweeps deposits, and shows an account once its activation is
+// final.
+func (a *App) PQRefresh() error {
+	_, err := withPassword(a, func(w *backend.Wallet, password string) (struct{}, error) {
+		return struct{}{}, w.PQRefresh(password)
+	})
+	return err
+}
+
+// PQActivationNeeded is what a first deposit must hold to activate the
+// account, in wei.
+func (a *App) PQActivationNeeded(id string) (string, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return "", err
+	}
+	return w.PQActivationNeeded(id)
+}
+
+// PQActivateFrom activates a quantum-safe account with a payment from one
+// of the wallet's plain accounts.
+func (a *App) PQActivateFrom(id, from, amountWei string) (backend.SentTx, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
+		return w.PQActivateFrom(id, from, amountWei, password)
+	})
+}
+
 // WalletNotices are the notifications kept across restarts: those that
 // need the user (backend/notices.go).
 func (a *App) WalletNotices() ([]backend.Notice, error) {

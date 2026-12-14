@@ -7,8 +7,6 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
-	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -133,17 +131,12 @@ var (
 	ErrDryRun   = errors.New("pq: the account's dry run failed, so no funds were sent")
 )
 
-//go:embed artifacts/DryRunHarness.json
-var harnessJSON []byte
-
 // HarnessCode is the dry run's runtime code, pinned from the contracts
 // repository; the wallet places it with a state override (§7.3 step 3).
 var HarnessCode = func() []byte {
-	var a struct {
-		Runtime hexutil.Bytes `json:"runtime"`
-	}
-	if err := json.Unmarshal(harnessJSON, &a); err != nil || len(a.Runtime) == 0 {
-		panic("pq: no dry-run harness artifact")
+	a, err := LoadArtifact("DryRunHarness")
+	if err != nil {
+		panic(err)
 	}
 	return a.Runtime
 }()

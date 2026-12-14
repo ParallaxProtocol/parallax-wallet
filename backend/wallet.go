@@ -201,8 +201,10 @@ type Wallet struct {
 	// pendMu guards the sends kept until their block (resubmit.go)
 	pendMu sync.Mutex
 
-	// The quantum-safe accounts' lock and state (pqstore.go)
-	pq pqState
+	// The quantum-safe accounts' lock and state (pqstore.go), and the
+	// deployment list they use (pqaccount.go)
+	pq     pqState
+	pqList pqDeploymentList
 
 	// damaged names the stores found damaged as the wallet opened, for
 	// the app to tell, until it has (sealed.go)

@@ -126,6 +126,13 @@ func (n *NodeController) SetEmitter(fn func(NodeEvent)) {
 	n.emitter = fn
 }
 
+// OnDevChain reports whether the node runs the development chain.
+func (n *NodeController) OnDevChain() bool {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	return n.dev
+}
+
 // SetReorgListener installs what runs when a reorg takes blocks off the
 // chain the node follows (seen by the history index); nil for nothing.
 func (n *NodeController) SetReorgListener(fn func()) {

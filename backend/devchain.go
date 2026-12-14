@@ -5,6 +5,7 @@ package backend
 
 import (
 	"fmt"
+	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -165,6 +166,15 @@ func prepareDevChain(stack *node.Node, ks *keystore.KeyStore, g GUIConfig, prlCf
 	genesis := validation.DeveloperGenesisBlock(0, devGasLimit, signer[0].Address)
 	if fund != (util.Address{}) {
 		genesis.Alloc[fund] = validation.GenesisAccount{Balance: new(big.Int).Set(devFunds)}
+	}
+	// The quantum-safe accounts' contracts, at the addresses the wallet
+	// lists for this chain (pq.DevDeployments)
+	code, err := pq.DevGenesis()
+	if err != nil {
+		return err
+	}
+	for addr, c := range code {
+		genesis.Alloc[addr] = validation.GenesisAccount{Balance: new(big.Int), Code: c}
 	}
 	prlCfg.Genesis = genesis
 	return nil

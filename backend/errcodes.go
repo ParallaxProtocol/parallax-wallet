@@ -3,7 +3,11 @@
 
 package backend
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
+)
 
 // Error codes (B12). The frontend says a failure in the user's language
 // by its code, not by its English text, which a rewording would break.
@@ -16,6 +20,16 @@ type errorCode struct {
 }
 
 var errorCodes = []errorCode{
+	{ErrPQNoDeployment, "pq.err.noDeployment"},
+	{ErrPQAccountGap, "pq.err.accountGap"},
+	{ErrPQDepositGap, "pq.err.depositGap"},
+	{ErrPQNotDeployed, "pq.err.notDeployed"},
+	{ErrPQActivation, "pq.err.activation"},
+	{ErrUnknownPQ, "pq.err.unknown"},
+	{pq.ErrLiveness, "pq.err.checks"},
+	{pq.ErrDryRun, "pq.err.checks"},
+	{pq.ErrSigningFault, "pq.err.signingFault"},
+	{pq.ErrFaultLatched, "pq.err.signingFault"},
 	{ErrSeedOwnsPQ, "wallet.err.seedOwnsPQ"},
 	{ErrOwnerSeedLength, "wallet.err.ownerSeedLength"},
 	{ErrNoticesInvalid, "wallet.err.notices"},

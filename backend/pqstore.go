@@ -75,6 +75,7 @@ type pqSettings struct {
 // pqAccount is one quantum-safe account's record.
 type pqAccount struct {
 	Address       string        `json:"address"`
+	Name          string        `json:"name,omitempty"`
 	SeedID        string        `json:"seedId"` // the owner phrase
 	ChainID       uint64        `json:"chainId"`
 	Branch        uint8         `json:"branch"`
