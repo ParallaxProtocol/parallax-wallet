@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
-import { Loader2, Plus, ShieldCheck } from "lucide-react";
+import { Loader2, Plus, RotateCcw, ShieldCheck } from "lucide-react";
 import { api, walletError, type PQAccount, type PQDeposit } from "../../lib/api";
 import { formatBalance, formatUnits, parseUnits } from "../../lib/format";
 import { accountLabel, useWallet } from "../../lib/wallet";
@@ -82,10 +82,16 @@ export default function QuantumSafePage() {
           <h1 className="text-2xl font-semibold tracking-tight">{t("pq.title")}</h1>
           <p className="max-w-xl text-muted-foreground">{t("pq.explain")}</p>
         </div>
-        <Link to="/accounts/new" className="btn btn-primary shrink-0">
-          <Plus className="size-3.5" />
-          {t("pq.create.kind")}
-        </Link>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Link to="/accounts/restore-quantum-safe" className="btn btn-secondary">
+            <RotateCcw className="size-3.5" />
+            {t("pq.restore.short")}
+          </Link>
+          <Link to="/accounts/new" className="btn btn-primary">
+            <Plus className="size-3.5" />
+            {t("pq.create.kind")}
+          </Link>
+        </div>
       </div>
       {error && <Notice tone="critical">{error}</Notice>}
       {accounts === null && !error && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
@@ -117,6 +123,7 @@ export function QuantumSafeBadge() {
 function StatePill({ state }: { state: PQAccount["state"] }) {
   const t = useT();
   if (state === "deployed") return <QuantumSafeBadge />;
+  if (state === "watch") return <Pill tone="warn">{t("pq.state.watch")}</Pill>;
   return <Pill tone={state === "deploying" ? "info" : "neutral"}>{t(`pq.state.${state}`)}</Pill>;
 }
 
@@ -136,13 +143,20 @@ function AccountCard({ account: a, onChanged }: { account: PQAccount; onChanged:
             {a.address && <AddressAvatar address={a.address} size={36} />}
             <div className="flex min-w-0 flex-col">
               <span className="truncate text-lg font-semibold">{a.name || t("pq.badge")}</span>
-              {a.state === "deployed" && a.balanceWei !== "" && (
+              {(a.state === "deployed" || a.state === "watch") && a.balanceWei !== "" && (
                 <span className="text-muted-foreground tabular-nums">{formatBalance(a.balanceWei)} LAX</span>
               )}
             </div>
           </div>
           <StatePill state={a.state} />
         </div>
+        {a.state === "watch" && (
+          <>
+            <Notice tone="warn">{t("pq.restore.watchNote")}</Notice>
+            <PQActivity account={a} />
+          </>
+        )}
+        {a.restore && <RestoreNotice account={a} onChanged={onChanged} />}
         {a.state === "deployed" && (
           <Segmented<"receive" | "send" | "activity">
             options={[
@@ -154,7 +168,7 @@ function AccountCard({ account: a, onChanged }: { account: PQAccount; onChanged:
             onChange={setMode}
           />
         )}
-        {mode === "activity" && a.state === "deployed" ? (
+        {a.state === "watch" ? null : mode === "activity" && a.state === "deployed" ? (
           <PQActivity account={a} />
         ) : mode === "send" && a.state === "deployed" ? (
           <PQSend account={a} onSent={onChanged} />
@@ -185,6 +199,49 @@ function AccountCard({ account: a, onChanged }: { account: PQAccount; onChanged:
         {a.state === "deployed" && <PQPayments account={a} />}
       </div>
     </GlowCard>
+  );
+}
+
+/**
+ * RestoreNotice is on a restored account until it can send: anything
+ * another computer signed may still be waiting, so it's cancelled first,
+ * and new payments wait until that cancel is final (PQ-ACCOUNT-SPEC.md
+ * §6.3).
+ */
+function RestoreNotice({ account: a, onChanged }: { account: PQAccount; onChanged: () => void }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (a.restore === "waiting") return <Notice tone="info">{t("pq.restore.waitingBody")}</Notice>;
+  return (
+    <Notice
+      tone="warn"
+      action={
+        <button
+          type="button"
+          className="btn btn-tinted"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await api.pqCancelPending(a.id);
+              onChanged();
+            } catch (e) {
+              setError(walletError(e, t));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy && <Loader2 className="size-3.5 animate-spin" />}
+          {t("pq.restore.cancelCta")}
+        </button>
+      }
+    >
+      <span className="font-medium">{t("pq.restore.cancelTitle")}</span> {t("pq.restore.cancelBody")}
+      {error && <span className="mt-1 block text-critical-ink">{error}</span>}
+    </Notice>
   );
 }
 

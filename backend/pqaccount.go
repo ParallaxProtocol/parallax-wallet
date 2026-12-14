@@ -401,11 +401,15 @@ type PQAccountView struct {
 	// ActivationWei is what the first deposit needs before it activates
 	// the account (spec §9.2): set while it isn't deployed
 	ActivationWei string `json:"activationWei,omitempty"`
+	// Restore is "cancel" for a restored account that must cancel
+	// anything pending before it sends, "waiting" until that's final
+	Restore string `json:"restore,omitempty"`
 }
 
 func (w *Wallet) pqView(a pqAccount, balances map[string]*big.Int) PQAccountView {
 	v := PQAccountView{ID: pqID(a), Name: a.Name, SeedID: a.SeedID, Index: a.Index, State: a.State, Deposits: []PQDepositView{}}
-	if a.State == PQDeployed {
+	v.Restore = a.Restore
+	if a.State == PQDeployed || a.State == PQWatch {
 		v.Address = a.Address
 		if b := balances[strings.ToLower(a.Address)]; b != nil {
 			v.BalanceWei = b.String()
@@ -626,6 +630,9 @@ func (w *Wallet) PQRefresh(password string) error {
 			entry, err := w.pqEntry(a)
 			if err == nil {
 				err = w.trackIntents(sc, a, &entry, password)
+			}
+			if err == nil && a.Restore == RestoreWaiting {
+				_ = w.restoreBlock(a) // ends the wait once its cancel is final
 			}
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", pqID(*a), err))

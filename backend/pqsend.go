@@ -499,6 +499,9 @@ func (w *Wallet) PQQuote(id, to, valueWei string) (PQQuoteView, error) {
 	if err != nil {
 		return PQQuoteView{}, err
 	}
+	if err := w.restoreBlock(a); err != nil {
+		return PQQuoteView{}, err
+	}
 	intents, err := w.intentsOfLocked(a.Address)
 	if err != nil {
 		return PQQuoteView{}, err
@@ -574,6 +577,9 @@ func (w *Wallet) PQSend(id, to, valueWei, password string) (PQSendResult, error)
 	defer w.pq.mu.Unlock()
 	store, a, entry, err := w.pqReady(id)
 	if err != nil {
+		return PQSendResult{}, err
+	}
+	if err := w.restoreBlock(a); err != nil {
 		return PQSendResult{}, err
 	}
 	intents, err := w.intentsOfLocked(a.Address)

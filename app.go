@@ -925,6 +925,21 @@ func (a *App) PQCancel(id string, nonce uint64) (backend.SentTx, error) {
 	})
 }
 
+// PQRestore finds a phrase's quantum-safe accounts on this chain and adds
+// them (backend/pqrestore.go).
+func (a *App) PQRestore(req backend.PQRestoreRequest) (backend.PQRestoreResult, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQRestoreResult, error) {
+		return w.PQRestore(req, password)
+	})
+}
+
+// PQCancelPending cancels anything a restored account may have pending.
+func (a *App) PQCancelPending(id string) (backend.SentTx, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
+		return w.PQCancelPending(id, password)
+	})
+}
+
 // WalletNotices are the notifications kept across restarts: those that
 // need the user (backend/notices.go).
 func (a *App) WalletNotices() ([]backend.Notice, error) {
@@ -1051,6 +1066,16 @@ func (a *App) WalletReplace(req backend.ReplaceRequest) (backend.SentTx, error) 
 // DevSetHold holds the development chain's blocks back, or lets it seal
 // again (make dev only).
 func (a *App) DevSetHold(hold bool) error { return a.node.SetDevHold(hold) }
+
+// DevForgetPQ drops the wallet's quantum-safe accounts, as a second
+// computer starts out, for the tests of restore. Development builds only.
+func (a *App) DevForgetPQ() error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.DevForgetPQ()
+}
 
 // DevGoroutines is every goroutine's stack, for the end-to-end tests to
 // keep with a failure that may be a hang: a build made for the development

@@ -59,11 +59,11 @@ export function AccountPage({ page, onLeave }: { page: SettingsPage; onLeave: ()
       </DrillIn>
     );
   }
-  if (page.kind === "accounts.import" || page.kind === "accounts.watch") {
+  if (page.kind === "accounts.import" || page.kind === "accounts.watch" || page.kind === "accounts.restorePQ") {
     return (
       <DrillIn title={t("wallet.accounts.importTitle")} parent={parent} onLeave={onLeave}>
         <ImportAccounts
-          initial={page.kind === "accounts.watch" ? "watch" : undefined}
+          initial={page.kind === "accounts.watch" ? "watch" : page.kind === "accounts.restorePQ" ? "pq" : undefined}
           onLeave={onLeave}
           onDone={onLeave}
         />

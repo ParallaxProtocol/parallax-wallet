@@ -5,12 +5,16 @@ package backend
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"math/big"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/ParallaxProtocol/parallax/v2"
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
+	"github.com/ParallaxProtocol/parallax/v2/rpc/client"
 	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
@@ -195,4 +199,40 @@ func poolActivity(pending, queued map[util.Address]types.Transactions, account u
 		out[i] = w.view
 	}
 	return out
+}
+
+// addressSeen reports whether addr has any history: a transaction from or
+// to it, an event it emitted, a token moved to or from it, a block it
+// mined. While the history index is still being built, the token events
+// naming it as recipient are searched for over the whole chain instead
+// (spec §6.3 step 3: short enough to search).
+func (n *NodeController) addressSeen(ctx context.Context, ec *client.Client, addr util.Address) (bool, error) {
+	prl := n.Parallax()
+	if prl == nil {
+		return false, ErrNodeStopped
+	}
+	page, err := readHistory(prl.BlockChain(), n.historyIndex(), histQuery{addr: addr}, 1)
+	if err != nil {
+		return false, err
+	}
+	if len(page.Transactions) > 0 {
+		return true, nil
+	}
+	if page.Complete {
+		return false, nil
+	}
+	topic := util.BytesToHash(addr.Bytes())
+	for _, q := range [][][]util.Hash{
+		{{topicTransfer}, nil, {topic}},
+		{{topicTransferSingle, topicTransferBatch}, nil, nil, {topic}},
+	} {
+		logs, err := ec.FilterLogs(ctx, parallax.FilterQuery{FromBlock: big.NewInt(0), Topics: q})
+		if err != nil {
+			return false, err
+		}
+		if len(logs) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }

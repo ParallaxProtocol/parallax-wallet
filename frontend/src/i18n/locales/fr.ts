@@ -5,6 +5,45 @@ const fr: Dict = {
   "nav.wallet": "Portefeuille",
   "nav.settings": "Paramètres",
   "common.technicalDetails": "Détails techniques",
+  "pq.restore.kind": "Restaurer des comptes résistants au quantique",
+  "pq.restore.kindDesc":
+    "Retrouvez les comptes résistants au quantique créés par une phrase de récupération, ici ou sur un autre ordinateur.",
+  "pq.restore.title": "Restaurer des comptes résistants au quantique",
+  "pq.restore.short": "Restaurer",
+  "pq.restore.sourceTitle": "Quelle phrase de récupération ?",
+  "pq.restore.sourceDesc":
+    "Celle avec laquelle les comptes ont été créés. Tous les comptes qu'elle a créés sont recherchés.",
+  "pq.restore.typed": "Saisir une phrase de récupération",
+  "pq.restore.typedDesc": "Les mots notés lors de la création du compte.",
+  "pq.restore.inWalletDesc": "Une phrase de récupération déjà dans ce portefeuille.",
+  "pq.restore.phraseLead": "Saisie ici, elle n'est conservée que si elle a créé des comptes résistants au quantique.",
+  "pq.restore.cta": "Rechercher",
+  "pq.restore.step.source": "Phrase",
+  "pq.restore.step.search": "Recherche",
+  "pq.restore.step.done": "Restaurés",
+  "pq.restore.searching": "Recherche dans la chaîne…",
+  "pq.restore.searchingDesc":
+    "Tous les comptes de cette phrase sont recherchés, dans chaque version du contrat. Cela peut prendre une minute.",
+  "pq.restore.failed": "Rien n'a été restauré",
+  "pq.restore.found": "Comptes résistants au quantique trouvés : {n}",
+  "pq.restore.fingerprint": "Empreinte de la phrase :",
+  "pq.restore.fingerprintDesc": "Si vous avez noté une empreinte avec votre phrase, vérifiez que c'est celle-ci.",
+  "pq.restore.accountN": "Compte {n}",
+  "pq.restore.known": "{n} étaient déjà dans le portefeuille.",
+  "pq.restore.cancelNote":
+    "Avant qu'un compte activé envoie, il annule ce qu'il pourrait avoir en attente depuis un autre ordinateur : chacun le demande.",
+  "pq.restore.toAccounts": "Aller aux comptes résistants au quantique",
+  "pq.restore.watchNote":
+    "Les clés de ce compte ont été remplacées par d'autres que cette phrase ne produit pas. Il est affiché, mais ne peut pas envoyer depuis ce portefeuille.",
+  "pq.restore.cancelTitle": "Restauré sur cet ordinateur.",
+  "pq.restore.cancelBody":
+    "Des paiements signés sur un autre ordinateur peuvent encore être en attente. Annulez-les avant d'envoyer : cela coûte de petits frais de réseau, et les nouveaux paiements attendent que l'annulation soit définitive, environ 2 heures.",
+  "pq.restore.cancelCta": "Annuler tout ce qui est en attente",
+  "pq.restore.waitingBody":
+    "Annulation de ce qui est en attente depuis un autre ordinateur : les nouveaux paiements pourront partir une fois l'annulation définitive, dans environ 2 heures.",
+  "pq.err.nothingFound": "Aucun compte résistant au quantique n'a été trouvé pour cette phrase sur ce réseau.",
+  "pq.err.restorePending": "Ce compte a été restauré : annulez d'abord ce qu'il pourrait avoir en attente.",
+  "pq.err.restoreNotAsked": "Ce compte n'a rien à annuler.",
   "pq.activity.title": "Activité",
   "pq.activity.none": "Rien pour l'instant.",
   "pq.activity.indexing":

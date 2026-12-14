@@ -1,0 +1,303 @@
+// Copyright 2026 The Parallax Authors
+// This file is part of the Parallax library.
+
+package backend
+
+import (
+	"errors"
+	"fmt"
+	"math/big"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ParallaxProtocol/parallax-wallet/backend/berlintest"
+	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
+	"github.com/ParallaxProtocol/parallax/v2/crypto"
+	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
+	"github.com/ParallaxProtocol/parallax/v2/util"
+	"github.com/ParallaxProtocol/parallax/v2/validation"
+	"github.com/tyler-smith/go-bip39"
+)
+
+// A second factory, newer in the list than pqFactory: the same contracts
+// at another address, so the same keys predict another account.
+var pqFactoryB = util.Address{0xfa, 0xc8}
+
+// restoreChain is a wallet on a chain listing two deployment entries.
+func restoreChain(t *testing.T) (*Wallet, *berlintest.Node, []pq.Deployment) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("derives and signs SLH-DSA keys")
+	}
+	w, _ := newTestWallet(t)
+	_, fac := pqArtifact(t, "PQAccountFactory")
+	_, ver := pqArtifact(t, "SlhDsaSha2_128sVerifier")
+	n := berlintest.StartNode(t, 2110, validation.GenesisAlloc{
+		crypto.PubkeyToAddress(pqFunder.PublicKey): {Balance: new(big.Int).Mul(pqLAX, big.NewInt(1000))},
+		pqFactory:  {Balance: new(big.Int), Code: fac},
+		pqFactoryB: {Balance: new(big.Int), Code: fac},
+		pqVerif:    {Balance: new(big.Int), Code: ver},
+	})
+	idx, err := openHistoryIndex(t.TempDir(), n.Prl.BlockChain(), n.Prl.ChainDb())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(idx.Close)
+	w.node = &NodeController{cfg: &ConfigStore{cfg: defaultGUIConfig()}, stack: n.Stack, parallax: n.Prl, history: idx}
+	w.ready = func() error { return nil }
+	a := pqTestEntry(t)
+	b := a
+	b.Factory = pqFactoryB
+	w.SetPQDeployments(&pq.DeploymentList{Version: 1, Entries: []pq.Deployment{a, b}})
+	return w, n, []pq.Deployment{a, b}
+}
+
+func phraseSeed(phrase string) []byte { return bip39.NewSeed(phrase, "") }
+
+// keysOf are an account's keys from a phrase.
+func keysOf(t *testing.T, seed []byte, b pq.Branch, i, g uint32) *pqKeys {
+	t.Helper()
+	k, err := derivePQKeys(seed, 2110, b, i, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(k.wipe)
+	return k
+}
+
+// deployAt deploys the account of keys under entry, funded with value,
+// from the funder, as anyone may.
+func deployAt(t *testing.T, n *berlintest.Node, e pq.Deployment, k *pqKeys, value *big.Int) util.Address {
+	t.Helper()
+	addr, err := e.Predict(k.SLH.Public(), k.LegAddress(), big.NewInt(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := pq.PackFactory("deployAndFund", e.Verifier, k.SLH.Public(), k.LegAddress(), big.NewInt(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, rs := n.Mine(funderTx(t, n, pqFunder, &e.Factory, value, 3_000_000, data)); rs[0].Status != types.ReceiptStatusSuccessful {
+		t.Fatal("deployAndFund failed")
+	}
+	return addr
+}
+
+// rotateTo moves a deployed account at nonce from keys cur to keys next
+// of generation g, in an intent its current keys sign and the funder
+// submits.
+func rotateTo(t *testing.T, n *berlintest.Node, e pq.Deployment, account util.Address, nonce uint64, cur, next *pqKeys, g uint32) {
+	t.Helper()
+	chain := big.NewInt(2110)
+	rot := &pq.Rotation{Nonce: new(big.Int).SetUint64(nonce), Verifier: e.Verifier, PQKey: next.SLH.Public(), ECDSASigner: next.LegAddress(), KeyGeneration: big.NewInt(int64(g))}
+	d := rot.Digest(chain, account)
+	newPQ, err := next.SLH.Sign(d, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newEC, err := pq.SignECDSA(next.Leg, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := pq.PackRotate(rot, newPQ, newEC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := []pq.Call{{Target: account, Value: new(big.Int), Data: data}}
+	in := &pq.Intent{
+		Calls: calls, Nonce: new(big.Int).SetUint64(nonce), Deadline: big.NewInt(time.Now().Add(time.Hour).Unix()),
+		CallsGas: new(big.Int).SetUint64(pq.RotateGas(e.VerifyGasBound) + 100_000), BaseGas: new(big.Int),
+		MaxGasPrice: big.NewInt(2e9), MaxRefund: new(big.Int), RelayerFee: new(big.Int),
+	}
+	l, err := pq.ExecuteCalldataLen(in, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.BaseGas.SetUint64(pq.BaseGas(l, pq.PayeeOrigin))
+	gas, err := pq.TotalGas(in.CallsGas.Uint64(), e.VerifyGasBound, in.BaseGas.Uint64(), 0, calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.MaxRefund, err = pq.MaxRefund(in.MaxGasPrice, gas, nil); err != nil {
+		t.Fatal(err)
+	}
+	pqSig, ecSig, err := cur.SignIntent(in, chain, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec, err := pq.PackExecute(in, pqSig, ecSig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rs := n.Mine(funderTx(t, n, pqFunder, &account, new(big.Int), gas, exec))
+	if found, ok := executedIn(rs[0]); rs[0].Status != types.ReceiptStatusSuccessful || !found || !ok {
+		t.Fatal("the rotation didn't run")
+	}
+}
+
+// TestPQRestore: a phrase typed back finds every account it made, across
+// two deployment entries whose gaps are each past 20 but not together;
+// a rotated account at its generation; an undeployed one by its deposit
+// address, and one by a token sent to its address; one whose keys were
+// changed to another phrase's, watch-only; and a received account through
+// its Rotated event. Restoring again adds nothing (§6.3).
+func TestPQRestore(t *testing.T) {
+	w, n, entries := restoreChain(t)
+	a, b := entries[0], entries[1]
+	seed := phraseSeed(ownerPhrase)
+	other := phraseSeed(strings.Repeat("zoo ", 23) + "vote")
+
+	acc0 := deployAt(t, n, a, keysOf(t, seed, pq.Own, 0, 0), lax(1, 1))
+	acc18 := deployAt(t, n, b, keysOf(t, seed, pq.Own, 18, 0), lax(1, 1))
+	acc36 := deployAt(t, n, a, keysOf(t, seed, pq.Own, 36, 0), lax(1, 1))
+	rotateTo(t, n, a, acc36, 0, keysOf(t, seed, pq.Own, 36, 0), keysOf(t, seed, pq.Own, 36, 1), 1)
+
+	// Account 40: never deployed, its deposit address 3 funded
+	p, _ := pq.DepositPath(2110, pq.Own, 40, 3)
+	dk, _ := pq.DeriveECDSA(seed, p)
+	fund(t, n, crypto.PubkeyToAddress(dk.PublicKey).Hex(), lax(1, 2))
+
+	// Account 45: never deployed, a token sent to its address under the newer entry
+	k45 := keysOf(t, seed, pq.Own, 45, 0)
+	addr45, _ := b.Predict(k45.SLH.Public(), k45.LegAddress(), big.NewInt(0))
+	token := deployCode(t, n, tokenCode())
+	if _, rs := n.Mine(funderTx(t, n, pqFunder, &token, new(big.Int), 100_000, transferData(addr45, 5))); rs[0].Status != types.ReceiptStatusSuccessful {
+		t.Fatal("the token transfer failed")
+	}
+
+	// Account 50: its keys changed to another phrase's
+	acc50 := deployAt(t, n, a, keysOf(t, seed, pq.Own, 50, 0), lax(1, 1))
+	rotateTo(t, n, a, acc50, 0, keysOf(t, seed, pq.Own, 50, 0), keysOf(t, other, pq.Own, 0, 0), 0)
+
+	// Received account 0: another phrase's account, rotated to this phrase's received keys
+	given := deployAt(t, n, a, keysOf(t, other, pq.Own, 3, 0), lax(1, 1))
+	rotateTo(t, n, a, given, 0, keysOf(t, other, pq.Own, 3, 0), keysOf(t, seed, pq.Received, 0, 0), 0)
+
+	res, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase}, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, _ := restoreFingerprint(seed); res.Fingerprint != want || len(res.Fingerprint) != 8 {
+		t.Fatalf("fingerprint %q, want %q", res.Fingerprint, want)
+	}
+	recs, err := w.pqAccounts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]pqAccount{}
+	for _, r := range recs {
+		got[fmt.Sprintf("%d/%02d", r.Branch, r.Index)] = r
+	}
+	check := func(key string, want func(pqAccount) bool, what string) {
+		t.Helper()
+		r, ok := got[key]
+		if !ok {
+			t.Errorf("%s: not found", key)
+			return
+		}
+		if !want(r) {
+			t.Errorf("%s: %s: %+v", key, what, r)
+		}
+	}
+	own := "0/"
+	check(own+"00", func(r pqAccount) bool {
+		return r.State == PQDeployed && r.Address == acc0.Hex() && r.Factory == a.Factory.Hex() && r.Restore == RestoreCancel
+	}, "deployed under the first entry")
+	check(own+"18", func(r pqAccount) bool { return r.State == PQDeployed && r.Address == acc18.Hex() && r.Factory == b.Factory.Hex() }, "deployed under the newer entry")
+	check(own+"36", func(r pqAccount) bool { return r.State == PQDeployed && r.Address == acc36.Hex() && r.Generation == 1 }, "rotated to generation 1")
+	check(own+"40", func(r pqAccount) bool {
+		return r.State == PQCreated && len(r.Deposits) == 4 && r.Deposits[3].Funded && !r.Deposits[0].Funded
+	}, "its deposits up to the funded one")
+	check(own+"45", func(r pqAccount) bool { return r.State == PQCreated && r.Address == addr45.Hex() && r.Factory == b.Factory.Hex() }, "under the entry its token went to")
+	check(own+"50", func(r pqAccount) bool { return r.State == PQWatch && r.Address == acc50.Hex() && r.Restore == "" }, "watch-only")
+	check("1/00", func(r pqAccount) bool { return r.State == PQDeployed && r.Address == given.Hex() }, "received")
+	if len(recs) != 7 || len(res.Accounts) != 7 || res.Known != 0 {
+		t.Fatalf("%d accounts kept, %d reported (%d known): %+v", len(recs), len(res.Accounts), res.Known, recs)
+	}
+	// The phrase was kept, once
+	if id, _ := w.seedIDOf(ownerPhrase, ""); id == "" || recs[0].SeedID != id {
+		t.Fatal("the phrase wasn't kept for its accounts")
+	}
+
+	// Again, from the phrase now in the wallet: nothing new
+	res, err = w.PQRestore(PQRestoreRequest{SeedID: recs[0].SeedID}, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := w.pqAccounts(); len(again) != 7 || res.Known != 7 {
+		t.Fatalf("restoring again: %d accounts, %d known", len(again), res.Known)
+	}
+	// A new account takes the next index after the restored ones
+	if view, err := w.PQCreate(PQCreateRequest{SeedID: recs[0].SeedID, Name: "Next"}, testPassword); err != nil || view.Index != 51 {
+		t.Fatalf("next account: %+v, %v", view, err)
+	}
+}
+
+// TestPQRestoreNothing: a phrase that made nothing finds nothing, and
+// isn't kept.
+func TestPQRestoreNothing(t *testing.T) {
+	w, _, _ := restoreChain(t)
+	if _, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase}, testPassword); !errors.Is(err, ErrPQNothingFound) {
+		t.Fatalf("got %v", err)
+	}
+	if id, _ := w.seedIDOf(ownerPhrase, ""); id != "" {
+		t.Fatal("a phrase that made nothing was kept")
+	}
+	if _, err := w.PQRestore(PQRestoreRequest{Words: "not a phrase"}, testPassword); !errors.Is(err, ErrBadMnemonic) {
+		t.Fatalf("bad words: %v", err)
+	}
+}
+
+// TestPQRestoreCancelsFirst: a restored account sends nothing until it has
+// cancelled anything pending and that cancel is 12 deep (§6.3).
+func TestPQRestoreCancelsFirst(t *testing.T) {
+	w, n, entries := restoreChain(t)
+	seed := phraseSeed(ownerPhrase)
+	k := keysOf(t, seed, pq.Own, 0, 0)
+	acc := deployAt(t, n, entries[0], k, lax(3, 1))
+	fund(t, n, crypto.PubkeyToAddress(k.Gas.PublicKey).Hex(), lax(1, 10)) // the fee reserve, as the old computer left it
+	res, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase}, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := res.Accounts[0].ID
+	if res.Accounts[0].Restore != RestoreCancel || res.Accounts[0].Address != acc.Hex() {
+		t.Fatalf("%+v", res.Accounts[0])
+	}
+	if _, err := w.PQSend(id, bob.Hex(), "1", testPassword); !errors.Is(err, ErrPQRestorePending) {
+		t.Fatalf("send before the cancel: %v", err)
+	}
+	sent, err := w.PQCancelPending(id, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent.Nonce != 0 {
+		t.Fatalf("cancelled at nonce %d", sent.Nonce)
+	}
+	if _, err := w.PQCancelPending(id, testPassword); !errors.Is(err, ErrPQRestoreNotAsked) {
+		t.Fatalf("cancelled twice: %v", err)
+	}
+	minePool(t, n)
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.PQSend(id, bob.Hex(), "1", testPassword); !errors.Is(err, ErrPQRestoreWaiting) {
+		t.Fatalf("send before the cancel is final: %v", err)
+	}
+	n.MineEmpty(12)
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if recs, _ := w.pqAccounts(); recs[0].Restore != "" {
+		t.Fatalf("still restoring: %q", recs[0].Restore)
+	}
+	if _, err := w.PQSend(id, bob.Hex(), "1", testPassword); err != nil {
+		t.Fatalf("send after the cancel is final: %v", err)
+	}
+	intents, _ := w.intentsOf(acc.Hex())
+	if !slices.ContainsFunc(intents, func(r intentRecord) bool { return r.Nonce == 0 && r.Variants[0].Cancel }) {
+		t.Fatal("no cancel recorded at nonce 0")
+	}
+}

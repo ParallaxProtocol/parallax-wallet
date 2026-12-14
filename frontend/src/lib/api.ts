@@ -567,7 +567,15 @@ export type PQAccount = {
   address: string;
   balanceWei: string;
   deposits: PQDeposit[];
+  /** A restored account: "cancel" until anything pending is cancelled, "waiting" until that's final. */
+  restore?: "cancel" | "waiting";
 };
+
+/** Restoring a phrase's quantum-safe accounts: one in the wallet, or typed back (backend/pqrestore.go). */
+export type PQRestoreRequest = { seedId?: string; words?: string; passphrase?: string };
+
+/** What a restore found: the phrase's ERC-8499 fingerprint, and the accounts added or brought up to date. */
+export type PQRestoreResult = { fingerprint: string; accounts: PQAccount[]; known: number };
 
 /** What a payment from a quantum-safe account would cost (backend/pqsend.go). */
 export type PQQuote = {
@@ -1328,6 +1336,9 @@ export const api = {
   walletNotices: () => call<KeptNotice[]>("WalletNotices"),
   pqNewWords: () => call<string[]>("PQNewWords"),
   pqCreate: (req: PQCreateRequest) => call<PQAccount>("PQCreate", req),
+  pqRestore: (req: PQRestoreRequest) =>
+    call<PQRestoreResult>("PQRestore", { seedId: "", words: "", passphrase: "", ...req }),
+  pqCancelPending: (id: string) => call<SentTx>("PQCancelPending", id),
   pqAccounts: () => call<PQAccount[]>("PQAccounts"),
   pqDepositAddress: (id: string, kind: PQDepositKind, name: string) =>
     call<PQDeposit>("PQDepositAddress", id, kind, name),

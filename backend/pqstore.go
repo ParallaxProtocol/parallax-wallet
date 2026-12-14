@@ -99,6 +99,11 @@ type pqAccount struct {
 	// Drained is set when the gas key changed in a way the wallet didn't
 	// make (spec §8.5): its float is no longer topped up
 	Drained bool `json:"drained,omitempty"`
+	// Restore is set on an account a restore found deployed (spec §6.3
+	// step 5): "cancel" until anything pending is cancelled, "waiting"
+	// until that cancel, at RestoreNonce, is final
+	Restore      string `json:"restore,omitempty"`
+	RestoreNonce uint64 `json:"restoreNonce,omitempty"`
 }
 
 // pqQueued is one payment waiting for the next intent.

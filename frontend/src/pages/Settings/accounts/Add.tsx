@@ -10,6 +10,7 @@ import { Panel } from "../../../components/ui/Panel";
 import { Group } from "../fields";
 import { CreateKey, CreateWallet, phraseSteps } from "./Create";
 import { CreateQuantumSafe } from "./CreateQuantumSafe";
+import { RestoreQuantumSafe } from "./RestoreQuantumSafe";
 import { ImportKey, PhraseImport } from "./Import";
 import { AddWatchOnly } from "./WatchOnly";
 import { HardwareImport } from "./Hardware";
@@ -95,13 +96,15 @@ export function ImportAccounts({
   onDone,
 }: {
   /** The source to open at, rather than the choice of one (Back still comes to the choice). */
-  initial?: "phrase" | "key" | "hardware" | "watch" | null;
+  initial?: "phrase" | "key" | "hardware" | "watch" | "pq" | null;
   onLeave: () => void;
   onDone: () => void;
 }) {
   const t = useT();
   const offline = useOfflineMode();
-  const [kind, setKind] = useState<"phrase" | "key" | "hardware" | "watch" | null>(initial);
+  const [kind, setKind] = useState<"phrase" | "key" | "hardware" | "watch" | "pq" | null>(initial);
+  const navigate = useNavigate();
+  const sheet = useSettingsSheet();
   const back = () => setKind(null);
 
   const lead = t("wallet.import.step.source");
@@ -114,7 +117,17 @@ export function ImportAccounts({
   ];
   return (
     <Swap kind={kind}>
-      {kind === "phrase" ? (
+      {kind === "pq" ? (
+        <RestoreQuantumSafe
+          lead={lead}
+          onBack={back}
+          onDone={() => {
+            onDone();
+            sheet.setOpen(false);
+            navigate("/quantum-safe");
+          }}
+        />
+      ) : kind === "phrase" ? (
         <PhraseImport lead={lead} onBack={back} onDone={onDone} />
       ) : kind === "key" ? (
         <ImportKey lead={lead} onBack={back} onDone={onDone} />
@@ -135,6 +148,14 @@ export function ImportAccounts({
             desc={t("wallet.import.phraseDesc")}
             onClick={() => setKind("phrase")}
           />
+          {!offline && (
+            <ChoiceRow
+              icon={ShieldCheck}
+              title={t("pq.restore.kind")}
+              desc={t("pq.restore.kindDesc")}
+              onClick={() => setKind("pq")}
+            />
+          )}
           <ChoiceRow
             icon={FileKey2}
             title={t("wallet.add.importKey")}

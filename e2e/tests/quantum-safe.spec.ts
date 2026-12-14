@@ -189,6 +189,44 @@ test("shows a quantum-safe account's activity: its activation, LAX received, and
   await expect(page.getByText("Other incoming")).toHaveCount(0);
 });
 
+test("restores a quantum-safe account from its words, and cancels anything pending before it sends", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await nodeRunning(page);
+  // An account activated here, then forgotten: the wallet as a second computer starts out
+  const words = await call<string[]>(page, "PQNewWords");
+  await call(page, "PQCreate", { words: words.join(" "), confirmed: true, name: "Vault" });
+  const [acct] = await accounts(page);
+  const dep = await call<{ address: string }>(page, "PQDepositAddress", acct.id, "onetime", "");
+  await sendRaw(page, FUNDED.address, dep.address, 5n);
+  await call(page, "PQRefresh");
+  await mine(page, 11);
+  await call(page, "PQRefresh");
+  const [done] = await accounts(page);
+  expect(done.state).toBe("deployed");
+  await call(page, "DevForgetPQ");
+  expect(await accounts(page)).toHaveLength(0);
+
+  await page.reload();
+  await goTo(page, "Quantum-safe");
+  await page.getByRole("link", { name: "Restore", exact: true }).click();
+  await page.getByRole("button", { name: /Type a recovery phrase/ }).click();
+  await page.getByLabel("Recovery phrase", { exact: true }).fill(words.join(" "));
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByText("Quantum-safe accounts found: 1")).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/^[0-9a-f]{8}$/)).toBeVisible();
+  await page.getByRole("button", { name: "Go to quantum-safe accounts" }).click();
+
+  // It can't send before it cancels anything another computer signed
+  await expect(page.getByText("Restored on this computer.")).toBeVisible();
+  const [restored] = await accounts(page);
+  expect(restored.address).toBe(done.address);
+  await expect(call(page, "PQSend", restored.id, OTHER.address, LAX.toString())).rejects.toThrow(/cancel anything/);
+  await page.getByRole("button", { name: "Cancel anything pending" }).click();
+  await expect(page.getByText(/Cancelling anything pending from another computer/)).toBeVisible();
+});
+
 test("keeps a list of relay services, refusing an address that isn't https or an onion service", async ({ page }) => {
   await goTo(page, "Quantum-safe");
   await expect(page.getByText("No relay service set up.")).toBeVisible();
