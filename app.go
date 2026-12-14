@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -137,6 +139,15 @@ func (a *App) startup(ctx context.Context) {
 			// What's sealed under the wallet key opens with it (sealed.go)
 			a.wallet.SetOpenHooks(a.walletOpened, a.walletClosed)
 			a.wallet.SetAutoLock(conf.AutoLock())
+			// Each relay service by its own client: through Tor while it's
+			// on, on circuits of its own (backend/tor.go)
+			a.wallet.SetRelayHTTP(func(relayerURL string) *http.Client {
+				host := relayerURL
+				if u, err := url.Parse(relayerURL); err == nil {
+					host = u.Host
+				}
+				return a.tor.HTTPClient(backend.PurposeRelayer(host), 30*time.Second)
+			})
 			a.wallet.SetLockEmitter(func(locked bool) {
 				// Assistants' calls still running end with the lock
 				if locked && a.mcp != nil {

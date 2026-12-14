@@ -5,6 +5,15 @@ const fr: Dict = {
   "nav.wallet": "Portefeuille",
   "nav.settings": "Paramètres",
   "common.technicalDetails": "Détails techniques",
+  "pq.relays.title": "Services de relais",
+  "pq.relays.desc":
+    "Quand la réserve de frais d'un compte ne peut pas envoyer un paiement, un service de relais l'envoie et votre compte le rembourse avec de petits frais. Un service de relais peut retarder un paiement, jamais le modifier ni prendre plus que ce que vous avez signé. Essayés dans l'ordre ; joints via Tor quand Tor est activé.",
+  "pq.relays.none": "Aucun service de relais configuré.",
+  "pq.relays.address": "Adresse du service de relais",
+  "pq.relays.add": "Ajouter",
+  "pq.relays.remove": "Retirer {url}",
+  "pq.relays.invalid": "Un service de relais doit avoir une adresse https, ou http vers un service onion.",
+  "pq.err.noRelayer": "Aucun service de relais n'a pu prendre ce paiement. Il sera réessayé.",
   "pq.send.to": "Envoyer à",
   "pq.send.amount": "Montant",
   "pq.send.max": "Max",
@@ -46,7 +55,7 @@ const fr: Dict = {
   "pq.err.blocked":
     "Ce compte ne peut pas envoyer tant que son annulation n'est pas définitive, dans 2 heures environ.",
   "pq.err.feeReserve":
-    "Votre réserve de frais a changé de façon inattendue ou est trop basse. Les fonds du compte sont en sécurité. Les paiements passeront par des services de relais dès qu'ils seront disponibles.",
+    "La réserve de frais du compte ne peut pas envoyer ceci et aucun service de relais n'est configuré. Vos fonds sont en sécurité. Ajoutez un service de relais ci-dessous.",
   "pq.err.noFunds": "Le compte ne détient pas assez pour ce paiement et ses frais.",
   "pq.err.notWaiting": "Ce paiement n'attend plus de bloc.",
   "pq.err.bumpTooHigh": "Des frais plus élevés dépasseraient la limite avec laquelle ce paiement a été signé.",

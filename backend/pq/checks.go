@@ -284,6 +284,10 @@ func executeResult(in *Intent, ret []byte) error {
 	return nil
 }
 
+// OpenSimulationSender stands in for whoever submits an open intent when
+// the wallet simulates it, its balance given by override.
+var OpenSimulationSender = util.HexToAddress("0x000000000000000000000000000000000000bEEF")
+
 // dryRunFrom is the made-up sender of the dry runs' eth_calls, given a
 // balance by override for the gas they pay.
 var dryRunFrom = util.HexToAddress("0x000000000000000000000000000000000000dEaD")

@@ -147,6 +147,14 @@ type intentVariant struct {
 	TxHash      string        `json:"txHash,omitempty"`
 	GasKeyNonce *uint64       `json:"gasKeyNonce,omitempty"`
 	Signed      int64         `json:"signed"`
+	// TopUpTo is the gas key a fee-reserve top-up in Calls pays, which
+	// isn't one of the user's payments
+	TopUpTo string `json:"topUpTo,omitempty"`
+	// Route B: until when the relayer's quote held, the head the intent
+	// was handed over at, and whether anyone may submit it (open)
+	QuoteValidUntil uint64 `json:"quoteValidUntil,omitempty"`
+	SubmittedHead   uint64 `json:"submittedHead,omitempty"`
+	Open            bool   `json:"open,omitempty"`
 }
 
 // intentRecord is everything signed for one account's nonce.
@@ -364,6 +372,7 @@ func (w *Wallet) recordIntentLocked(account string, nonce uint64, v intentVarian
 			// from now on is the newest transaction carrying it
 			if v.Raw != nil {
 				r.Variants[i].Raw, r.Variants[i].TxHash, r.Variants[i].GasKeyNonce = v.Raw, v.TxHash, v.GasKeyNonce
+				r.Variants[i].SubmittedHead, r.Variants[i].Relayer = v.SubmittedHead, v.Relayer
 				return w.saveIntentsLocked(list)
 			}
 			return nil

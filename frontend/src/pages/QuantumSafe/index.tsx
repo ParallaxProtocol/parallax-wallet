@@ -18,6 +18,7 @@ import { PAGE_WIDE } from "../../lib/layout";
 import { STAGGER, useStagger } from "../../lib/motion";
 import { Address } from "../Wallet/common";
 import { PQPayments, PQSend } from "./Send";
+import { RelayServices } from "./Relays";
 
 const LAX_DECIMALS = 18;
 /** How often the page brings the accounts up to date: deposits swept, activations shown. */
@@ -95,6 +96,7 @@ export default function QuantumSafePage() {
           </motion.div>
         ))}
       </motion.div>
+      <RelayServices />
       <p className="text-sm text-muted-foreground">{t("pq.upgradeOnlyInApp")}</p>
     </div>
   );

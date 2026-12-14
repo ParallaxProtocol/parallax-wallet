@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 	"math/big"
 	"net"
 	"os"
@@ -407,7 +408,7 @@ var liveSettings = map[string]bool{
 	"notifications": true, "clearLogsOnStartup": true, "autoLockMinutes": true,
 	// The peer list adds and removes them on the running node too (peer_admin.go)
 	"staticPeers": true, "trustedPeers": true,
-	"offlineSigner": true, "offlineFeeCapWei": true,
+	"offlineSigner": true, "offlineFeeCapWei": true, "pqRelayers": true,
 	"mcpEnabled": true, "mcpPort": true, "mcpAllow": true,
 	"walletDir": true, "walletMovedFrom": true,
 	"metrics": true, "metricsExpensive": true, "metricsAddr": true, "metricsPort": true,
@@ -638,12 +639,23 @@ func buildConfigs(g GUIConfig) (node.Config, nodeconfig.Config, error) {
 	return nodeCfg, prlCfg, nil
 }
 
+// maxPQRelayers bounds the relay services tried for one payment.
+const maxPQRelayers = 8
+
 // ValidateConfig reports the first setting the node would refuse to start
 // with, so Settings can reject it on save rather than at the next start.
 func ValidateConfig(g GUIConfig) error {
 	if g.OfflineFeeCapWei != "" {
 		if v, ok := parseDecimal(g.OfflineFeeCapWei); !ok || v.Sign() <= 0 {
 			return ErrOfflineFeeCap
+		}
+	}
+	if len(g.PQRelayers) > maxPQRelayers {
+		return fmt.Errorf("at most %d relay services", maxPQRelayers)
+	}
+	for _, r := range g.PQRelayers {
+		if _, err := pq.NormalizeRelayerURL(r); err != nil {
+			return errors.New("a relay service must be an https address, or http to an onion service")
 		}
 	}
 	if g.AutoLockMinutes < -1 || g.AutoLockMinutes > maxAutoLockMinutes {

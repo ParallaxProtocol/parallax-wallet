@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,9 +80,10 @@ func TestNormalizeRelayerURL(t *testing.T) {
 func TestRelayerClientBounds(t *testing.T) {
 	key, _ := crypto.GenerateKey()
 	mux := http.NewServeMux()
-	var mode string
+	var modeV atomic.Value
+	modeV.Store("")
 	mux.HandleFunc(PathQuote, func(w http.ResponseWriter, r *http.Request) {
-		switch mode {
+		switch modeV.Load().(string) {
 		case "huge":
 			w.Write([]byte(`{"x":"` + strings.Repeat("a", MaxRelayerResponse) + `"}`))
 		case "slow":
@@ -119,12 +121,12 @@ func TestRelayerClientBounds(t *testing.T) {
 		t.Fatalf("good quote: %v", err)
 	}
 	for _, m := range []string{"huge", "slow", "500", "badjson"} {
-		mode = m
+		modeV.Store(m)
 		if _, err := c.Quote(ctx, req); !errors.Is(err, ErrRelayer) {
 			t.Errorf("%s: %v", m, err)
 		}
 	}
-	mode = "otherkey"
+	modeV.Store("otherkey")
 	if _, err := c.Quote(ctx, req); !errors.Is(err, ErrQuoteSignature) {
 		t.Errorf("quote signed by another key: %v", err)
 	}

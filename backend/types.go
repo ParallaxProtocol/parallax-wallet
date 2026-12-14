@@ -197,6 +197,12 @@ type GUIConfig struct {
 	// wei; empty is 1 LAX
 	OfflineFeeCapWei string `json:"offlineFeeCapWei"`
 
+	// PQRelayers are the relay services quantum-safe accounts' payments
+	// go through when the account's gas key can't send them
+	// (PQ-ACCOUNT-SPEC.md §8.5), tried in order; https, or http to an
+	// onion service. Each is reached over Tor when Tor is on
+	PQRelayers []string `json:"pqRelayers"`
+
 	// Development builds only (make dev, devchain.go): run a private
 	// `parallaxd --dev` chain instead of mainnet, its genesis funding
 	// DevFundAddress

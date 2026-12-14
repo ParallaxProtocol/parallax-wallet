@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -205,6 +206,8 @@ type Wallet struct {
 	// deployment list they use (pqaccount.go)
 	pq     pqState
 	pqList pqDeploymentList
+	// relayHTTP reaches each relay service (pqrelay.go)
+	relayHTTP atomic.Pointer[func(string) *http.Client]
 
 	// damaged names the stores found damaged as the wallet opened, for
 	// the app to tell, until it has (sealed.go)

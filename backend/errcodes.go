@@ -23,6 +23,7 @@ var errorCodes = []errorCode{
 	{ErrPQNoDeployment, "pq.err.noDeployment"},
 	{ErrPQBlocked, "pq.err.blocked"},
 	{ErrPQFeeReserve, "pq.err.feeReserve"},
+	{ErrPQNoRelayer, "pq.err.noRelayer"},
 	{ErrPQNoFunds, "pq.err.noFunds"},
 	{ErrPQNotWaiting, "pq.err.notWaiting"},
 	{ErrPQBumpTooHigh, "pq.err.bumpTooHigh"},

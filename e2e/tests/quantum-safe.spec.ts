@@ -160,3 +160,33 @@ test("pays from a quantum-safe account, queues while one waits, and cancels", as
   // Only the 1 LAX mine() itself paid: the cancelled payment never arrived
   expect(await balance(page, OTHER.address)).toBe(before + LAX);
 });
+
+test("keeps a list of relay services, refusing an address that isn't https or an onion service", async ({ page }) => {
+  await goTo(page, "Quantum-safe");
+  await expect(page.getByText("No relay service set up.")).toBeVisible();
+  const field = page.getByLabel("Relay service address");
+  const add = page.getByRole("button", { name: "Add", exact: true });
+
+  await field.fill("http://relay.example.com");
+  await expect(page.getByText(/needs an https address/)).toBeVisible();
+  await expect(add).toBeDisabled();
+
+  await field.fill("https://relay.example.com");
+  await add.click();
+  await field.fill("http://abcdefghijklmnop.onion");
+  await add.click();
+  await expect(field).toHaveValue("");
+  expect((await call<{ pqRelayers: string[] }>(page, "GetConfig")).pqRelayers).toEqual([
+    "https://relay.example.com",
+    "http://abcdefghijklmnop.onion",
+  ]);
+
+  // Kept across a restart of the window, removed one at a time
+  await page.reload();
+  await goTo(page, "Quantum-safe");
+  await page.getByRole("button", { name: "Remove https://relay.example.com" }).click();
+  await expect(page.getByRole("button", { name: "Remove https://relay.example.com" })).toHaveCount(0);
+  expect((await call<{ pqRelayers: string[] }>(page, "GetConfig")).pqRelayers).toEqual([
+    "http://abcdefghijklmnop.onion",
+  ]);
+});

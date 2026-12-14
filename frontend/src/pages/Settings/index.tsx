@@ -87,6 +87,8 @@ const LIVE_FIELDS = new Set<keyof GUIConfig>([
   // and reads the fee cap on each signature
   "offlineSigner",
   "offlineFeeCapWei",
+  // Read on each quantum-safe payment that goes through them
+  "pqRelayers",
   // The backend starts, stops or moves the assistant server on save
   "mcpEnabled",
   "mcpPort",

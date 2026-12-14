@@ -34,8 +34,8 @@ import (
 // and expiry by median time past (§8.7).
 
 var (
-	ErrPQBlocked      = errors.New("wallet: this account can't send until its cancel is final, in about 2 hours")
-	ErrPQFeeReserve   = errors.New("wallet: the account's fee reserve is too low to send through it, and relay services aren't available yet")
+	ErrPQBlocked    = errors.New("wallet: this account can't send until its cancel is final, in about 2 hours")
+	ErrPQFeeReserve = errors.New("wallet: the account's fee reserve is too low to send through it, and no relay service is set up")
 	ErrPQNoFunds      = errors.New("wallet: the account doesn't hold enough to pay this and its fee")
 	ErrPQNotWaiting   = errors.New("wallet: that payment isn't waiting for a block any more")
 	ErrPQBumpTooHigh  = errors.New("wallet: a higher fee would be above the limit this payment was signed with")
@@ -114,6 +114,21 @@ func (sc *pqSendContext) accountNonce(account util.Address, block *big.Int) (uin
 	return n.Uint64(), nil
 }
 
+// route is who submits an intent and is paid for it: the gas key (Route
+// A), a relayer at its quoted fee and capped price (Route B), or whoever
+// submits (an open intent, refundReceiver zero).
+type route struct {
+	receiver    util.Address
+	payee       pq.Payee
+	fee         *big.Int
+	maxGasPrice *big.Int // nil: 1.25 × the policy price
+}
+
+// routeA is the account's own gas key: it submits, it's paid, at no fee.
+func routeA(a *pqAccount) route {
+	return route{receiver: util.HexToAddress(a.GasKey), payee: pq.PayeeOrigin}
+}
+
 // built is a priced, unsigned intent and what Route A submits it with.
 type built struct {
 	in      *pq.Intent
@@ -126,10 +141,17 @@ type built struct {
 // running executeBatch as the account, twice so the reserve is in, G, and
 // maxRefund at 1.25 times the policy price. A top-up of the gas key's
 // float goes in the batch when it's below F (§8.5).
-func (w *Wallet) build(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, nonce uint64, calls []pq.Call, gasBal *big.Int, deadline time.Time) (*built, error) {
+func (w *Wallet) build(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, nonce uint64, calls []pq.Call, gasBal *big.Int, deadline time.Time, rt route) (*built, error) {
 	account := util.HexToAddress(a.Address)
 	gasKey := util.HexToAddress(a.GasKey)
 	maxGasPrice := pq.IntentMaxGasPrice(sc.price, nil)
+	if rt.maxGasPrice != nil {
+		maxGasPrice = new(big.Int).Set(rt.maxGasPrice)
+	}
+	fee := new(big.Int)
+	if rt.fee != nil {
+		fee.Set(rt.fee)
+	}
 	var topUp *big.Int
 	if len(calls) > 0 && a.Settings.FeeReserve && !a.Drained {
 		f, err := pqFloat(entry, sc.price)
@@ -144,13 +166,13 @@ func (w *Wallet) build(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, no
 	in := &pq.Intent{
 		Calls: calls, Nonce: new(big.Int).SetUint64(nonce), Deadline: big.NewInt(deadline.Unix()),
 		CallsGas: new(big.Int), BaseGas: new(big.Int), MaxGasPrice: maxGasPrice, MaxRefund: new(big.Int),
-		RelayerFee: new(big.Int), RefundReceiver: gasKey,
+		RelayerFee: fee, RefundReceiver: rt.receiver,
 	}
 	l, err := pq.ExecuteCalldataLen(in, util.HexToAddress(a.ECDSASigner) != (util.Address{}))
 	if err != nil {
 		return nil, err
 	}
-	in.BaseGas.SetUint64(pq.BaseGas(l, pq.PayeeOrigin))
+	in.BaseGas.SetUint64(pq.BaseGas(l, rt.payee))
 	var g uint64
 	estimate := func(reserve *big.Int) (uint64, error) {
 		if len(calls) == 0 {
@@ -196,8 +218,16 @@ func (w *Wallet) build(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, no
 // randomizer, then with the deadline a second later, which changes the
 // digest (§7.3); other failures stop it.
 func (w *Wallet) signAndCheck(sc *pqSendContext, a *pqAccount, b *built, password string) ([]byte, error) {
+	return w.signAndCheckAs(sc, a, b, password, util.HexToAddress(a.GasKey))
+}
+
+// signAndCheckAs is signAndCheck with the intent submitted by submitter:
+// the gas key, or a relayer, whose balance the simulation can't rely on
+// and gives by override (eth_call only: eth_estimateGas takes none).
+func (w *Wallet) signAndCheckAs(sc *pqSendContext, a *pqAccount, b *built, password string, submitter util.Address) ([]byte, error) {
 	account := util.HexToAddress(a.Address)
-	gasKey := util.HexToAddress(a.GasKey)
+	gasKey := submitter
+	relayed := submitter != util.HexToAddress(a.GasKey)
 	var data []byte
 	err := w.withSeed(a.SeedID, password, func(seed []byte) error {
 		k, err := derivePQKeys(seed, a.ChainID, pq.Branch(a.Branch), a.Index, a.Generation)
@@ -215,6 +245,22 @@ func (w *Wallet) signAndCheck(sc *pqSendContext, a *pqAccount, b *built, passwor
 			}
 			if data, err = pq.PackExecute(b.in, pqSig, ec); err != nil {
 				return err
+			}
+			if relayed {
+				// As the relayer will: at its price, its balance given
+				ret, err := sc.caller.Call(sc.ctx, pq.CallMsg{From: gasKey, To: account, Data: data, Gas: b.g, GasPrice: b.in.MaxGasPrice},
+					map[util.Address]pq.Override{gasKey: {Balance: new(big.Int).Exp(big.NewInt(10), big.NewInt(21), nil)}})
+				if err != nil {
+					if strings.Contains(errorDetail(err), "BadPqSig") {
+						logging.Warn("The verifier refused a signature: signing again", "attempt", attempt+1)
+						continue
+					}
+					return fmt.Errorf("%w: %s", ErrPQSimulation, errorDetail(err))
+				}
+				if ok, _, err := pq.UnpackExecuteResult(ret); err != nil || !ok {
+					return ErrPQSimulation
+				}
+				return nil
 			}
 			msg := parallax.CallMsg{From: gasKey, To: &account, Data: data, GasPrice: sc.price}
 			gas, err := sc.rpc.EstimateGas(sc.ctx, pq.CallMsg{From: gasKey, To: account, Data: data, GasPrice: sc.price})
@@ -295,6 +341,7 @@ func (w *Wallet) submitA(sc *pqSendContext, a *pqAccount, b *built, data []byte,
 	v := intentVariant{
 		Digest: b.in.Digest(sc.chainID, account), Route: "A", Deadline: b.in.Deadline.Uint64(), Cancel: cancel,
 		Calls: intentCalls(b.in.Calls), Raw: raw, TxHash: signed.Hash().Hex(), GasKeyNonce: &gn, Signed: time.Now().Unix(),
+		TopUpTo: a.GasKey,
 	}
 	if err := w.recordIntentLocked(a.Address, b.in.Nonce.Uint64(), v); err != nil {
 		return nil, err
@@ -352,6 +399,13 @@ type PQQuoteView struct {
 	Blocked       bool   `json:"blocked"`
 }
 
+// routeAPossible reports whether the gas key can submit an intent
+// reserving g gas: it isn't drained, the fee reserve is on, and it holds
+// the up-front cost at the price it would pay.
+func routeAPossible(a *pqAccount, gasBal, price *big.Int, g uint64) bool {
+	return !a.Drained && a.Settings.FeeReserve && gasBal.Cmp(new(big.Int).Mul(price, new(big.Int).SetUint64(g))) >= 0
+}
+
 // pqReady loads a deployed account for sending. The caller holds w.pq.mu.
 func (w *Wallet) pqReady(id string) (pqStoreFile, *pqAccount, pq.Deployment, error) {
 	store, err := w.loadPQLocked()
@@ -370,23 +424,45 @@ func (w *Wallet) pqReady(id string) (pqStoreFile, *pqAccount, pq.Deployment, err
 }
 
 // sendState says whether an account has an intent waiting for its block,
-// and whether new ones are held back by a nonce whose variants disagree
-// until it's final (§8.7: no conflicting re-send before finality).
+// and whether new ones are held back by a nonce whose variants pay
+// differently (a cancel, a merge) until it's final (§8.7: no conflicting
+// re-send before finality). A hand-off to another relayer pays the same,
+// so it holds nothing back.
 func sendState(intents []intentRecord) (waiting, blocked bool) {
 	for _, r := range intents {
 		switch r.State {
 		case IntentPending:
 			waiting = true
-			if len(r.Variants) > 1 {
-				blocked = true
-			}
+			blocked = blocked || variantsDiffer(r)
 		case IntentMined:
-			if len(r.Variants) > 1 {
-				blocked = true
-			}
+			blocked = blocked || variantsDiffer(r)
 		}
 	}
 	return
+}
+
+// variantsDiffer reports whether a nonce's variants make different
+// payments, the fee reserve's top-ups aside.
+func variantsDiffer(r intentRecord) bool {
+	key := func(v intentVariant) string {
+		var b strings.Builder
+		if v.Cancel {
+			b.WriteString("cancel|")
+		}
+		for _, c := range v.Calls {
+			if v.TopUpTo != "" && strings.EqualFold(c.Target, v.TopUpTo) {
+				continue
+			}
+			fmt.Fprintf(&b, "%s:%s:%x|", strings.ToLower(c.Target), c.Value, c.Data)
+		}
+		return b.String()
+	}
+	for _, v := range r.Variants[min(1, len(r.Variants)):] {
+		if key(v) != key(r.Variants[0]) {
+			return true
+		}
+	}
+	return false
 }
 
 func parseCall(to, valueWei string) (pq.Call, error) {
@@ -445,7 +521,7 @@ func (w *Wallet) PQQuote(id, to, valueWei string) (PQQuoteView, error) {
 	// for an amount above the balance
 	probe := call
 	probe.Value = new(big.Int)
-	b, err := w.build(sc, a, &entry, nonce, []pq.Call{probe}, gasBal, time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned))
+	b, err := w.build(sc, a, &entry, nonce, []pq.Call{probe}, gasBal, time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned), routeA(a))
 	if err != nil {
 		return PQQuoteView{}, err
 	}
@@ -555,7 +631,7 @@ func (w *Wallet) sendQueue(sc *pqSendContext, a *pqAccount, entry *pq.Deployment
 	if bal.Cmp(total) < 0 {
 		return PQSendResult{}, ErrPQNoFunds
 	}
-	b, err := w.build(sc, a, entry, nonce, calls, gasBal, time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned))
+	b, err := w.build(sc, a, entry, nonce, calls, gasBal, time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned), routeA(a))
 	if err != nil {
 		return PQSendResult{}, err
 	}
@@ -567,9 +643,16 @@ func (w *Wallet) sendQueue(sc *pqSendContext, a *pqAccount, entry *pq.Deployment
 		return PQSendResult{}, ErrPQNoFunds
 	}
 	// Route A needs the gas key to hold the transaction's up-front cost;
-	// otherwise it's Route B's, which comes with relay services (M5)
-	if a.Drained || !a.Settings.FeeReserve || gasBal.Cmp(new(big.Int).Mul(sc.price, new(big.Int).SetUint64(b.g))) < 0 {
-		return PQSendResult{}, ErrPQFeeReserve
+	// otherwise the relay services take it, carrying the same top-up
+	// (§8.5)
+	if !routeAPossible(a, gasBal, sc.price, b.g) {
+		v, err := w.sendB(sc, a, entry, nonce, calls, gasBal, password, 0, false)
+		if err != nil {
+			return PQSendResult{}, err
+		}
+		a.Queue = nil
+		logging.Info("Sent a quantum-safe payment through a relay service", "nonce", nonce, "calls", len(calls))
+		return PQSendResult{Nonce: nonce, Hash: v.TxHash}, nil
 	}
 	data, err := w.signAndCheck(sc, a, b, password)
 	if err != nil {
@@ -675,10 +758,12 @@ func (w *Wallet) PQSpeedUp(id string, nonce uint64, password string) (SentTx, er
 }
 
 // PQCancel tries to cancel a waiting payment (§8.6, §8.9): an empty batch
-// at the same account nonce, sent from the gas key at the same gas-key
-// nonce so it replaces the waiting transaction. If the payment makes it
-// into a block first, the cancel fails instead. After a cancel, the
-// account sends nothing new until it's final.
+// at the same account nonce. A payment the gas key sent is replaced at its
+// gas-key nonce, outbidding it; one a relay service holds gets the cancel
+// from the gas key at its next nonce; when the gas key can't pay, the
+// cancel goes through the relay services. If the payment makes it into a
+// block first, the cancel fails instead. After a cancel, the account sends
+// nothing new until it's final.
 func (w *Wallet) PQCancel(id string, nonce uint64, password string) (SentTx, error) {
 	if err := w.requireOpen(); err != nil {
 		return SentTx{}, err
@@ -696,40 +781,79 @@ func (w *Wallet) PQCancel(id string, nonce uint64, password string) (SentTx, err
 	if err != nil {
 		return SentTx{}, err
 	}
-	_, v, err := w.waitingVariant(a.Address, nonce)
+	intents, err := w.intentsOfLocked(a.Address)
 	if err != nil {
 		return SentTx{}, err
 	}
-	old := new(types.Transaction)
-	if err := old.UnmarshalBinary(v.Raw); err != nil {
-		return SentTx{}, err
+	i := slices.IndexFunc(intents, func(r intentRecord) bool { return r.Nonce == nonce })
+	if i < 0 || intents[i].State != IntentPending || len(intents[i].Variants) == 0 {
+		return SentTx{}, ErrPQNotWaiting
 	}
-	b, err := w.build(sc, a, &entry, nonce, nil, new(big.Int), time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned))
+	newest := intents[i].Variants[len(intents[i].Variants)-1]
+	gasKey := util.HexToAddress(a.GasKey)
+	gasBal, err := sc.ec.BalanceAt(ctx, gasKey, nil)
 	if err != nil {
 		return SentTx{}, err
 	}
-	// The replacement must outbid the waiting transaction by the pool's
-	// bump, within what the cancel itself is signed for
-	price := bumpedPrice(old.GasPrice(), pqPriceBump)
-	if price.Cmp(sc.price) < 0 {
-		price = new(big.Int).Set(sc.price)
+	b, err := w.build(sc, a, &entry, nonce, nil, gasBal, time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned), routeA(a))
+	if err != nil {
+		return SentTx{}, err
 	}
-	if price.Cmp(b.in.MaxGasPrice) > 0 {
-		b.in.MaxGasPrice = price
-		if b.in.MaxRefund, err = pq.MaxRefund(price, b.g, sc.feeCap); err != nil {
+
+	switch {
+	case newest.Route == "A" && newest.Raw != nil && newest.GasKeyNonce != nil:
+		old := new(types.Transaction)
+		if err := old.UnmarshalBinary(newest.Raw); err != nil {
 			return SentTx{}, err
 		}
+		// The replacement must outbid the waiting transaction by the
+		// pool's bump, within what the cancel itself is signed for
+		price := bumpedPrice(old.GasPrice(), pqPriceBump)
+		if price.Cmp(sc.price) < 0 {
+			price = new(big.Int).Set(sc.price)
+		}
+		if routeAPossible(a, gasBal, price, b.g) {
+			if price.Cmp(b.in.MaxGasPrice) > 0 {
+				b.in.MaxGasPrice = price
+				if b.in.MaxRefund, err = pq.MaxRefund(price, b.g, sc.feeCap); err != nil {
+					return SentTx{}, err
+				}
+			}
+			data, err := w.signAndCheck(sc, a, b, password)
+			if err != nil {
+				return SentTx{}, err
+			}
+			tx, err := w.submitA(sc, a, b, data, *newest.GasKeyNonce, price, true, password)
+			if err != nil {
+				return SentTx{}, err
+			}
+			logging.Info("Sent a cancel for a quantum-safe payment", "nonce", nonce)
+			return SentTx{Hash: tx.Hash().Hex(), Nonce: nonce}, nil
+		}
+	case routeAPossible(a, gasBal, sc.price, b.g):
+		// A relay service holds it: the gas key races it at its next nonce
+		data, err := w.signAndCheck(sc, a, b, password)
+		if err != nil {
+			return SentTx{}, err
+		}
+		gasNonce, err := sc.ec.PendingNonceAt(ctx, gasKey)
+		if err != nil {
+			return SentTx{}, err
+		}
+		tx, err := w.submitA(sc, a, b, data, gasNonce, sc.price, true, password)
+		if err != nil {
+			return SentTx{}, err
+		}
+		logging.Info("Sent a cancel for a relayed quantum-safe payment", "nonce", nonce)
+		return SentTx{Hash: tx.Hash().Hex(), Nonce: nonce}, nil
 	}
-	data, err := w.signAndCheck(sc, a, b, password)
+	// The gas key can't: through the relay services
+	v, err := w.sendB(sc, a, &entry, nonce, nil, gasBal, password, 0, true)
 	if err != nil {
 		return SentTx{}, err
 	}
-	tx, err := w.submitA(sc, a, b, data, *v.GasKeyNonce, price, true, password)
-	if err != nil {
-		return SentTx{}, err
-	}
-	logging.Info("Sent a cancel for a quantum-safe payment", "nonce", nonce)
-	return SentTx{Hash: tx.Hash().Hex(), Nonce: nonce}, nil
+	logging.Info("Sent a cancel for a quantum-safe payment through a relay service", "nonce", nonce)
+	return SentTx{Hash: v.TxHash, Nonce: nonce}, nil
 }
 
 // PQIntentView is one nonce's payment as the frontend shows it.
@@ -926,6 +1050,13 @@ func (w *Wallet) trackIntents(sc *pqSendContext, a *pqAccount, entry *pq.Deploym
 					r.Variants[j].Raw = nil
 				}
 				changed = true
+				continue
+			}
+			// Through a relayer: handed on if it failed for sure (§8.5)
+			if v := r.Variants[len(r.Variants)-1]; v.Route != "A" {
+				if err := w.handOff(sc, a, entry, r, v, password); err != nil {
+					logging.Warn("Failed to hand a quantum-safe payment to another relay service", "nonce", r.Nonce, "err", err)
+				}
 				continue
 			}
 			// The newest variant goes out again: the node keeps no journal

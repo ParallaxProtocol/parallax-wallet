@@ -230,6 +230,8 @@ export type GUIConfig = {
   offlineSigner: boolean;
   /** The most fee a signed request may pay, decimal wei; empty is 1 LAX. */
   offlineFeeCapWei: string;
+  /** Relay services for quantum-safe accounts' payments, in order (backend/pqrelay.go). */
+  pqRelayers: string[] | null;
 
   // Development builds only (make dev)
   /** Run a private `parallaxd --dev` chain instead of mainnet. */
