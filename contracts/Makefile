@@ -1,4 +1,4 @@
-.PHONY: all tools build test test-ci check-opcodes worst-case clean
+.PHONY: all tools build test test-ci test-relayer check-opcodes worst-case clean
 
 all: build test
 
@@ -18,6 +18,11 @@ test: tools
 test-ci: tools worst-case check-opcodes
 	FOUNDRY_PROFILE=ci forge test
 	git diff --exit-code test/utils/SlhDsaWorstCase.sol
+
+# The reference relayer, against an in-process Berlin node; needs a
+# parallax-wallet checkout next to this repository.
+test-relayer:
+	cd relayer && go vet ./... && go test -race ./...
 
 check-opcodes: build
 	./script/check-opcodes.sh

@@ -57,3 +57,48 @@ forge script script/Deploy.s.sol --rpc-url <url> --broadcast --private-key <key>
 
 writes `deployments/<chainId>.json`, the deployment-list entry the wallet
 and relayers pin (spec §7.5).
+
+## Reference relayer (`relayer/`)
+
+The relay service of the spec's §8.5, in Go: it quotes a price for
+submitting an account's intent, submits the intents that pay it back, and
+reports what became of them (`POST /v1/quote`, `POST /v1/submit`,
+`GET /v1/status/{txHash}`). It is trusted with nothing: it can refuse or
+delay an intent, never change it or take more than it signed.
+
+It follows the spec's rules for relayers:
+
+1. it serves only accounts with a listed `PQAccount` code hash whose
+   `signer().verifier` is listed;
+2. it simulates every intent from its own address at the price it will
+   pay, and sends it only when `baseGas` covers the transaction itself (by
+   the wallet's gas rules), `maxRefund` covers the gas it needs, and the
+   fee is at least the one quoted (or `-min-fee` for an open intent);
+3. it sends straight to the account with the intent's `G` as the gas
+   limit, and broadcasts again until mined or past the deadline;
+4. it never asks for a new signature: once the network's price is above
+   the intent's `maxGasPrice`, it reports the intent `dropped`;
+5. it refuses intents within about 85 minutes of their deadline;
+6. it rate-limits each account (120 quotes and 30 submits an hour), and
+   refuses for a week an account whose intents revert 3 times (front-run
+   at its own nonce).
+
+A second intent at the same account nonce while the first waits (a
+cancel) replaces it at the service's own nonce, so only one can cost it
+gas. What it has sent is kept in a state file across restarts.
+
+It uses the wallet's `backend/pq` package, built from a `parallax-wallet`
+checkout next to this repository (`relayer/go.mod`'s `replace`).
+
+```sh
+cd relayer
+go test ./...                          # against an in-process Berlin node
+go build -o pq-relayer ./cmd/pq-relayer
+./pq-relayer -rpc http://127.0.0.1:8545 -key-file relayer.key -state relayer-state.json
+```
+
+The node must run with `--rpc.txfeecap 5` (spec §3), and the service's
+address must hold enough to front the gas of the intents it takes. Serve it
+over HTTPS (`-tls-cert`/`-tls-key`, or behind a TLS proxy) and as an onion
+service (a `HiddenServicePort` to `-listen`); the wallet takes plain HTTP
+only to an onion service.

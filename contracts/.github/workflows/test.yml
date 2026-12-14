@@ -38,3 +38,30 @@ jobs:
           forge clean && forge build
           forge inspect PQAccount deployedBytecode > /tmp/a2
           cmp /tmp/a1 /tmp/a2
+
+  relayer:
+    name: Reference relayer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: parallax-pq-account
+
+      # The relayer builds against the wallet's backend/pq, from a
+      # checkout next to this one (relayer/go.mod's replace)
+      - uses: actions/checkout@v4
+        with:
+          repository: ParallaxProtocol/parallax-wallet
+          path: parallax-wallet
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache-dependency-path: parallax-pq-account/relayer/go.sum
+
+      - name: Vet and test
+        working-directory: parallax-pq-account/relayer
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
