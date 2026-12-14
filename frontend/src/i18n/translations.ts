@@ -1253,6 +1253,8 @@ export const en: Dict = {
   "wallet.send.findingPeers": "Finding peers…",
   "wallet.send.connectHint": "Sending goes through your node. Connect it to review this send; what you've typed stays.",
   "wallet.err.insufficient": "The balance doesn't cover the amount and the fee.",
+  "wallet.err.requote":
+    "The recipient became a contract since this was prepared. Review the send again: it needs a new fee.",
   "wallet.err.seedExists": "This recovery phrase is already in the wallet.",
   "wallet.err.badMnemonic": "Not a valid recovery phrase. Check each word and their order.",
   "wallet.err.longPassphrase": "The passphrase is too long.",

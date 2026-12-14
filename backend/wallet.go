@@ -56,12 +56,15 @@ var (
 	ErrBadChecksum       = errors.New("wallet: the recipient address fails its checksum")
 	ErrBadAmount         = errors.New("wallet: not a valid amount")
 	ErrBadFee            = errors.New("wallet: not a valid fee")
-	ErrFeeTooLow         = errors.New("wallet: the fee is below what the node suggests")
-	ErrNodeStopped       = errors.New("wallet: the node is not running")
-	ErrNodeSyncing       = errors.New("wallet: the node is still syncing")
-	ErrNoPeers           = errors.New("wallet: the node has no peers to send the transaction to")
-	ErrInsufficientFee   = errors.New("wallet: the balance does not cover the amount and the fee")
-	ErrWatchOnly         = errors.New("wallet: this account is watch-only: its key is on an offline signer")
+	// ErrRequote: the recipient became a contract after the quote, so the
+	// quoted gas would make the send fail and cost its fee (B4)
+	ErrRequote         = errors.New("wallet: the recipient is now a contract: review the send again")
+	ErrFeeTooLow       = errors.New("wallet: the fee is below what the node suggests")
+	ErrNodeStopped     = errors.New("wallet: the node is not running")
+	ErrNodeSyncing     = errors.New("wallet: the node is still syncing")
+	ErrNoPeers         = errors.New("wallet: the node has no peers to send the transaction to")
+	ErrInsufficientFee = errors.New("wallet: the balance does not cover the amount and the fee")
+	ErrWatchOnly       = errors.New("wallet: this account is watch-only: its key is on an offline signer")
 )
 
 const (
@@ -1228,6 +1231,23 @@ func (w *Wallet) Send(req SendRequest) (SentTx, error) {
 	nonce, err := ec.PendingNonceAt(ctx, acc.Address)
 	if err != nil {
 		return SentTx{}, err
+	}
+	// The recipient's code is read again: one that became a contract since
+	// the quote (or an assistant's proposal) would run out of the gas
+	// quoted for a plain transfer, and the send would fail and cost its fee
+	code, err := ec.PendingCodeAt(ctx, recipient)
+	if err != nil {
+		return SentTx{}, err
+	}
+	if len(code) > 0 {
+		msg := parallax.CallMsg{From: acc.Address, To: &recipient, Value: value, GasPrice: price}
+		need, err := ec.EstimateGas(ctx, msg)
+		if err != nil {
+			return SentTx{}, fmt.Errorf("wallet: the recipient contract would reject this transfer: %w", err)
+		}
+		if req.GasLimit < need {
+			return SentTx{}, ErrRequote
+		}
 	}
 
 	tx := types.NewTransaction(nonce, recipient, value, req.GasLimit, price, nil)

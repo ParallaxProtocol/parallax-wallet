@@ -134,6 +134,53 @@ func TestWalletSendThroughNode(t *testing.T) {
 	}
 }
 
+// TestSendRechecksRecipientCode: a send quoted for a plain account whose
+// recipient has code by the time it's sent is refused before signing,
+// rather than run out of gas and cost its fee (B4). A contract that
+// accepts a plain transfer's gas (code that starts with STOP) is fine.
+func TestSendRechecksRecipientCode(t *testing.T) {
+	w, _ := newTestWallet(t)
+	priv, _ := crypto.GenerateKey()
+	from := crypto.PubkeyToAddress(priv.PublicKey)
+	acc, err := w.ImportPrivateKey("", hex.EncodeToString(crypto.FromECDSA(priv)), testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lax := new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil)
+	logs := util.HexToAddress("0x1000000000000000000000000000000000000001")
+	stop := util.HexToAddress("0x1000000000000000000000000000000000000002")
+	prl, _ := startTestNode(t, w, validation.GenesisAlloc{
+		from: {Balance: lax},
+		logs: {Balance: new(big.Int), Code: []byte{0x60, 0x00, 0x60, 0x00, 0xa0, 0x00}}, // LOG0, then STOP
+		stop: {Balance: new(big.Int), Code: []byte{0x00}},
+	})
+	q, err := w.Quote(acc.Address, util.Address{0x99}.Hex(), "1", "")
+	if err != nil || q.GasLimit != chainparams.TxGas {
+		t.Fatalf("plain quote = %+v, %v", q, err)
+	}
+	// The quote's 21,000 gas, sent to what is now a contract
+	req := SendRequest{From: q.From, To: logs.Hex(), ValueWei: "1", GasPriceWei: q.GasPriceWei, GasLimit: chainparams.TxGas, Password: testPassword}
+	if _, err := w.Send(req); !errors.Is(err, ErrRequote) {
+		t.Fatalf("Send to a contract with 21,000 gas = %v, want ErrRequote", err)
+	}
+	if prl.TxPool().Nonce(from) != 0 {
+		t.Fatal("the refused send reached the pool")
+	}
+	// Quoted again, it goes
+	q2, err := w.Quote(acc.Address, logs.Hex(), "1", "")
+	if err != nil || q2.GasLimit <= chainparams.TxGas || !q2.ToContract {
+		t.Fatalf("contract quote = %+v, %v", q2, err)
+	}
+	req.GasLimit = q2.GasLimit
+	if _, err := w.Send(req); err != nil {
+		t.Fatalf("Send with the contract's quote: %v", err)
+	}
+	req.To, req.GasLimit = stop.Hex(), chainparams.TxGas
+	if _, err := w.Send(req); err != nil {
+		t.Fatalf("Send to a STOP contract with 21,000 gas: %v", err)
+	}
+}
+
 // startTestNode starts an in-process node on a private chain whose genesis
 // holds alloc, and points w at it. It does not mine: what is sent waits
 // in the pool.

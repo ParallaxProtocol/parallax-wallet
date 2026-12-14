@@ -1260,6 +1260,7 @@ const ptBR: Dict = {
   "wallet.send.connectHint":
     "O envio passa pelo seu nó. Conecte-o para revisar este envio; o que você digitou continua aqui.",
   "wallet.err.insufficient": "O saldo não cobre o valor e a taxa.",
+  "wallet.err.requote": "O destinatário agora é um contrato. Revise o envio de novo: ele precisa de uma nova taxa.",
   "wallet.err.seedExists": "Esta frase de recuperação já está na carteira.",
   "wallet.err.badMnemonic": "Frase de recuperação inválida. Confira cada palavra e a ordem delas.",
   "wallet.err.longPassphrase": "A passphrase é longa demais.",

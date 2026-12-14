@@ -1163,6 +1163,7 @@ const zhSG: Dict = {
   "wallet.send.findingPeers": "正在寻找对等节点…",
   "wallet.send.connectHint": "发送需经由您的节点。连接后即可核对此次发送，已填写的内容会保留。",
   "wallet.err.insufficient": "余额不足以支付金额和手续费。",
+  "wallet.err.requote": "收款方现在是合约。请重新检查这笔转账：需要新的手续费。",
   "wallet.err.seedExists": "此助记词已在钱包中。",
   "wallet.err.badMnemonic": "助记词无效。请检查每个单词及其顺序。",
   "wallet.err.longPassphrase": "密码短语过长。",

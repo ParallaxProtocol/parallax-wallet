@@ -788,6 +788,7 @@ const WALLET_ERRORS: Record<string, string> = {
   "wallet: the node is still syncing": "wallet.err.syncing",
   "wallet: the node has no peers to send the transaction to": "wallet.err.noPeers",
   "wallet: the balance does not cover the amount and the fee": "wallet.err.insufficient",
+  "wallet: the recipient is now a contract: review the send again": "wallet.err.requote",
   "wallet: this recovery phrase is already in the wallet": "wallet.err.seedExists",
   "wallet: the accounts picked are already in the wallet": "wallet.err.accountsInWallet",
   "wallet: not a valid recovery phrase": "wallet.err.badMnemonic",

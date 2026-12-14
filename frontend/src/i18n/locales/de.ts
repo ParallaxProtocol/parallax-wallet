@@ -1289,6 +1289,8 @@ const de: Dict = {
   "wallet.send.connectHint":
     "Gesendet wird über Ihren Node. Verbinden Sie ihn, um diese Transaktion zu prüfen. Ihre Eingaben bleiben erhalten.",
   "wallet.err.insufficient": "Das Guthaben deckt Betrag und Gebühr nicht.",
+  "wallet.err.requote":
+    "Der Empfänger ist inzwischen ein Vertrag. Prüfe die Zahlung erneut: Sie braucht eine neue Gebühr.",
   "wallet.err.seedExists": "Diese Wiederherstellungsphrase ist bereits in der Wallet.",
   "wallet.err.badMnemonic": "Keine gültige Wiederherstellungsphrase. Prüfen Sie jedes Wort und die Reihenfolge.",
   "wallet.err.longPassphrase": "Die Passphrase ist zu lang.",
