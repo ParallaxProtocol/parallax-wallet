@@ -7,7 +7,7 @@ import { useWallet } from "../../../lib/wallet";
 import { useT } from "../../../i18n";
 import { Panel } from "../../../components/ui/Panel";
 import { Group } from "../fields";
-import { CreateKey, CreateWallet } from "./Create";
+import { CreateKey, CreateWallet, phraseSteps } from "./Create";
 import { ImportKey, PhraseImport } from "./Import";
 import { AddWatchOnly } from "./WatchOnly";
 import { HardwareImport } from "./Hardware";
@@ -30,13 +30,7 @@ export function AddAccounts({ onLeave, onDone }: { onLeave: () => void; onDone: 
   const noPhrase = (wallet.info?.seeds.length ?? 0) === 0;
   const lead = t("wallet.create.step.type");
   // Before a choice, the progress is the recommended one's: a new phrase
-  const steps = [
-    lead,
-    t("wallet.create.step.intro"),
-    t("wallet.create.step.details"),
-    t("wallet.create.step.phrase"),
-    t("wallet.create.step.confirm"),
-  ];
+  const steps = phraseSteps(t, lead);
   return (
     <Swap kind={kind}>
       {kind === "phrase" ? (

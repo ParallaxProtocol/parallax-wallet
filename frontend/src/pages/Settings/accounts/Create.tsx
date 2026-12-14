@@ -26,6 +26,21 @@ import { FieldRow, SettingsFlow, Step, StepFooter, ToggleRow } from "./flow";
 type PhraseStage = "intro" | "phrase" | "confirm" | "passphrase";
 
 /**
+ * phraseSteps are the new-phrase flow's steps as its progress strip shows
+ * them, after the step that led to it. The choice before the flow
+ * previews the same ones, so what it promises is what runs (B8).
+ */
+export function phraseSteps(t: (key: string) => string, lead: string): string[] {
+  return [
+    lead,
+    t("wallet.create.step.intro"),
+    t("wallet.create.step.phrase"),
+    t("wallet.create.step.confirm"),
+    t("wallet.passphrase.label"),
+  ];
+}
+
+/**
  * CreateWallet makes a new recovery phrase and its first account: what will
  * happen, the words to write down, three of them typed back to prove it,
  * then an optional passphrase on top of them, the phrase understood by
@@ -57,13 +72,7 @@ export function CreateWallet({ lead, onBack, onDone }: { lead: string; onBack: (
     [],
   );
 
-  const steps = [
-    lead,
-    t("wallet.create.step.intro"),
-    t("wallet.create.step.phrase"),
-    t("wallet.create.step.confirm"),
-    t("wallet.passphrase.label"),
-  ];
+  const steps = phraseSteps(t, lead);
   const pass = advanced ? passphrase : "";
   const create = async () => {
     if (busy || (advanced && !passphrase)) return;
