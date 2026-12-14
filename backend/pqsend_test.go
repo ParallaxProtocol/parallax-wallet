@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ParallaxProtocol/parallax-wallet/backend/internal/berlintest"
+	"github.com/ParallaxProtocol/parallax-wallet/backend/berlintest"
 	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 	"github.com/ParallaxProtocol/parallax-wallet/backend/pq/slhref"
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
