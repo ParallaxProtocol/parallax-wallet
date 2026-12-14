@@ -5,6 +5,25 @@ const fr: Dict = {
   "nav.wallet": "Portefeuille",
   "nav.settings": "Paramètres",
   "common.technicalDetails": "Détails techniques",
+  "tray.open": "Ouvrir Parallax Wallet",
+  "tray.quit": "Quitter",
+  "settings.keepRunning": "Continuer en arrière-plan",
+  "settings.keepRunning.desc":
+    "Fermer la fenêtre laisse Parallax Wallet dans la zone de notification, pour que les dépôts résistants au quantique continuent d'arriver sur leurs comptes. Quittez depuis l'icône.",
+  "notify.pq.swept": "{amount} transférés sur votre compte résistant au quantique",
+  "notify.pq.swept.body": "Un dépôt a été transféré pendant que le portefeuille était verrouillé.",
+  "notify.pq.unlockToMove": "Déverrouillez pour transférer {amount}",
+  "notify.pq.unlockToMove.body":
+    "Un dépôt pour votre compte résistant au quantique attend le déverrouillage du portefeuille.",
+  "notify.pq.unlockToSend": "Déverrouillez pour terminer l'envoi",
+  "notify.pq.unlockToSend.body":
+    "Un paiement de votre compte résistant au quantique doit être signé à nouveau, ou attend dans la file.",
+  "pq.background.title": "Transférer les dépôts même verrouillé",
+  "pq.background.on":
+    "Les clés de dépôt restent en mémoire protégée tant que l'app tourne, et ne transfèrent que vers ce compte : un dépôt attend environ un bloc.",
+  "pq.background.onWhileOpen":
+    "Les dépôts arrivent sur ce compte en environ un bloc, tant que Parallax Wallet est ouvert. Laissez-le en arrière-plan (Réglages) pour quand la fenêtre est fermée.",
+  "pq.background.off": "Les dépôts attendent le prochain déverrouillage du portefeuille.",
   "pq.restore.kind": "Restaurer des comptes résistants au quantique",
   "pq.restore.kindDesc":
     "Retrouvez les comptes résistants au quantique créés par une phrase de récupération, ici ou sur un autre ordinateur.",

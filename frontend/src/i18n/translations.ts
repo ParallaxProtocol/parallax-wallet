@@ -24,6 +24,23 @@ export const en: Dict = {
   "nav.wallet": "Wallet",
   "nav.settings": "Settings",
   "common.technicalDetails": "Technical details",
+  "tray.open": "Open Parallax Wallet",
+  "tray.quit": "Quit",
+  "settings.keepRunning": "Keep running in the background",
+  "settings.keepRunning.desc":
+    "Closing the window leaves Parallax Wallet in the tray, so quantum-safe deposits keep moving into their accounts. Quit from the tray.",
+  "notify.pq.swept": "Moved {amount} into your quantum-safe account",
+  "notify.pq.swept.body": "A deposit moved in while the wallet was locked.",
+  "notify.pq.unlockToMove": "Unlock to move {amount}",
+  "notify.pq.unlockToMove.body": "A deposit to your quantum-safe account waits for you to unlock the wallet.",
+  "notify.pq.unlockToSend": "Unlock to finish sending",
+  "notify.pq.unlockToSend.body": "A payment from your quantum-safe account needs signing again, or waits in its queue.",
+  "pq.background.title": "Move deposits while locked",
+  "pq.background.on":
+    "Deposit keys stay in protected memory while the app runs, and move deposits only into this account: a deposit waits about one block.",
+  "pq.background.onWhileOpen":
+    "Deposits move into this account within about one block, while Parallax Wallet is open. Keep it running in the background (Settings) for when the window is closed.",
+  "pq.background.off": "Deposits wait until you next unlock the wallet.",
   "pq.restore.kind": "Restore quantum-safe accounts",
   "pq.restore.kindDesc": "Find the quantum-safe accounts a recovery phrase made, here or on another computer.",
   "pq.restore.title": "Restore quantum-safe accounts",

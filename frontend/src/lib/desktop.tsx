@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, onEvent } from "./api";
+import { api, onEvent, type BackgroundEvent } from "./api";
 import { formatInt, formatLax, sameAddress, shortHex } from "./format";
 import { useNode } from "./live";
 import { useNotifications } from "./notifications";
@@ -59,7 +59,15 @@ export function notify(title: string, body: string, onClick?: () => void) {
  * top bar's); the desktop ones are what the setting turns on. It renders
  * nothing.
  */
-export function DesktopBehaviors({ notifications, preventSleep }: { notifications: boolean; preventSleep: boolean }) {
+export function DesktopBehaviors({
+  notifications,
+  preventSleep,
+  keepRunning,
+}: {
+  notifications: boolean;
+  preventSleep: boolean;
+  keepRunning: boolean;
+}) {
   const t = useT();
   const node = useNode();
   const { push } = useNotifications();
@@ -72,6 +80,16 @@ export function DesktopBehaviors({ notifications, preventSleep }: { notification
     window.parallax?.keepAwake?.(awake);
   }, [awake]);
   useEffect(() => () => window.parallax?.keepAwake?.(false), []);
+
+  // Background (tray) mode: the shell hides the window on close instead of quitting
+  useEffect(() => {
+    window.parallax?.setTray?.({
+      keep: keepRunning,
+      open: t("tray.open"),
+      quit: t("tray.quit"),
+      tip: "Parallax Wallet",
+    });
+  }, [keepRunning, t]);
 
   // Sync finished: the node was syncing for a while and has caught up
   const syncingSince = useRef<number | null>(null);
@@ -102,6 +120,28 @@ export function DesktopBehaviors({ notifications, preventSleep }: { notification
         if (evt?.kind !== "lowdisk") return;
         push("lowdisk", t("notify.lowDisk"), t("notify.lowDisk.body"));
         if (on.current) notify(t("notify.lowDisk"), t("notify.lowDisk.body"));
+      }),
+    [t, push],
+  );
+
+  // Quantum-safe deposits the background signer moved while locked, and
+  // what waits for an unlock (backend/pqbackground.go). Locked, the
+  // accounts' names can't be read: the notification says "your account"
+  useEffect(
+    () =>
+      onEvent<BackgroundEvent>("pq-background", (e) => {
+        const amount = `${formatLax(e?.valueWei ?? "0", 6)} LAX`;
+        const [kind, title, body] =
+          e?.kind === "swept"
+            ? (["received", t("notify.pq.swept", { amount }), t("notify.pq.swept.body")] as const)
+            : e?.kind === "unlockToMove"
+              ? (["received", t("notify.pq.unlockToMove", { amount }), t("notify.pq.unlockToMove.body")] as const)
+              : e?.kind === "unlockToSend"
+                ? (["sent", t("notify.pq.unlockToSend"), t("notify.pq.unlockToSend.body")] as const)
+                : ([] as const);
+        if (!kind) return;
+        push(kind, title, body, "/quantum-safe");
+        if (on.current) notify(title, body, () => go.current("/quantum-safe"));
       }),
     [t, push],
   );

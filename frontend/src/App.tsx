@@ -66,7 +66,7 @@ export default function App() {
   const [arrived, setArrived] = useState(false);
   const [animationsDisabled, setAnimationsDisabled] = useState(false);
   const [avatarStyle, setAvatarStyle] = useState<AvatarStyle>("jazzicon");
-  const [desktop, setDesktop] = useState({ notifications: false, preventSleep: false });
+  const [desktop, setDesktop] = useState({ notifications: false, preventSleep: false, keepRunning: false });
   const [offline, setOffline] = useState(false);
   const navigate = useNavigate();
 
@@ -106,7 +106,11 @@ export default function App() {
           if (!alive) return;
           setAnimationsDisabled(!!c.disableAnimations);
           setAvatarStyle(c.avatarStyle === "blockies" ? "blockies" : "jazzicon");
-          setDesktop({ notifications: !!c.notifications, preventSleep: !!c.preventSleep });
+          setDesktop({
+            notifications: !!c.notifications,
+            preventSleep: !!c.preventSleep,
+            keepRunning: !!c.keepRunning,
+          });
           setOffline(!!c.offlineSigner);
           applyTheme(c.theme || "system");
         })

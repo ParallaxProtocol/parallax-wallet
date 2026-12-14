@@ -16,6 +16,7 @@ declare global {
       loginItem: () => Promise<{ supported: boolean; enabled: boolean }>;
       setLoginItem: (on: boolean) => Promise<void>;
       keepAwake: (on: boolean) => void;
+      setTray?: (cfg: { keep: boolean; open: string; quit: string; tip: string }) => void;
       protectContent: (on: boolean) => void;
       saveBackup: (fileName: string, contents: string) => Promise<boolean>;
       exportContacts: (format: "json" | "csv", contents: string) => Promise<boolean>;
@@ -232,6 +233,8 @@ export type GUIConfig = {
   offlineFeeCapWei: string;
   /** Relay services for quantum-safe accounts' payments, in order (backend/pqrelay.go). */
   pqRelayers: string[] | null;
+  /** Closing the window keeps the app running in the tray; unset until chosen (on with a pool address). */
+  keepRunning?: boolean | null;
 
   // Development builds only (make dev)
   /** Run a private `parallaxd --dev` chain instead of mainnet. */
@@ -569,7 +572,12 @@ export type PQAccount = {
   deposits: PQDeposit[];
   /** A restored account: "cancel" until anything pending is cancelled, "waiting" until that's final. */
   restore?: "cancel" | "waiting";
+  /** Its deposits move into it while the wallet is locked (backend/pqbackground.go). */
+  background: boolean;
 };
+
+/** What the background signer did, or what waits for an unlock (backend/pqbackground.go). */
+export type BackgroundEvent = { kind: "swept" | "unlockToMove" | "unlockToSend"; account: string; valueWei?: string };
 
 /** Restoring a phrase's quantum-safe accounts: one in the wallet, or typed back (backend/pqrestore.go). */
 export type PQRestoreRequest = { seedId?: string; words?: string; passphrase?: string };
@@ -1339,6 +1347,7 @@ export const api = {
   pqRestore: (req: PQRestoreRequest) =>
     call<PQRestoreResult>("PQRestore", { seedId: "", words: "", passphrase: "", ...req }),
   pqCancelPending: (id: string) => call<SentTx>("PQCancelPending", id),
+  pqSetBackground: (id: string, on: boolean) => call<void>("PQSetBackground", id, on),
   pqAccounts: () => call<PQAccount[]>("PQAccounts"),
   pqDepositAddress: (id: string, kind: PQDepositKind, name: string) =>
     call<PQDeposit>("PQDepositAddress", id, kind, name),

@@ -5,6 +5,25 @@ const ptBR: Dict = {
   "nav.wallet": "Carteira",
   "nav.settings": "Configurações",
   "common.technicalDetails": "Detalhes técnicos",
+  "tray.open": "Abrir Parallax Wallet",
+  "tray.quit": "Sair",
+  "settings.keepRunning": "Continuar em segundo plano",
+  "settings.keepRunning.desc":
+    "Fechar a janela deixa a Parallax Wallet na bandeja, para que os depósitos resistentes à computação quântica continuem indo para suas contas. Saia pela bandeja.",
+  "notify.pq.swept": "{amount} movidos para sua conta resistente à computação quântica",
+  "notify.pq.swept.body": "Um depósito foi movido enquanto a carteira estava bloqueada.",
+  "notify.pq.unlockToMove": "Desbloqueie para mover {amount}",
+  "notify.pq.unlockToMove.body":
+    "Um depósito para sua conta resistente à computação quântica espera você desbloquear a carteira.",
+  "notify.pq.unlockToSend": "Desbloqueie para concluir o envio",
+  "notify.pq.unlockToSend.body":
+    "Um pagamento da sua conta resistente à computação quântica precisa ser assinado de novo ou está na fila.",
+  "pq.background.title": "Mover depósitos com a carteira bloqueada",
+  "pq.background.on":
+    "As chaves de depósito ficam em memória protegida enquanto o app roda e só movem depósitos para esta conta: um depósito espera cerca de um bloco.",
+  "pq.background.onWhileOpen":
+    "Os depósitos chegam a esta conta em cerca de um bloco enquanto a Parallax Wallet está aberta. Deixe-a em segundo plano (Configurações) para quando a janela estiver fechada.",
+  "pq.background.off": "Os depósitos esperam até você desbloquear a carteira de novo.",
   "pq.restore.kind": "Restaurar contas resistentes à computação quântica",
   "pq.restore.kindDesc":
     "Encontre as contas resistentes à computação quântica criadas por uma frase de recuperação, aqui ou em outro computador.",

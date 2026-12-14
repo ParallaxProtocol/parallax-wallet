@@ -202,6 +202,10 @@ type GUIConfig struct {
 	// (PQ-ACCOUNT-SPEC.md §8.5), tried in order; https, or http to an
 	// onion service. Each is reached over Tor when Tor is on
 	PQRelayers []string `json:"pqRelayers"`
+	// KeepRunning keeps the app running in the tray when its window
+	// closes, so quantum-safe deposits keep moving: nil until the user
+	// chooses, and turned on with an account's first pool address (D18)
+	KeepRunning *bool `json:"keepRunning"`
 
 	// Development builds only (make dev, devchain.go): run a private
 	// `parallaxd --dev` chain instead of mainnet, its genesis funding

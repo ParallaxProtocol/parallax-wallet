@@ -10,6 +10,7 @@ import (
 	"errors"
 	"math/big"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -84,7 +85,7 @@ func pqWallet(t *testing.T) (*Wallet, *berlintest.Node) {
 		t.Fatal(err)
 	}
 	t.Cleanup(idx.Close)
-	w.node = &NodeController{cfg: &ConfigStore{cfg: defaultGUIConfig()}, stack: n.Stack, parallax: n.Prl, history: idx}
+	w.node = &NodeController{cfg: &ConfigStore{cfg: defaultGUIConfig(), path: filepath.Join(t.TempDir(), "gui.json")}, stack: n.Stack, parallax: n.Prl, history: idx}
 	w.ready = func() error { return nil }
 	w.SetPQDeployments(&pq.DeploymentList{Version: 1, Entries: []pq.Deployment{pqTestEntry(t)}})
 	return w, n

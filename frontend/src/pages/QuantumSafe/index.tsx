@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { Loader2, Plus, RotateCcw, ShieldCheck } from "lucide-react";
-import { api, walletError, type PQAccount, type PQDeposit } from "../../lib/api";
+import { api, CONFIG_UPDATED_EVENT, walletError, type PQAccount, type PQDeposit } from "../../lib/api";
 import { formatBalance, formatUnits, parseUnits } from "../../lib/format";
 import { accountLabel, useWallet } from "../../lib/wallet";
 import { useT } from "../../i18n";
@@ -12,6 +12,7 @@ import { Pill } from "../../components/ui/Pill";
 import { GlowCard } from "../../components/ui/GlowCard";
 import { Segmented } from "../../components/ui/Segmented";
 import { Select } from "../../components/ui/Select";
+import Toggle from "../../components/ui/Toggle";
 import { QRCode } from "../../components/ui/QRCode";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
 import { PAGE_WIDE } from "../../lib/layout";
@@ -197,6 +198,7 @@ function AccountCard({ account: a, onChanged }: { account: PQAccount; onChanged:
           </>
         )}
         {a.state === "deployed" && <PQPayments account={a} />}
+        {a.state === "deployed" && a.deposits.length > 0 && <BackgroundSetting account={a} onChanged={onChanged} />}
       </div>
     </GlowCard>
   );
@@ -242,6 +244,57 @@ function RestoreNotice({ account: a, onChanged }: { account: PQAccount; onChange
       <span className="font-medium">{t("pq.restore.cancelTitle")}</span> {t("pq.restore.cancelBody")}
       {error && <span className="mt-1 block text-critical-ink">{error}</span>}
     </Notice>
+  );
+}
+
+/**
+ * BackgroundSetting moves an account's deposits into it while the wallet
+ * is locked: their keys stay in protected memory while the app runs, and
+ * are used for nothing but that (PQ-ACCOUNT-SPEC.md §10.4). It says what
+ * that exposes, and for how long.
+ */
+function BackgroundSetting({ account: a, onChanged }: { account: PQAccount; onChanged: () => void }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
+  // Again as the account changes (a pool address turns it on) or the setting does
+  useEffect(() => {
+    const read = () => {
+      api.getConfig().then(
+        (c) => setRunning(!!c.keepRunning),
+        () => {},
+      );
+    };
+    read();
+    window.addEventListener(CONFIG_UPDATED_EVENT, read);
+    return () => window.removeEventListener(CONFIG_UPDATED_EVENT, read);
+  }, [a]);
+  const set = async (on: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.pqSetBackground(a.id, on);
+      onChanged();
+    } catch (e) {
+      setError(walletError(e, t));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col">
+          <span className="text-sm font-medium">{t("pq.background.title")}</span>
+          <span className="text-sm text-muted-foreground">
+            {a.background ? (running ? t("pq.background.on") : t("pq.background.onWhileOpen")) : t("pq.background.off")}
+          </span>
+        </div>
+        <Toggle checked={a.background} onChange={set} disabled={busy} label={t("pq.background.title")} />
+      </div>
+      {error && <p className="text-sm text-critical-ink">{error}</p>}
+    </div>
   );
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -45,7 +46,7 @@ func restoreChain(t *testing.T) (*Wallet, *berlintest.Node, []pq.Deployment) {
 		t.Fatal(err)
 	}
 	t.Cleanup(idx.Close)
-	w.node = &NodeController{cfg: &ConfigStore{cfg: defaultGUIConfig()}, stack: n.Stack, parallax: n.Prl, history: idx}
+	w.node = &NodeController{cfg: &ConfigStore{cfg: defaultGUIConfig(), path: filepath.Join(t.TempDir(), "gui.json")}, stack: n.Stack, parallax: n.Prl, history: idx}
 	w.ready = func() error { return nil }
 	a := pqTestEntry(t)
 	b := a
@@ -205,12 +206,16 @@ func TestPQRestore(t *testing.T) {
 	check(own+"00", func(r pqAccount) bool {
 		return r.State == PQDeployed && r.Address == acc0.Hex() && r.Factory == a.Factory.Hex() && r.Restore == RestoreCancel
 	}, "deployed under the first entry")
-	check(own+"18", func(r pqAccount) bool { return r.State == PQDeployed && r.Address == acc18.Hex() && r.Factory == b.Factory.Hex() }, "deployed under the newer entry")
+	check(own+"18", func(r pqAccount) bool {
+		return r.State == PQDeployed && r.Address == acc18.Hex() && r.Factory == b.Factory.Hex()
+	}, "deployed under the newer entry")
 	check(own+"36", func(r pqAccount) bool { return r.State == PQDeployed && r.Address == acc36.Hex() && r.Generation == 1 }, "rotated to generation 1")
 	check(own+"40", func(r pqAccount) bool {
 		return r.State == PQCreated && len(r.Deposits) == 4 && r.Deposits[3].Funded && !r.Deposits[0].Funded
 	}, "its deposits up to the funded one")
-	check(own+"45", func(r pqAccount) bool { return r.State == PQCreated && r.Address == addr45.Hex() && r.Factory == b.Factory.Hex() }, "under the entry its token went to")
+	check(own+"45", func(r pqAccount) bool {
+		return r.State == PQCreated && r.Address == addr45.Hex() && r.Factory == b.Factory.Hex()
+	}, "under the entry its token went to")
 	check(own+"50", func(r pqAccount) bool { return r.State == PQWatch && r.Address == acc50.Hex() && r.Restore == "" }, "watch-only")
 	check("1/00", func(r pqAccount) bool { return r.State == PQDeployed && r.Address == given.Hex() }, "received")
 	if len(recs) != 7 || len(res.Accounts) != 7 || res.Known != 0 {

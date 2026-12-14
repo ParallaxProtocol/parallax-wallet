@@ -206,5 +206,9 @@ contextBridge.exposeInMainWorld("parallax", {
   keepAwake(on: boolean) {
     ipcRenderer.send("power:keepAwake", on);
   },
+  /** Background (tray) mode: closing the window keeps the app running, with the tray's labels. */
+  setTray(cfg: { keep: boolean; open: string; quit: string; tip: string }) {
+    ipcRenderer.send("tray:set", cfg);
+  },
   platform: process.platform,
 });

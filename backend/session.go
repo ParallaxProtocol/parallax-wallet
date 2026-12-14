@@ -136,6 +136,17 @@ func (w *Wallet) withWalletKey(f func(key []byte) error) error {
 // WithPassword runs f with the wallet password, while the wallet is
 // unlocked; ErrLocked otherwise. It counts as activity.
 func (w *Wallet) WithPassword(f func(password string) error) error {
+	return w.withPassword(true, f)
+}
+
+// withPasswordQuiet is WithPassword for the wallet's own work on its own
+// (the background engine): it doesn't count as activity, so it never puts
+// off the auto-lock.
+func (w *Wallet) withPasswordQuiet(f func(password string) error) error {
+	return w.withPassword(false, f)
+}
+
+func (w *Wallet) withPassword(activity bool, f func(password string) error) error {
 	s := &w.sess
 	s.mu.Lock()
 	if s.key == nil {
@@ -162,7 +173,9 @@ func (w *Wallet) WithPassword(f func(password string) error) error {
 		notify()
 		return ErrLocked
 	}
-	s.resetLocked()
+	if activity {
+		s.resetLocked()
+	}
 	s.mu.Unlock()
 	return f(password)
 }

@@ -212,6 +212,8 @@ type Wallet struct {
 	// quantum-safe account's reconciliation, and tokens' names
 	pqRecon pqReconcileCache
 	tokens  tokenMetaCache
+	// bg is the background signer (pqbackground.go)
+	bg background
 
 	// damaged names the stores found damaged as the wallet opened, for
 	// the app to tell, until it has (sealed.go)

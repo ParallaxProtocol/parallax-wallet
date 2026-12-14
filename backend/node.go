@@ -408,7 +408,7 @@ var liveSettings = map[string]bool{
 	"notifications": true, "clearLogsOnStartup": true, "autoLockMinutes": true,
 	// The peer list adds and removes them on the running node too (peer_admin.go)
 	"staticPeers": true, "trustedPeers": true,
-	"offlineSigner": true, "offlineFeeCapWei": true, "pqRelayers": true,
+	"offlineSigner": true, "offlineFeeCapWei": true, "pqRelayers": true, "keepRunning": true,
 	"mcpEnabled": true, "mcpPort": true, "mcpAllow": true,
 	"walletDir": true, "walletMovedFrom": true,
 	"metrics": true, "metricsExpensive": true, "metricsAddr": true, "metricsPort": true,

@@ -89,6 +89,8 @@ const LIVE_FIELDS = new Set<keyof GUIConfig>([
   "offlineFeeCapWei",
   // Read on each quantum-safe payment that goes through them
   "pqRelayers",
+  // The shell hides the window on close instead of quitting
+  "keepRunning",
   // The backend starts, stops or moves the assistant server on save
   "mcpEnabled",
   "mcpPort",
@@ -631,6 +633,13 @@ export default function Settings() {
                           checked={cfg.preventSleep}
                           onChange={(v) => update({ preventSleep: v })}
                           label={t("settings.preventSleep")}
+                        />
+                      </Setting>
+                      <Setting title={t("settings.keepRunning")} desc={t("settings.keepRunning.desc")}>
+                        <Toggle
+                          checked={!!cfg.keepRunning}
+                          onChange={(v) => update({ keepRunning: v })}
+                          label={t("settings.keepRunning")}
                         />
                       </Setting>
                       <Setting

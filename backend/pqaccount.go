@@ -404,11 +404,14 @@ type PQAccountView struct {
 	// Restore is "cancel" for a restored account that must cancel
 	// anything pending before it sends, "waiting" until that's final
 	Restore string `json:"restore,omitempty"`
+	// Background: its deposits move into it while the wallet is locked
+	Background bool `json:"background"`
 }
 
 func (w *Wallet) pqView(a pqAccount, balances map[string]*big.Int) PQAccountView {
 	v := PQAccountView{ID: pqID(a), Name: a.Name, SeedID: a.SeedID, Index: a.Index, State: a.State, Deposits: []PQDepositView{}}
 	v.Restore = a.Restore
+	v.Background = a.Settings.SweepWhileLocked
 	if a.State == PQDeployed || a.State == PQWatch {
 		v.Address = a.Address
 		if b := balances[strings.ToLower(a.Address)]; b != nil {
@@ -525,10 +528,23 @@ func (w *Wallet) PQDepositAddress(id, kind, name, password string) (PQDepositVie
 		return PQDepositView{}, err
 	}
 	d := pqDeposit{J: j, Address: addr.Hex(), Kind: kind, Name: name, Issued: time.Now().Unix()}
+	// A pool pays every few hours, whether the wallet is unlocked or not:
+	// its first address turns on moving deposits while locked, and keeping
+	// the app running in the background (§10.4, D18)
+	firstPool := kind == DepositPool && !slices.ContainsFunc(a.Deposits, func(d pqDeposit) bool { return d.Kind == DepositPool })
+	if firstPool {
+		a.Settings.SweepWhileLocked = true
+	}
 	a.Deposits = append(a.Deposits, d)
 	if err := w.savePQLocked(store); err != nil {
 		return PQDepositView{}, err
 	}
+	if firstPool {
+		w.keepRunningForPool()
+	}
+	// The background signer learns of the new address (it reads the
+	// store, which this holds the lock of)
+	go w.BackgroundRefresh()
 	return PQDepositView{J: d.J, Address: d.Address, Kind: d.Kind, Name: d.Name, BalanceWei: "0"}, nil
 }
 
@@ -642,6 +658,8 @@ func (w *Wallet) PQRefresh(password string) error {
 	if err := w.savePQLocked(store); err != nil {
 		return err
 	}
+	// What the gas keys may need sent again while locked, as it is now
+	go w.BackgroundRefresh()
 	return errors.Join(errs...)
 }
 

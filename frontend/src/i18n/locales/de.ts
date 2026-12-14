@@ -5,6 +5,24 @@ const de: Dict = {
   "nav.wallet": "Wallet",
   "nav.settings": "Einstellungen",
   "common.technicalDetails": "Technische Details",
+  "tray.open": "Parallax Wallet öffnen",
+  "tray.quit": "Beenden",
+  "settings.keepRunning": "Im Hintergrund weiterlaufen",
+  "settings.keepRunning.desc":
+    "Beim Schließen des Fensters bleibt Parallax Wallet in der Taskleiste, damit quantensichere Einzahlungen weiter in ihre Konten fließen. Beenden über das Symbol.",
+  "notify.pq.swept": "{amount} auf dein quantensicheres Konto übertragen",
+  "notify.pq.swept.body": "Eine Einzahlung wurde übertragen, während die Wallet gesperrt war.",
+  "notify.pq.unlockToMove": "Entsperren, um {amount} zu übertragen",
+  "notify.pq.unlockToMove.body": "Eine Einzahlung auf dein quantensicheres Konto wartet, bis du die Wallet entsperrst.",
+  "notify.pq.unlockToSend": "Entsperren, um das Senden abzuschließen",
+  "notify.pq.unlockToSend.body":
+    "Eine Zahlung von deinem quantensicheren Konto muss erneut signiert werden oder wartet in der Warteschlange.",
+  "pq.background.title": "Einzahlungen auch gesperrt übertragen",
+  "pq.background.on":
+    "Die Einzahlungsschlüssel bleiben im geschützten Speicher, solange die App läuft, und übertragen nur auf dieses Konto: Eine Einzahlung wartet etwa einen Block.",
+  "pq.background.onWhileOpen":
+    "Einzahlungen gehen innerhalb etwa eines Blocks auf dieses Konto, solange Parallax Wallet geöffnet ist. Lass sie im Hintergrund weiterlaufen (Einstellungen), wenn das Fenster geschlossen ist.",
+  "pq.background.off": "Einzahlungen warten, bis du die Wallet das nächste Mal entsperrst.",
   "pq.restore.kind": "Quantensichere Konten wiederherstellen",
   "pq.restore.kindDesc":
     "Finde die quantensicheren Konten, die eine Wiederherstellungsphrase erstellt hat – hier oder auf einem anderen Computer.",

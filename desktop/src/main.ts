@@ -22,6 +22,7 @@ import {
   shell,
   session,
   systemPreferences,
+  Tray,
 } from "electron";
 import { Backend } from "./backend";
 
@@ -110,6 +111,44 @@ const backend = new Backend();
 if (!app.isPackaged && TEST_USER_DATA) (globalThis as { parallaxBackend?: Backend }).parallaxBackend = backend;
 let mainWindow: BrowserWindow | null = null;
 let quitting = false;
+
+/**
+ * Background (tray) mode (PQ-ACCOUNT-SPEC.md §10.4, D18): with it on,
+ * closing the window hides it and leaves the app in the tray, so the
+ * background signer keeps moving quantum-safe deposits; Quit, from the
+ * tray or the app menu, still quits. The frontend sets it from the
+ * Settings, with the tray's labels in the app's language.
+ */
+let keepRunning = false;
+let tray: Tray | null = null;
+let trayLabels = { open: "Open Parallax Wallet", quit: "Quit", tip: "Parallax Wallet" };
+
+function showWindow() {
+  if (!mainWindow) return;
+  mainWindow.show();
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+}
+
+function updateTray() {
+  if (!keepRunning) {
+    tray?.destroy();
+    tray = null;
+    return;
+  }
+  if (!tray) {
+    tray = new Tray(path.join(__dirname, "..", "resources", "icon.png"));
+    tray.on("click", showWindow);
+  }
+  tray.setToolTip(trayLabels.tip);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: trayLabels.open, click: showWindow },
+      { type: "separator" },
+      { label: trayLabels.quit, click: () => app.quit() },
+    ]),
+  );
+}
 /** Runs once the backend has stopped, just before the process exits (restart after an update). */
 let afterStop: (() => void) | null = null;
 /** The code the app exits with once the backend has stopped. */
@@ -513,7 +552,14 @@ function createWindow() {
     if (maximized) win.maximize();
     win.show();
   });
-  win.on("close", () => saveWindowState(win));
+  win.on("close", (e) => {
+    saveWindowState(win);
+    // In background mode the window only hides: the app runs on, in the tray
+    if (keepRunning && !quitting) {
+      e.preventDefault();
+      win.hide();
+    }
+  });
   const recolor = () => recolorWindow(win);
   nativeTheme.on("updated", recolor);
   win.on("closed", () => {
@@ -653,6 +699,19 @@ function wireIpc() {
     if (trusted(event) && typeof on === "boolean")
       BrowserWindow.fromWebContents(event.sender)?.setContentProtection(on);
   });
+  ipcMain.on("tray:set", (event, cfg: unknown) => {
+    if (!trusted(event) || typeof cfg !== "object" || cfg === null) return;
+    const c = cfg as { keep?: unknown; open?: unknown; quit?: unknown; tip?: unknown };
+    if (typeof c.keep !== "boolean") return;
+    const text = (v: unknown, d: string) => (typeof v === "string" && v.length > 0 && v.length <= 80 ? v : d);
+    keepRunning = c.keep;
+    trayLabels = {
+      open: text(c.open, trayLabels.open),
+      quit: text(c.quit, trayLabels.quit),
+      tip: text(c.tip, trayLabels.tip),
+    };
+    updateTray();
+  });
   ipcMain.on("theme:set", (event, pref: unknown) => {
     if (trusted(event) && (pref === "system" || pref === "light" || pref === "dark")) {
       nativeTheme.themeSource = pref;
@@ -737,11 +796,9 @@ singleInstance().then((ok) => {
     app.quit();
     return;
   }
-  app.on("second-instance", () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  });
+  app.on("second-instance", showWindow);
+  // macOS: the Dock icon brings a hidden window back
+  app.on("activate", showWindow);
   app.on("window-all-closed", () => app.quit());
 
   // Quitting waits for the backend to stop the node cleanly

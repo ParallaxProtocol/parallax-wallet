@@ -148,6 +148,12 @@ func (a *App) startup(ctx context.Context) {
 				}
 				return a.tor.HTTPClient(backend.PurposeRelayer(host), 30*time.Second)
 			})
+			// Deposits moved while locked, and what waits for an unlock
+			// (backend/pqbackground.go)
+			a.wallet.SetBackgroundEmitter(func(e backend.BackgroundEvent) {
+				a.events.emit("pq-background", e)
+			})
+			a.wallet.StartBackground()
 			a.wallet.SetLockEmitter(func(locked bool) {
 				// Assistants' calls still running end with the lock
 				if locked && a.mcp != nil {
@@ -240,6 +246,8 @@ func (a *App) walletOpened() {
 			logging.Warn("Failed to keep the logs", "err", err)
 		}
 	}
+	// The background signer's keys, for when it locks again
+	go a.wallet.BackgroundRefresh()
 	if err := a.wallet.OpenLogs(a.logs); err != nil {
 		logging.Warn("Failed to read back the earlier logs", "err", err)
 	}
@@ -255,6 +263,7 @@ func (a *App) walletClosed() {
 
 func (a *App) shutdown(ctx context.Context) {
 	if a.wallet != nil {
+		a.wallet.StopBackground()
 		a.wallet.Lock()
 	}
 	if a.updater != nil {
@@ -938,6 +947,15 @@ func (a *App) PQCancelPending(id string) (backend.SentTx, error) {
 	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
 		return w.PQCancelPending(id, password)
 	})
+}
+
+// PQSetBackground turns on or off moving an account's deposits while the
+// wallet is locked.
+func (a *App) PQSetBackground(id string, on bool) error {
+	_, err := withPassword(a, func(w *backend.Wallet, password string) (struct{}, error) {
+		return struct{}{}, w.PQSetBackground(id, on, password)
+	})
+	return err
 }
 
 // WalletNotices are the notifications kept across restarts: those that

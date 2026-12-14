@@ -227,6 +227,28 @@ test("restores a quantum-safe account from its words, and cancels anything pendi
   await expect(page.getByText(/Cancelling anything pending from another computer/)).toBeVisible();
 });
 
+test("a pool address moves deposits while locked and keeps the app running in the background", async ({ page }) => {
+  test.setTimeout(240_000);
+  await activatedAccount(page);
+  expect((await call<{ keepRunning?: boolean | null }>(page, "GetConfig")).keepRunning ?? null).toBeNull();
+  await page.reload();
+  await goTo(page, "Quantum-safe");
+  const moving = page.getByRole("switch", { name: "Move deposits while locked" });
+  await expect(moving).toHaveCount(0); // no deposit address yet
+
+  await page.getByRole("radio", { name: "A mining pool" }).click();
+  await page.getByLabel("Pool name").fill("Main pool");
+  await page.getByRole("button", { name: "Add pool address" }).click();
+  await expect(moving).toBeChecked();
+  expect((await call<{ keepRunning?: boolean }>(page, "GetConfig")).keepRunning).toBe(true);
+  await expect(page.getByText(/a deposit waits about one block/)).toBeVisible();
+
+  // Off: deposits wait for an unlock
+  await moving.click();
+  await expect(moving).not.toBeChecked();
+  await expect(page.getByText("Deposits wait until you next unlock the wallet.")).toBeVisible();
+});
+
 test("keeps a list of relay services, refusing an address that isn't https or an onion service", async ({ page }) => {
   await goTo(page, "Quantum-safe");
   await expect(page.getByText("No relay service set up.")).toBeVisible();
