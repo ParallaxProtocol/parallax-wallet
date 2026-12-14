@@ -19,6 +19,7 @@ import { STAGGER, useStagger } from "../../lib/motion";
 import { Address } from "../Wallet/common";
 import { PQPayments, PQSend } from "./Send";
 import { RelayServices } from "./Relays";
+import { PQActivity } from "./Activity";
 
 const LAX_DECIMALS = 18;
 /** How often the page brings the accounts up to date: deposits swept, activations shown. */
@@ -122,7 +123,7 @@ function StatePill({ state }: { state: PQAccount["state"] }) {
 function AccountCard({ account: a, onChanged }: { account: PQAccount; onChanged: () => void }) {
   const t = useT();
   const [sender, setSender] = useState<Sender>(() => rememberedSender(a.id));
-  const [mode, setMode] = useState<"receive" | "send">("receive");
+  const [mode, setMode] = useState<"receive" | "send" | "activity">("receive");
   const choose = (s: Sender) => {
     setSender(s);
     rememberSender(a.id, s);
@@ -143,16 +144,19 @@ function AccountCard({ account: a, onChanged }: { account: PQAccount; onChanged:
           <StatePill state={a.state} />
         </div>
         {a.state === "deployed" && (
-          <Segmented<"receive" | "send">
+          <Segmented<"receive" | "send" | "activity">
             options={[
               { value: "receive", label: t("nav.receive") },
               { value: "send", label: t("nav.send") },
+              { value: "activity", label: t("pq.activity.title") },
             ]}
             value={mode}
             onChange={setMode}
           />
         )}
-        {mode === "send" && a.state === "deployed" ? (
+        {mode === "activity" && a.state === "deployed" ? (
+          <PQActivity account={a} />
+        ) : mode === "send" && a.state === "deployed" ? (
           <PQSend account={a} onSent={onChanged} />
         ) : (
           <>

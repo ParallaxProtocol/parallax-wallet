@@ -132,7 +132,7 @@ export function DesktopBehaviors({ notifications, preventSleep }: { notification
     reading.current = true;
     api
       .walletActivitySince(seen.current)
-      .then(({ transactions, head: readTo }) => {
+      .then(async ({ transactions, head: readTo, pq }) => {
         seen.current = Math.max(seen.current ?? 0, readTo);
         const mine = accounts.current;
         const find = (a: string) => mine.find((x) => sameAddress(x.address, a));
@@ -162,6 +162,44 @@ export function DesktopBehaviors({ notifications, preventSleep }: { notification
           const link = `/history?${new URLSearchParams({ account: (from ?? to)!.address, tx: tx.hash })}`;
           push(kind, title, body, link);
           if (on.current) notify(title, body, () => go.current(link));
+        }
+        // Quantum-safe accounts, by what their own events say
+        if (pq && pq.length > 0) {
+          const named = await api.pqAccounts().catch(() => []);
+          const name = (id: string) => named.find((a) => a.id === id)?.name || t("pq.badge");
+          const who = (a: string) => {
+            const own = find(a);
+            if (own) return accountLabel(own, mine, t);
+            return contactName.current(a)?.name ?? shortHex(a, 8, 6);
+          };
+          for (const e of pq) {
+            const amount = `${formatLax(e.valueWei, 6)} LAX`;
+            const block = formatInt(e.block);
+            const account = name(e.account);
+            const other = e.other ? who(e.other) : "";
+            const [kind, title, body] =
+              e.kind === "received"
+                ? ([
+                    "received",
+                    t("notify.received", { amount }),
+                    t("notify.received.body", { account, from: other, block }),
+                  ] as const)
+                : e.kind === "sent"
+                  ? ([
+                      "sent",
+                      t("notify.sent", { amount }),
+                      t("notify.sent.body", { account, to: other, block }),
+                    ] as const)
+                  : e.kind === "final"
+                    ? (["sent", t("notify.pq.final", { amount }), t("notify.pq.final.body", { account })] as const)
+                    : ([
+                        "failed",
+                        t("notify.pq.failed", { amount }),
+                        t("notify.pq.failed.body", { account, block }),
+                      ] as const);
+            push(kind, title, body, "/quantum-safe");
+            if (on.current) notify(title, body, () => go.current("/quantum-safe"));
+          }
         }
       })
       .catch(() => {})

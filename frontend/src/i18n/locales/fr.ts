@@ -5,6 +5,28 @@ const fr: Dict = {
   "nav.wallet": "Portefeuille",
   "nav.settings": "Paramètres",
   "common.technicalDetails": "Détails techniques",
+  "pq.activity.title": "Activité",
+  "pq.activity.none": "Rien pour l'instant.",
+  "pq.activity.indexing":
+    "L'historique de la chaîne est encore en cours de lecture : l'activité plus ancienne apparaîtra ensuite.",
+  "pq.activity.activated": "Activé",
+  "pq.activity.other": "Autres entrées",
+  "pq.activity.otherTip":
+    "Des LAX arrivés sans trace de leur expéditeur : payés avant l'activation du compte, ou par un contrat qui s'est fermé lui-même.",
+  "pq.activity.andMore": "et {n} autres",
+  "pq.activity.refused": "Le jeton a refusé le transfert",
+  "pq.activity.fee": "Frais de réseau : {amount} LAX",
+  "pq.activity.feeReserve": "Réserve de frais rechargée de {amount} LAX",
+  "pq.activity.unknown": "Envoyé depuis un autre ordinateur : on ne sait pas ici qui il a payé.",
+  "pq.activity.failure": "Raison : {reason}",
+  "pq.activity.tx": "Transaction",
+  "pq.activity.submitter": "Envoyée au réseau par",
+  "pq.activity.more": "Afficher plus ancien",
+  "notify.pq.final": "Paiement définitif : {amount}",
+  "notify.pq.final.body": "Le paiement de {account} est à 12 blocs de profondeur et ne peut plus être annulé.",
+  "notify.pq.failed": "Échec du paiement : {amount}",
+  "notify.pq.failed.body":
+    "Le paiement de {account} n'est pas passé dans le bloc {block}. Seuls les frais de réseau ont été payés.",
   "pq.relays.title": "Services de relais",
   "pq.relays.desc":
     "Quand la réserve de frais d'un compte ne peut pas envoyer un paiement, un service de relais l'envoie et votre compte le rembourse avec de petits frais. Un service de relais peut retarder un paiement, jamais le modifier ni prendre plus que ce que vous avez signé. Essayés dans l'ordre ; joints via Tor quand Tor est activé.",

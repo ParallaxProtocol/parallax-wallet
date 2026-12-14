@@ -37,6 +37,23 @@ type historyChain struct {
 	a, b    util.Address
 	miner   util.Address
 	failing util.Address
+	token   util.Address
+}
+
+// tokenCode is an ERC-20's transfer(to, amount) and nothing else: it
+// emits Transfer(caller, to, amount) and returns true, holding no
+// balances.
+func tokenCode() []byte {
+	code := []byte{0x60, 0x24, 0x35, 0x60, 0x00, 0x52, 0x60, 0x04, 0x35, 0x33, 0x7f}
+	code = append(code, topicTransfer.Bytes()...)
+	return append(code, 0x60, 0x20, 0x60, 0x00, 0xa3, 0x60, 0x01, 0x60, 0x00, 0x52, 0x60, 0x20, 0x60, 0x00, 0xf3)
+}
+
+// transferData is transfer(to, amount)'s calldata.
+func transferData(to util.Address, amount int64) []byte {
+	d := append([]byte{}, selTransfer...)
+	d = append(d, util.LeftPadBytes(to.Bytes(), 32)...)
+	return append(d, util.LeftPadBytes(big.NewInt(amount).Bytes(), 32)...)
 }
 
 func newHistoryChain(t *testing.T) *historyChain {
@@ -51,6 +68,7 @@ func newHistoryChain(t *testing.T) *historyChain {
 		b:       crypto.PubkeyToAddress(keyB.PublicKey),
 		miner:   util.HexToAddress("0x00000000000000000000000000000000000000aa"),
 		failing: util.HexToAddress("0x00000000000000000000000000000000000000fe"),
+		token:   util.HexToAddress("0x00000000000000000000000000000000000070ce"),
 	}
 	lax := new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil)
 	c.genesis = &validation.Genesis{
@@ -62,6 +80,7 @@ func newHistoryChain(t *testing.T) *historyChain {
 			c.b: {Balance: new(big.Int).Mul(big.NewInt(1000), lax)},
 			// INVALID: every call to it fails
 			c.failing: {Balance: new(big.Int), Code: []byte{0xfe}},
+			c.token:   {Balance: new(big.Int), Code: tokenCode()},
 		},
 	}
 	c.db = rawdb.NewMemoryDatabase()
@@ -101,14 +120,15 @@ func (c *historyChain) extend(parent *types.Block, n int, seed int64) []*types.B
 		k := int64(i) + seed
 		signer := types.MakeSigner(c.genesis.Config, g.Number())
 		price := new(big.Int).Mul(g.BaseFee(), big.NewInt(2))
-		send := func(key *ecdsa.PrivateKey, to util.Address, value int64, gas uint64) {
+		call := func(key *ecdsa.PrivateKey, to util.Address, value int64, gas uint64, data []byte) {
 			from := crypto.PubkeyToAddress(key.PublicKey)
-			tx, err := types.SignTx(types.NewTransaction(g.TxNonce(from), to, big.NewInt(value), gas, price, nil), signer, key)
+			tx, err := types.SignTx(types.NewTransaction(g.TxNonce(from), to, big.NewInt(value), gas, price, data), signer, key)
 			if err != nil {
 				c.t.Fatal(err)
 			}
 			g.AddTx(tx)
 		}
+		send := func(key *ecdsa.PrivateKey, to util.Address, value int64, gas uint64) { call(key, to, value, gas, nil) }
 		g.SetExtra([]byte(fmt.Sprintf("seed %d", seed)))
 		switch k % 3 {
 		case 0:
@@ -130,6 +150,10 @@ func (c *historyChain) extend(parent *types.Block, n int, seed int64) []*types.B
 			send(c.keyA, c.b, 1, chainparams.TxGas)
 			send(c.keyB, c.a, 2, chainparams.TxGas)
 			send(c.keyA, c.b, 3, chainparams.TxGas)
+		case 4:
+			// A token to B, from A; and one B moves on to the miner
+			call(c.keyA, c.token, 0, 60_000, transferData(c.b, 100+k))
+			call(c.keyB, c.token, 0, 60_000, transferData(c.miner, 7))
 		}
 	})
 	for i, old := range prefix {
@@ -215,7 +239,7 @@ func readQuery(t *testing.T, bc *validation.BlockChain, idx *historyIndex, q his
 
 func (c *historyChain) check(idx *historyIndex, limit int) {
 	c.t.Helper()
-	for _, addr := range []util.Address{c.a, c.b, c.miner, c.failing} {
+	for _, addr := range []util.Address{c.a, c.b, c.miner, c.failing, c.token} {
 		got, last := readAll(c.t, c.bc, idx, addr, limit)
 		want := c.expected(addr)
 		if !last.Complete {

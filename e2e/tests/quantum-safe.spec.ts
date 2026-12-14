@@ -161,6 +161,34 @@ test("pays from a quantum-safe account, queues while one waits, and cancels", as
   expect(await balance(page, OTHER.address)).toBe(before + LAX);
 });
 
+test("shows a quantum-safe account's activity: its activation, LAX received, and a payment with its fee", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const acct = await activatedAccount(page);
+  // LAX sent straight to it, and a payment from it (each sealed in a block of its own)
+  await sendRaw(page, FUNDED.address, acct.address, 2n);
+  await call(page, "PQSend", acct.id, OTHER.address, LAX.toString());
+  await call(page, "PQRefresh");
+  await page.reload();
+  await goTo(page, "Quantum-safe");
+  await page
+    .getByRole("radio", { name: "Activity" })
+    .or(page.getByRole("button", { name: "Activity", exact: true }))
+    .first()
+    .click();
+
+  const rows = page.getByRole("button", { expanded: false }).filter({ hasText: /Block \d/ });
+  await expect(rows.filter({ hasText: "Activated" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: /^Received/ }).filter({ hasText: "+2 LAX" })).toHaveCount(1);
+  const sent = rows.filter({ hasText: /^Sent/ }).filter({ hasText: "−1 LAX" });
+  await expect(sent).toHaveCount(1);
+  await sent.click();
+  await expect(page.getByText(/Network fee: 0\.\d+ LAX/)).toBeVisible();
+  // Nothing came without an event
+  await expect(page.getByText("Other incoming")).toHaveCount(0);
+});
+
 test("keeps a list of relay services, refusing an address that isn't https or an onion service", async ({ page }) => {
   await goTo(page, "Quantum-safe");
   await expect(page.getByText("No relay service set up.")).toBeVisible();

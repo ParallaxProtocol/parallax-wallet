@@ -34,8 +34,8 @@ import (
 // and expiry by median time past (§8.7).
 
 var (
-	ErrPQBlocked    = errors.New("wallet: this account can't send until its cancel is final, in about 2 hours")
-	ErrPQFeeReserve = errors.New("wallet: the account's fee reserve is too low to send through it, and no relay service is set up")
+	ErrPQBlocked      = errors.New("wallet: this account can't send until its cancel is final, in about 2 hours")
+	ErrPQFeeReserve   = errors.New("wallet: the account's fee reserve is too low to send through it, and no relay service is set up")
 	ErrPQNoFunds      = errors.New("wallet: the account doesn't hold enough to pay this and its fee")
 	ErrPQNotWaiting   = errors.New("wallet: that payment isn't waiting for a block any more")
 	ErrPQBumpTooHigh  = errors.New("wallet: a higher fee would be above the limit this payment was signed with")

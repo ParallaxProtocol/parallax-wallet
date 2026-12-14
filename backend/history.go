@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ParallaxProtocol/parallax/v2/crypto"
 	"github.com/ParallaxProtocol/parallax/v2/dbstore"
 	"github.com/ParallaxProtocol/parallax/v2/dbstore/leveldb"
 	"github.com/ParallaxProtocol/parallax/v2/logging"
@@ -24,7 +25,9 @@ import (
 )
 
 // The history index lists, for every address on the chain, the
-// transactions sent from or to it and the blocks it mined, so an account's
+// transactions sent from or to it, those it emitted an event in (a
+// quantum-safe account's Executed, Received and Refunded, PQ-ACCOUNT-SPEC.md
+// §10.2), those that moved a token to or from it, and the blocks it mined, so an account's
 // whole history reads in a few lookups instead of a walk of the chain. It
 // indexes every address, not only the wallet's: it says nothing of which
 // accounts are the user's, it builds while the wallet is locked, and an
@@ -54,8 +57,9 @@ const historyDir = "history"
 
 const (
 	// historyVersion is the index's format: one built by another is built
-	// again. 2 marks the transactions that failed.
-	historyVersion = 2
+	// again. 2 marks the transactions that failed; 3 adds the addresses
+	// that emitted an event and those a token moved to or from.
+	historyVersion = 3
 
 	// historyStepBlocks is how many blocks one step reads and commits,
 	// between which the indexer sees the head move and its stop.
@@ -84,13 +88,41 @@ var historyLiveBlocks uint64 = 1008
 const posMined = math.MaxUint32
 
 // The roles an address plays in an entry, and whether its transaction
-// failed.
+// failed. A failed transaction emits nothing, so the roles from its
+// receipt's logs are only ever of transactions that succeeded.
 const (
 	roleFrom byte = 1 << iota
 	roleTo
 	roleMiner
 	roleFailed
+	roleEmitter  // it emitted an event
+	roleTokenIn  // a token moved to it (Transfer, TransferSingle, TransferBatch)
+	roleTokenOut // a token moved from it
 )
+
+// The token events whose parties the index records: ERC-20 and ERC-721
+// Transfer (from and to in topics 1 and 2), ERC-1155 TransferSingle and
+// TransferBatch (in topics 2 and 3, after the operator).
+var (
+	topicTransfer       = crypto.Keccak256Hash([]byte("Transfer(address,address,uint256)"))
+	topicTransferSingle = crypto.Keccak256Hash([]byte("TransferSingle(address,address,address,uint256,uint256)"))
+	topicTransferBatch  = crypto.Keccak256Hash([]byte("TransferBatch(address,address,address,uint256[],uint256[])"))
+)
+
+// tokenParties is who a log moved a token from and to, if it's a token
+// transfer; the zero address (a mint or a burn) is no one.
+func tokenParties(l *types.Log) (from, to util.Address, ok bool) {
+	if len(l.Topics) == 0 {
+		return
+	}
+	switch t := l.Topics; {
+	case t[0] == topicTransfer && (len(t) == 3 || len(t) == 4):
+		return util.BytesToAddress(t[1].Bytes()), util.BytesToAddress(t[2].Bytes()), true
+	case (t[0] == topicTransferSingle || t[0] == topicTransferBatch) && len(t) == 4:
+		return util.BytesToAddress(t[2].Bytes()), util.BytesToAddress(t[3].Bytes()), true
+	}
+	return
+}
 
 var (
 	histKeyVersion = []byte("v")
@@ -119,7 +151,9 @@ type histEntry struct {
 // blockEntries lists the addresses block involves: each transaction's
 // sender and recipient, and the miner its reward goes to. An address
 // that both sent and received a transaction has one entry for it. With
-// the block's receipts, a failed transaction's entries say so.
+// the block's receipts, a failed transaction's entries say so, and each
+// address that emitted an event in a transaction, or that a token moved
+// to or from, has an entry for it too.
 func blockEntries(block *types.Block, signer types.Signer, receipts types.Receipts) []histEntry {
 	var out []histEntry
 	add := func(addr util.Address, pos uint32, role byte) {
@@ -145,6 +179,20 @@ func blockEntries(block *types.Block, signer types.Signer, receipts types.Receip
 		}
 		if to := tx.To(); to != nil {
 			add(*to, uint32(i), roleTo|failed)
+		}
+		if receipts == nil {
+			continue
+		}
+		for _, l := range receipts[i].Logs {
+			add(l.Address, uint32(i), roleEmitter)
+			if from, to, ok := tokenParties(l); ok {
+				if from != (util.Address{}) {
+					add(from, uint32(i), roleTokenOut)
+				}
+				if to != (util.Address{}) {
+					add(to, uint32(i), roleTokenIn)
+				}
+			}
 		}
 	}
 	if block.NumberU64() > 0 {

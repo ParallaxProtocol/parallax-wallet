@@ -525,7 +525,10 @@ func (a *App) WalletActivitySince(after uint64) (backend.WalletActivity, error) 
 		return backend.WalletActivity{}, err
 	}
 	txs, head, err := w.WalletActivity(after)
-	return backend.WalletActivity{Transactions: txs, Head: head}, err
+	if err != nil {
+		return backend.WalletActivity{}, err
+	}
+	return backend.WalletActivity{Transactions: txs, Head: head, PQ: w.PQActivity(after, head)}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -966,6 +969,25 @@ func (a *App) WalletFindTx(address, hash string) (backend.HistoryFind, error) {
 		return backend.HistoryFind{}, err
 	}
 	return w.FindTx(address, hash)
+}
+
+// PQHistory reads a page of a quantum-safe account's history.
+func (a *App) PQHistory(id string, q backend.HistoryQuery) (backend.HistoryPage, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.HistoryPage{}, err
+	}
+	return w.PQHistory(id, q)
+}
+
+// PQReconcile is what a quantum-safe account received with no event to
+// show it: its balance against its history.
+func (a *App) PQReconcile(id string) (backend.PQReconcile, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PQReconcile{}, err
+	}
+	return w.PQReconcile(id)
 }
 
 // HistoryBlockAt is the newest block mined at or before t (Unix seconds).

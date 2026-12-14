@@ -78,7 +78,13 @@ func pqWallet(t *testing.T) (*Wallet, *berlintest.Node) {
 		pqFactory: {Balance: new(big.Int), Code: fac},
 		pqVerif:   {Balance: new(big.Int), Code: ver},
 	})
-	w.node = &NodeController{cfg: &ConfigStore{cfg: defaultGUIConfig()}, stack: n.Stack, parallax: n.Prl}
+	// The history index, not started: a short chain reads from the blocks
+	idx, err := openHistoryIndex(t.TempDir(), n.Prl.BlockChain(), n.Prl.ChainDb())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(idx.Close)
+	w.node = &NodeController{cfg: &ConfigStore{cfg: defaultGUIConfig()}, stack: n.Stack, parallax: n.Prl, history: idx}
 	w.ready = func() error { return nil }
 	w.SetPQDeployments(&pq.DeploymentList{Version: 1, Entries: []pq.Deployment{pqTestEntry(t)}})
 	return w, n
@@ -89,7 +95,7 @@ func fund(t *testing.T, n *berlintest.Node, to string, value *big.Int) {
 	t.Helper()
 	from := crypto.PubkeyToAddress(pqFunder.PublicKey)
 	st, _ := n.BC.StateAt(n.Head().Root())
-	tx, err := types.SignTx(types.NewTransaction(st.GetNonce(from), util.HexToAddress(to), value, 21_000, big.NewInt(1e9), nil),
+	tx, err := types.SignTx(types.NewTransaction(st.GetNonce(from), util.HexToAddress(to), value, 60_000, big.NewInt(1e9), nil),
 		types.LatestSignerForChainID(big.NewInt(2110)), pqFunder)
 	if err != nil {
 		t.Fatal(err)

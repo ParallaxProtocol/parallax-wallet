@@ -412,6 +412,76 @@ type HistoryTx struct {
 	MaturesAt uint64 `json:"maturesAt,omitempty"`
 	// Cancel marks a cancel the wallet sent (cancels.go)
 	Cancel bool `json:"cancel,omitempty"`
+	// Tokens are the token transfers to or from the account in the
+	// transaction, read from its events (shown, not sent: W1)
+	Tokens []HistoryToken `json:"tokens,omitempty"`
+	// PQ is what a quantum-safe account's events say of the transaction
+	// (PQ-ACCOUNT-SPEC.md §10.2): set when the account emitted any
+	PQ *HistoryPQ `json:"pq,omitempty"`
+}
+
+// HistoryToken is one token transfer: an ERC-20 amount, an ERC-721 token
+// or an ERC-1155 amount of a token id. Symbol and Decimals are what the
+// token says of itself, when it answers: untrusted text.
+type HistoryToken struct {
+	Token    string `json:"token"`
+	Standard string `json:"standard"` // "erc20" | "erc721" | "erc1155"
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Amount   string `json:"amount"`            // base units; "1" for an ERC-721 token
+	TokenID  string `json:"tokenId,omitempty"` // ERC-721 and ERC-1155
+	Symbol   string `json:"symbol,omitempty"`
+	Decimals *uint8 `json:"decimals,omitempty"`
+}
+
+// HistoryPQ is a quantum-safe account's part in a transaction: the
+// intents it ran (outgoing) and what it received.
+type HistoryPQ struct {
+	Executions []HistoryExecution `json:"executions,omitempty"`
+	Received   []HistoryReceived  `json:"received,omitempty"`
+}
+
+// HistoryExecution is one intent the account ran: its Executed event,
+// what it paid its submitter (Refunded), and its calls when they're known.
+type HistoryExecution struct {
+	Nonce   uint64 `json:"nonce"`
+	Digest  string `json:"digest"`
+	Success bool   `json:"success"` // the batch's: a failed batch still pays its submitter
+	Failure string `json:"failure,omitempty"`
+	// What it cost the account and who it paid: the submitter's payout
+	FeeWei    string `json:"feeWei"`
+	FeeTo     string `json:"feeTo"`
+	FeePaid   bool   `json:"feePaid"`
+	Submitter string `json:"submitter"` // the transaction's sender
+	// Calls are decoded from the transaction when it calls execute
+	// directly (Direct), else from the wallet's own record of the intent,
+	// if it has one (Known)
+	Calls  []HistoryCall `json:"calls"`
+	Direct bool          `json:"direct"`
+	Known  bool          `json:"known"`
+	Cancel bool          `json:"cancel,omitempty"` // an empty batch: a cancel
+}
+
+// HistoryCall is one call of an intent's batch.
+type HistoryCall struct {
+	To       string `json:"to"`
+	ValueWei string `json:"valueWei"`
+	Data     string `json:"data,omitempty"` // 0x-prefixed, when it isn't a plain payment
+	// Role is what the wallet knows it for: "payment", "feeReserve" (a
+	// top-up of the account's own gas key) or "own" (another of the
+	// wallet's accounts); "" when it isn't the wallet's
+	Role string `json:"role,omitempty"`
+	// Refused: a token transfer the token didn't make (no matching
+	// Transfer event), though the call didn't revert
+	Refused bool `json:"refused,omitempty"`
+}
+
+// HistoryReceived is LAX the account received (its Received event). A
+// deposit through the factory names the transaction's sender instead.
+type HistoryReceived struct {
+	From       string `json:"from"`
+	ValueWei   string `json:"valueWei"`
+	ViaFactory bool   `json:"viaFactory,omitempty"`
 }
 
 // HistoryPage is a page of an account's history, newest first.

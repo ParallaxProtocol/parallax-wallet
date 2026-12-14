@@ -109,13 +109,16 @@ func parseHistQuery(q HistoryQuery) (histQuery, error) {
 // filter lets by; withRoles are the counterparty's at the same place, if
 // it has an entry there (with set).
 func (q *histQuery) keep(pos uint32, roles byte, withRoles byte, withHere bool) bool {
+	// What the roles can't tell (an account's own events, the tokens
+	// moved) keepItem checks on the item itself
+	const events = roleEmitter | roleTokenIn | roleTokenOut
 	switch q.filter {
 	case "in":
-		if roles&roleTo == 0 || roles&roleFrom != 0 {
+		if roles&(roleTo|events) == 0 || (roles&roleFrom != 0 && roles&events == 0) {
 			return false
 		}
 	case "out":
-		if roles&roleFrom == 0 {
+		if roles&(roleFrom|events) == 0 {
 			return false
 		}
 	case "mined":
@@ -123,7 +126,7 @@ func (q *histQuery) keep(pos uint32, roles byte, withRoles byte, withHere bool) 
 			return false
 		}
 	case "failed":
-		if roles&roleFailed == 0 {
+		if roles&(roleFailed|roleEmitter) == 0 {
 			return false
 		}
 	}
@@ -343,7 +346,7 @@ func readHistory(bc *validation.BlockChain, idx *historyIndex, q histQuery, limi
 			continue
 		}
 		// An entry a reorg is taking off as this reads isn't the block's
-		if item, ok := historyItem(bc, block, r.pos, q.addr); ok {
+		if item, ok := historyItem(bc, block, r.pos, q.addr); ok && q.keepItem(item) {
 			page.Transactions = append(page.Transactions, item)
 		}
 	}
@@ -401,7 +404,13 @@ func historyItem(bc *validation.BlockChain, block *types.Block, pos uint32, addr
 	tx := txs[pos]
 	from, err := types.Sender(types.MakeSigner(bc.Config(), block.Number()), tx)
 	to := tx.To()
-	if !(err == nil && from == addr) && !(to != nil && *to == addr) {
+	party := (err == nil && from == addr) || (to != nil && *to == addr)
+	if receipts != nil {
+		logs := receipts[pos].Logs
+		item.Tokens = historyTokens(logs, addr)
+		item.PQ = historyPQ(tx, bc.Config().ChainID, from, logs, addr)
+	}
+	if !party && len(item.Tokens) == 0 && item.PQ == nil {
 		return HistoryTx{}, false
 	}
 	item.Hash = tx.Hash().Hex()
@@ -607,8 +616,17 @@ func historyCSVRow(it HistoryTx, addr util.Address, names map[string]string) []s
 	if !fromMe {
 		fee = new(big.Int) // the sender paid it
 	}
+	if !fromMe && !toMe && it.Kind != "mined" && it.PQ == nil {
+		// Tokens moved by someone else's transaction: no LAX of the account's
+		kind, other, value = "Token transfer", it.From, new(big.Int)
+		net.SetInt64(0)
+	}
+	failed := it.Failed
+	if it.PQ != nil {
+		kind, other, value, fee, net, failed = pqCSV(it.PQ, addr)
+	}
 	status := "Confirmed"
-	if it.Failed {
+	if failed {
 		status = "Failed"
 	}
 	name := ""
@@ -629,6 +647,48 @@ func historyCSVRow(it HistoryTx, addr util.Address, names map[string]string) []s
 		it.Hash,
 		it.BlockHash,
 	}
+}
+
+// pqCSV is a quantum-safe account's item for the export: what its intents
+// paid out and their fees, and what it received.
+func pqCSV(p *HistoryPQ, addr util.Address) (kind, other string, value, fee, net *big.Int, failed bool) {
+	value, fee, net = new(big.Int), new(big.Int), new(big.Int)
+	in := new(big.Int)
+	for _, r := range p.Received {
+		in.Add(in, decimalWei(r.ValueWei))
+		if other == "" {
+			other = r.From
+		}
+	}
+	for _, e := range p.Executions {
+		if e.FeePaid {
+			fee.Add(fee, decimalWei(e.FeeWei))
+		}
+		if !e.Success {
+			failed = true
+			continue
+		}
+		for _, c := range e.Calls {
+			value.Add(value, decimalWei(c.ValueWei))
+		}
+	}
+	net.Sub(in, value).Sub(net, fee)
+	switch {
+	case len(p.Executions) > 0:
+		kind, other = "Sent", ""
+		if len(p.Executions[0].Calls) > 0 {
+			other = p.Executions[0].Calls[0].To
+			if util.HexToAddress(other) == addr {
+				other = ""
+			}
+		}
+		if p.Executions[0].Cancel {
+			kind = "Cancel"
+		}
+	default:
+		kind, value = "Received", in
+	}
+	return
 }
 
 func decimalWei(s string) *big.Int {

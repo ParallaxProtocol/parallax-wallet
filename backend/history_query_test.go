@@ -51,12 +51,30 @@ func TestHistoryFilters(t *testing.T) {
 	is := func(a util.Address) func(string) bool {
 		return func(s string) bool { return s != "" && util.HexToAddress(s) == a }
 	}
-	for _, addr := range []util.Address{c.a, c.b, c.miner, c.failing} {
+	tokenTo := func(it HistoryTx, me func(string) bool) bool {
+		for _, tk := range it.Tokens {
+			if me(tk.To) {
+				return true
+			}
+		}
+		return false
+	}
+	tokenFrom := func(it HistoryTx, me func(string) bool) bool {
+		for _, tk := range it.Tokens {
+			if me(tk.From) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, addr := range []util.Address{c.a, c.b, c.miner, c.failing, c.token} {
 		all := c.expected(addr)
 		me := is(addr)
 		cases := map[string]func(HistoryTx) bool{
-			"in":     func(it HistoryTx) bool { return it.Kind != "mined" && me(it.To) && !me(it.From) },
-			"out":    func(it HistoryTx) bool { return me(it.From) },
+			"in": func(it HistoryTx) bool {
+				return it.Kind != "mined" && (me(it.To) || tokenTo(it, me)) && !me(it.From) && !tokenFrom(it, me)
+			},
+			"out":    func(it HistoryTx) bool { return me(it.From) || tokenFrom(it, me) },
 			"mined":  func(it HistoryTx) bool { return it.Kind == "mined" },
 			"failed": func(it HistoryTx) bool { return it.Failed },
 		}
@@ -76,6 +94,21 @@ func TestHistoryFilters(t *testing.T) {
 			t.Errorf("A has nothing %s", f)
 		}
 	}
+	// The miner only ever receives tokens by a transaction it isn't party
+	// to: they're its history, incoming
+	got, _ := readQuery(t, c.bc, idx, histQuery{addr: c.miner, filter: "in"}, 100)
+	tokens := 0
+	for _, it := range got {
+		for _, tk := range it.Tokens {
+			if tk.Standard != "erc20" || tk.Amount != "7" || util.HexToAddress(tk.From) != c.b || util.HexToAddress(tk.Token) != c.token {
+				t.Fatalf("token transfer read as %+v", tk)
+			}
+			tokens++
+		}
+	}
+	if tokens == 0 {
+		t.Fatal("no token received by the miner")
+	}
 }
 
 // TestHistoryWith reads the transactions between two addresses, and an
@@ -89,7 +122,17 @@ func TestHistoryWith(t *testing.T) {
 				return false
 			}
 			f, to := util.HexToAddress(it.From), util.HexToAddress(it.To)
-			return (f == a && to == b) || (f == b && to == a)
+			if (f == a && to == b) || (f == b && to == a) {
+				return true
+			}
+			// A token one moved to the other, in a transaction of either
+			for _, tk := range it.Tokens {
+				tf, tt := util.HexToAddress(tk.From), util.HexToAddress(tk.To)
+				if a != b && ((tf == a && tt == b) || (tf == b && tt == a)) {
+					return true
+				}
+			}
+			return false
 		}
 	}
 	for _, pair := range [][2]util.Address{{c.a, c.b}, {c.b, c.a}, {c.a, c.a}, {c.a, c.failing}, {c.a, c.miner}} {

@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"strings"
 
+	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 	"github.com/ParallaxProtocol/parallax/v2/dbstore"
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
 	"github.com/ParallaxProtocol/parallax/v2/util"
@@ -155,6 +156,8 @@ type WalletTx struct {
 type WalletActivity struct {
 	Transactions []WalletTx `json:"transactions"`
 	Head         uint64     `json:"head"`
+	// PQ is what the quantum-safe accounts' events say happened
+	PQ []WalletPQEvent `json:"pq"`
 }
 
 // WalletActivity lists the transactions from or to any of the wallet's
@@ -228,6 +231,124 @@ func (w *Wallet) WalletActivity(after uint64) ([]WalletTx, uint64, error) {
 		}
 	}
 	return out, headNum, nil
+}
+
+// PQActivity is WalletActivity's part for quantum-safe accounts: what
+// they received and paid in the blocks after `after`, up to head, and the
+// payments that became final (12 deep) in them.
+func (w *Wallet) PQActivity(after, head uint64) []WalletPQEvent {
+	out := []WalletPQEvent{}
+	accounts, err := w.pqAccounts()
+	if err != nil || head <= after {
+		return out
+	}
+	if head-after > walletActivityMaxBlocks {
+		after = head - walletActivityMaxBlocks
+	}
+	prl := w.node.Parallax()
+	if prl == nil {
+		return out
+	}
+	bc := prl.BlockChain()
+	deployed := map[util.Address]pqAccount{}
+	for _, a := range accounts {
+		if a.State == PQDeployed && a.Address != "" {
+			deployed[util.HexToAddress(a.Address)] = a
+		}
+	}
+	if len(deployed) == 0 {
+		return out
+	}
+	depth := uint64(pq.ConfirmationDepth - 1)
+	// The blocks with news, and those whose payments are now final
+	from := after + 1
+	if after >= depth {
+		from = min(from, after+1-depth)
+	} else {
+		from = 1
+	}
+	for num := from; num <= head; num++ {
+		block := bc.GetBlockByNumber(num)
+		if block == nil {
+			continue
+		}
+		receipts := bc.GetReceiptsByHash(block.Hash())
+		if len(receipts) != len(block.Transactions()) {
+			continue
+		}
+		fresh := num > after
+		final := num+depth > after && num+depth <= head
+		if !fresh && !final {
+			continue
+		}
+		for i, r := range receipts {
+			seen := map[util.Address]bool{}
+			for _, l := range r.Logs {
+				a, ok := deployed[l.Address]
+				if !ok || seen[l.Address] {
+					continue
+				}
+				seen[l.Address] = true
+				item, ok := historyItem(bc, block, uint32(i), l.Address)
+				if !ok || item.PQ == nil {
+					continue
+				}
+				w.decoratePQHistory(a, []HistoryTx{item})
+				out = append(out, pqEvents(a, item, fresh, final)...)
+			}
+		}
+	}
+	return out
+}
+
+// WalletPQEvent is one thing to tell the user of a quantum-safe account:
+// "received", "sent" (in a block), "final" (12 deep) or "failed" (a batch
+// that failed in its block).
+type WalletPQEvent struct {
+	Account string `json:"account"` // its id
+	Kind    string `json:"kind"`
+	// ValueWei is what was received, or the payments' total
+	ValueWei string `json:"valueWei"`
+	// Other is who paid, or the first payment's recipient
+	Other string `json:"other"`
+	Block uint64 `json:"block"`
+	Hash  string `json:"hash"`
+}
+
+func pqEvents(a pqAccount, it HistoryTx, fresh, final bool) []WalletPQEvent {
+	var out []WalletPQEvent
+	ev := func(kind, value, other string) {
+		out = append(out, WalletPQEvent{Account: pqID(a), Kind: kind, ValueWei: value, Other: other, Block: it.Block, Hash: it.Hash})
+	}
+	if fresh {
+		for _, r := range it.PQ.Received {
+			ev("received", r.ValueWei, r.From)
+		}
+	}
+	for _, e := range it.PQ.Executions {
+		total, other := new(big.Int), ""
+		for _, c := range e.Calls {
+			if c.Role == "feeReserve" {
+				continue
+			}
+			total.Add(total, decimalWei(c.ValueWei))
+			if other == "" {
+				other = c.To
+			}
+		}
+		switch {
+		case e.Cancel || (e.Known && len(e.Calls) == 0):
+			// A cancel moves nothing: nothing to tell
+		case !e.Success && fresh:
+			ev("failed", total.String(), other)
+		case e.Success && fresh:
+			ev("sent", total.String(), other)
+		}
+		if e.Success && final && !e.Cancel && (len(e.Calls) > 0 || !e.Known) {
+			ev("final", total.String(), other)
+		}
+	}
+	return out
 }
 
 // Balances reads every wallet account's balance at the chain head, by

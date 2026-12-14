@@ -414,6 +414,62 @@ export type TxView = {
   cancel?: boolean;
 };
 
+/** A token transfer; symbol and decimals are what the token says of itself (untrusted, when it answers). */
+export type HistoryToken = {
+  token: string;
+  standard: "erc20" | "erc721" | "erc1155";
+  from: string;
+  to: string;
+  amount: string;
+  tokenId?: string;
+  symbol?: string;
+  decimals?: number;
+};
+
+export type HistoryPQ = { executions?: HistoryExecution[]; received?: HistoryReceived[] };
+
+/** An intent a quantum-safe account ran: its batch's outcome, what it paid its submitter, and its calls when known. */
+export type HistoryExecution = {
+  nonce: number;
+  digest: string;
+  /** The batch's: a failed batch still pays its submitter. */
+  success: boolean;
+  failure?: string;
+  feeWei: string;
+  feeTo: string;
+  feePaid: boolean;
+  submitter: string;
+  calls: HistoryCall[];
+  /** Calls read from the transaction itself, or else from the wallet's own record (known). */
+  direct: boolean;
+  known: boolean;
+  cancel?: boolean;
+};
+
+export type HistoryCall = {
+  to: string;
+  valueWei: string;
+  data?: string;
+  role?: "payment" | "feeReserve" | "own";
+  /** A token transfer the token didn't make, though the call didn't fail. */
+  refused?: boolean;
+};
+
+export type HistoryReceived = { from: string; valueWei: string; viaFactory?: boolean };
+
+/** A quantum-safe account's balance against its history: what came with no event (backend/pqhistory.go). */
+export type PQReconcile = { complete: boolean; block: number; otherWei: string };
+
+/** Something to tell the user of a quantum-safe account, by its id. */
+export type WalletPQEvent = {
+  account: string;
+  kind: "received" | "sent" | "final" | "failed";
+  valueWei: string;
+  other: string;
+  block: number;
+  hash: string;
+};
+
 /** Everything the node knows of one transaction (backend/txdetails.go). Amounts are decimal wei. */
 export type TxDetails = {
   hash: string;
@@ -470,7 +526,10 @@ export type HistoryTx = {
   feesWei?: string;
   maturesAt?: number;
   /** A cancel the wallet sent in place of a waiting transaction (backend/cancels.go). */
-  cancel?: boolean;
+  cancel?: boolean /** Token transfers to or from the account, from the transaction's events: shown, not sent. */;
+  tokens?: HistoryToken[];
+  /** What a quantum-safe account's own events say of the transaction (backend/history_events.go). */
+  pq?: HistoryPQ;
 };
 
 /** Making a quantum-safe account: from new words, or a phrase in the wallet (backend/pqaccount.go). */
@@ -1277,6 +1336,9 @@ export const api = {
   pqActivateFrom: (id: string, from: string, amountWei: string) => call<SentTx>("PQActivateFrom", id, from, amountWei),
   pqQuote: (id: string, to: string, valueWei: string) => call<PQQuote>("PQQuote", id, to, valueWei),
   pqSend: (id: string, to: string, valueWei: string) => call<PQSendResult>("PQSend", id, to, valueWei),
+  pqHistory: (id: string, q: Partial<Omit<HistoryQuery, "address">>) =>
+    call<HistoryPage>("PQHistory", id, { address: "", cursor: "", filter: "", with: "", atBlock: 0, ...q }),
+  pqReconcile: (id: string) => call<PQReconcile>("PQReconcile", id),
   pqIntents: (id: string) => call<{ intents: PQIntent[]; queue: PQQueued[] }>("PQIntents", id),
   pqUnqueue: (id: string, queueId: string) => call<void>("PQUnqueue", id, queueId),
   pqSpeedUp: (id: string, nonce: number) => call<SentTx>("PQSpeedUp", id, nonce),
@@ -1333,7 +1395,7 @@ export const api = {
   /** block and index are where the history has it, so one older than the node's transaction index still reads; zero while waiting. */
   txDetails: (hash: string, block = 0, index = 0) => call<TxDetails>("TxDetails", hash, block, index),
   walletActivitySince: (after: number) =>
-    call<{ transactions: WalletTx[]; head: number }>("WalletActivitySince", after),
+    call<{ transactions: WalletTx[]; head: number; pq: WalletPQEvent[] | null }>("WalletActivitySince", after),
   walletQuote: (from: string, to: string, valueWei: string, gasPriceWei: string) =>
     call<SendQuote>("WalletQuote", from, to, valueWei, gasPriceWei),
   walletSend: (req: SendRequest) => call<SentTx>("WalletSend", req),

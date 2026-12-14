@@ -26,12 +26,13 @@ import {
   type AddressView,
   type HistoryPage,
   type HistoryQuery,
+  type HistoryToken,
   type HistoryTx,
   type ReplaceKind,
   type TxDetails,
   type TxView,
 } from "../../lib/api";
-import { formatGwei, formatInt, formatLax, isAddress, sameAddress, shortHex } from "../../lib/format";
+import { formatGwei, formatInt, formatLax, formatUnits, isAddress, sameAddress, shortHex } from "../../lib/format";
 import { POPUP, POPUP_ROW, SPRING, STAGGER, useStagger } from "../../lib/motion";
 import { accountLabel, useWallet } from "../../lib/wallet";
 import { useContacts } from "../../lib/contacts";
@@ -71,7 +72,17 @@ export type Activity = {
   hash: string;
   /** A mined block's record, all its details: there's no transaction to read. */
   mined?: HistoryTx;
+  /** A token the transaction moved to or from the account, as shown in place of a LAX amount it didn't move. */
+  token?: string;
 };
+
+/** tokenText is a token transfer as a row shows it: its amount and symbol, or the token's address shortened. */
+export function tokenText(tk: HistoryToken): string {
+  const name = tk.symbol || shortHex(tk.token, 6, 4);
+  if (tk.standard === "erc721") return `#${tk.tokenId} ${name}`;
+  const amount = tk.decimals !== undefined ? formatUnits(tk.amount, tk.decimals) : tk.amount;
+  return tk.standard === "erc1155" ? `${amount} × #${tk.tokenId} ${name}` : `${amount} ${name}`;
+}
 
 /** keyOf is a history item's key: its transaction's hash, or its mined block's. */
 const keyOf = (tx: HistoryTx) => tx.hash || `mined:${tx.blockHash}`;
@@ -105,6 +116,26 @@ export function toActivity(tx: TxView | HistoryTx, account: string, pending: boo
   }
   const fromMe = sameAddress(tx.from, account);
   const toMe = sameAddress(tx.to, account);
+  const tokens = "tokens" in tx ? (tx.tokens ?? []) : [];
+  if (!fromMe && !toMe && tokens.length > 0) {
+    // Someone else's transaction that moved a token of the account's: no LAX of its
+    const tk = tokens[0];
+    const incoming = sameAddress(tk.to, account);
+    return {
+      key: tx.hash,
+      kind: incoming ? "in" : "out",
+      cancel: false,
+      pending,
+      failed,
+      block: tx.block,
+      index: "index" in tx ? tx.index : 0,
+      time: tx.timestamp,
+      amountWei: "0",
+      other: (incoming ? tk.from : tk.to) || "",
+      hash: tx.hash,
+      token: tokenText(tk),
+    };
+  }
   const kind = fromMe && toMe ? "self" : fromMe ? "out" : "in";
   return {
     key: tx.hash,
@@ -1390,7 +1421,11 @@ export const ActivityRow = memo(function ActivityRow({
             className={`font-semibold ${a.failed ? "text-muted-foreground line-through" : a.kind === "in" || a.kind === "mined" ? "text-good-ink" : ""}`}
           >
             {a.failed ? "" : a.kind === "in" || a.kind === "mined" ? "+" : a.kind === "out" ? "−" : ""}
-            {formatLax(a.amountWei, 6)} <span className="font-normal text-muted-foreground">LAX</span>
+            {a.token ?? (
+              <>
+                {formatLax(a.amountWei, 6)} <span className="font-normal text-muted-foreground">LAX</span>
+              </>
+            )}
           </div>
           <div className="text-sm text-muted-foreground">{a.pending ? t("wallet.unconfirmed") : ago(a.time, now)}</div>
         </div>
@@ -1601,7 +1636,8 @@ function indexedPct(view: { indexedTo: number; headBlock: number }): string {
  * own accounts or a contact by name, any other address shortened, or a
  * contract creation, which has none.
  */
-function Counterparty({ address }: { address: string }) {
+/** Counterparty names an address as rows show it: one of the wallet's accounts or a contact by name, else shortened. */
+export function Counterparty({ address }: { address: string }) {
   const t = useT();
   const { info } = useWallet();
   const { byAddress } = useContacts();

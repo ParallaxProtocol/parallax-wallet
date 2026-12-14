@@ -208,6 +208,10 @@ type Wallet struct {
 	pqList pqDeploymentList
 	// relayHTTP reaches each relay service (pqrelay.go)
 	relayHTTP atomic.Pointer[func(string) *http.Client]
+	// pqRecon and tokens cache what history reads that's costly: a
+	// quantum-safe account's reconciliation, and tokens' names
+	pqRecon pqReconcileCache
+	tokens  tokenMetaCache
 
 	// damaged names the stores found damaged as the wallet opened, for
 	// the app to tell, until it has (sealed.go)
@@ -937,6 +941,9 @@ func (w *Wallet) History(q HistoryQuery) (HistoryPage, error) {
 	page, err := w.node.AccountHistory(q)
 	if err == nil {
 		flagHistory(w.cancels(), page.Transactions)
+		for i := range page.Transactions {
+			w.nameTokens(page.Transactions[i].Tokens)
+		}
 	}
 	return page, err
 }
