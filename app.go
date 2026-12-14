@@ -792,6 +792,25 @@ func (a *App) WalletRemove(address, password string) error {
 
 // WalletSummary reports an account's balance, the newest page of its
 // history and the transactions it has waiting in the pool.
+// WalletNotices are the notifications kept across restarts: those that
+// need the user (backend/notices.go).
+func (a *App) WalletNotices() ([]backend.Notice, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return nil, err
+	}
+	return w.Notices()
+}
+
+// WalletSaveNotices keeps the notifications that need the user.
+func (a *App) WalletSaveNotices(list []backend.Notice) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.SaveNotices(list)
+}
+
 func (a *App) WalletSummary(address string) (backend.AddressView, error) {
 	w, err := a.walletOrErr()
 	if err != nil {

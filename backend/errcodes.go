@@ -16,6 +16,7 @@ type errorCode struct {
 }
 
 var errorCodes = []errorCode{
+	{ErrNoticesInvalid, "wallet.err.notices"},
 	{ErrWrongPassword, "wallet.err.wrongPassword"},
 	{ErrLocked, "wallet.err.locked"},
 	{ErrWeakPassword, "wallet.err.weakPassword"},

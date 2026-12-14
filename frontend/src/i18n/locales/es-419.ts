@@ -1266,6 +1266,7 @@ const es: Dict = {
   "wallet.send.connectHint":
     "Los envíos pasan por tu nodo. Conéctalo para revisar este envío; lo que escribiste se conserva.",
   "wallet.err.insufficient": "El saldo no cubre el monto y la comisión.",
+  "wallet.err.notices": "No se pudieron guardar las notificaciones.",
   "wallet.err.requote": "El destinatario ahora es un contrato. Revisa el envío de nuevo: necesita una nueva comisión.",
   "wallet.err.seedExists": "Esta frase de recuperación ya está en la billetera.",
   "wallet.err.badMnemonic": "No es una frase de recuperación válida. Revisa cada palabra y su orden.",

@@ -1269,6 +1269,7 @@ const fr: Dict = {
   "wallet.send.connectHint":
     "L’envoi passe par votre nœud. Connectez-le pour vérifier cet envoi ; ce que vous avez saisi est conservé.",
   "wallet.err.insufficient": "Le solde ne couvre pas le montant et les frais.",
+  "wallet.err.notices": "Les notifications n'ont pas pu être conservées.",
   "wallet.err.requote":
     "Le destinataire est désormais un contrat. Vérifiez l'envoi à nouveau : il lui faut de nouveaux frais.",
   "wallet.err.seedExists": "Cette phrase de récupération est déjà dans le portefeuille.",

@@ -471,6 +471,17 @@ export type HistoryTx = {
   cancel?: boolean;
 };
 
+/** A notification kept across restarts, sealed with the wallet (backend/notices.go). */
+export type KeptNotice = {
+  kind: string;
+  title: string;
+  body: string;
+  link?: string;
+  /** Unix milliseconds. */
+  at: number;
+  read: boolean;
+};
+
 /** A page of an account's history, newest first. */
 export type HistoryPage = {
   transactions: HistoryTx[];
@@ -1179,6 +1190,8 @@ export const api = {
   walletWipe: (password: string) => call<void>("WalletWipe", password),
   walletDismissDamaged: () => call<void>("WalletDismissDamaged"),
   walletSummary: (address: string) => call<AddressView>("WalletSummary", address),
+  walletNotices: () => call<KeptNotice[]>("WalletNotices"),
+  walletSaveNotices: (list: KeptNotice[]) => call<void>("WalletSaveNotices", list),
   walletHistory: (q: HistoryQuery) => call<HistoryPage>("WalletHistory", q),
   walletFindTx: (address: string, hash: string) => call<HistoryFind>("WalletFindTx", address, hash),
   /** The newest block mined at or before t (Unix seconds). */
