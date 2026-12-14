@@ -787,24 +787,18 @@ function Review({
   );
 }
 
-/** How long the Send page's confirmation stays before returning to the overview (ms). */
-const SENT_PAGE_MS = 10_000;
-
 /**
  * Sent confirms a send as the assistant bar confirms one an assistant asked
  * for, laid out for the page: the check drawing itself in, what left, where
- * to, and the transaction itself. Beneath Done, a slim bar runs down the
- * time until it returns to the overview by itself.
+ * to, and the transaction itself. It stays until the user leaves it: a
+ * page that left by itself would take the hash away from someone still
+ * reading or copying it (WCAG 2.2.1).
  */
 function Sent({ tx, quote }: { tx: SentTx; quote: SendQuote }) {
   const t = useT();
   const navigate = useNavigate();
   const { byAddress } = useContacts();
   const { info } = useWallet();
-  useEffect(() => {
-    const close = setTimeout(() => navigate("/"), SENT_PAGE_MS);
-    return () => clearTimeout(close);
-  }, [navigate]);
   const own = info?.accounts.find((a) => sameAddress(a.address, quote.to));
   const toName = own && info ? accountLabel(own, info.accounts, t) : byAddress(quote.to)?.name;
   return (
@@ -846,14 +840,6 @@ function Sent({ tx, quote }: { tx: SentTx; quote: SendQuote }) {
         <button type="button" className="btn btn-primary btn-lg min-w-36" onClick={() => navigate("/")}>
           {t("wallet.sent.done")}
         </button>
-        <span aria-hidden className="h-[3px] w-36 overflow-hidden rounded-full bg-muted">
-          <motion.span
-            className="block h-full origin-left bg-brand-fill"
-            initial={{ scaleX: 1 }}
-            animate={{ scaleX: 0 }}
-            transition={{ duration: SENT_PAGE_MS / 1000, ease: "linear" }}
-          />
-        </span>
       </motion.div>
     </div>
   );
