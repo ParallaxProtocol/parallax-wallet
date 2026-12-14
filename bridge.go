@@ -172,8 +172,6 @@ var secretMethods = map[string]bool{
 	"OfflineSignRequest":     true,
 	"PQActivateFrom":         true,
 	"PQCancelPending":        true,
-	"PQMove":                 true,
-	"PQMoveRetired":          true,
 	"PQRestore":              true,
 	"PQCancel":               true,
 	"PQSend":                 true,

@@ -41,8 +41,8 @@ func TestBackgroundWaitsForUnlock(t *testing.T) {
 	if err := w.refreshBackground(); err != nil {
 		t.Fatal(err)
 	}
-	if len(w.bg.watched) != 0 || len(w.bg.raws) != 1 || len(w.bg.waiting) != 0 {
-		t.Fatalf("watched %d, raws %d, waiting %d", len(w.bg.watched), len(w.bg.raws), len(w.bg.waiting))
+	if len(w.bg.raws) != 1 || len(w.bg.waiting) != 0 {
+		t.Fatalf("raws %d, waiting %d", len(w.bg.raws), len(w.bg.waiting))
 	}
 	// Another behind it: queued, unsigned
 	if res, err := w.PQSend(v.ID, carol.Hex(), lax(1, 100).String(), testPassword); err != nil || !res.Queued {

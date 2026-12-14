@@ -143,6 +143,10 @@ func (a *App) startup(ctx context.Context) {
 			a.wallet.SetBackgroundEmitter(func(e backend.BackgroundEvent) {
 				a.events.emit("pq-background", e)
 			})
+			// How far a quantum-safe account's checks have come (backend/pqaccount.go)
+			a.wallet.SetPQCreateEmitter(func(p backend.PQCreateProgress) {
+				a.events.emit("pq-create", p)
+			})
 			a.wallet.StartBackground()
 			a.wallet.SetLockEmitter(func(locked bool) {
 				// Assistants' calls still running end with the lock
@@ -958,40 +962,6 @@ func (a *App) PQRestore(req backend.PQRestoreRequest) (backend.PQRestoreResult, 
 func (a *App) PQCancelPending(id string) (backend.SentTx, error) {
 	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
 		return w.PQCancelPending(id, password)
-	})
-}
-
-// PQMovePlan lists what an upgrade into a quantum-safe account could move
-// (backend/pqmigrate.go).
-func (a *App) PQMovePlan(id string) (backend.PQMovePlan, error) {
-	w, err := a.walletOrErr()
-	if err != nil {
-		return backend.PQMovePlan{}, err
-	}
-	return w.PQMovePlan(id)
-}
-
-// PQMove starts moving plain accounts' LAX into a quantum-safe account.
-func (a *App) PQMove(id string, sources []string) (backend.PQMoveView, error) {
-	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQMoveView, error) {
-		return w.PQMove(id, sources, password)
-	})
-}
-
-// PQMoveStatus is the move in progress, or the last one.
-func (a *App) PQMoveStatus() (backend.PQMoveView, error) {
-	w, err := a.walletOrErr()
-	if err != nil {
-		return backend.PQMoveView{}, err
-	}
-	return w.PQMoveStatus()
-}
-
-// PQMoveRetired moves what reached a retired account into its
-// quantum-safe account.
-func (a *App) PQMoveRetired(address string) (backend.SentTx, error) {
-	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
-		return w.PQMoveRetired(address, password)
 	})
 }
 

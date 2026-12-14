@@ -94,11 +94,6 @@ type pqQueued struct {
 type pqStoreFile struct {
 	Version  int         `json:"version"`
 	Accounts []pqAccount `json:"accounts"`
-	// Migration is the move of plain accounts' LAX into a quantum-safe
-	// account in progress, or the last one (pqmigrate.go)
-	Migration *pqMigration `json:"migration,omitempty"`
-	// Retired are the plain accounts moved into quantum-safe ones
-	Retired []pqRetired `json:"retired,omitempty"`
 	// Exposed are plain accounts that signed a message here: their public
 	// keys are out though they may never have sent
 	Exposed []string `json:"exposed,omitempty"`
@@ -179,10 +174,12 @@ var (
 // phrases own accounts, for the views that can't read sealed files under
 // w.mu.
 type pqState struct {
-	mu      sync.Mutex
-	owners  atomic.Pointer[map[string]bool]
-	retired atomic.Pointer[map[string]string] // address → the account it moved into
-	signed  atomic.Pointer[map[string]bool]   // plain accounts that signed a message here
+	mu sync.Mutex
+	// createMu runs one PQCreate at a time, its checks outside mu
+	createMu   sync.Mutex
+	createEmit atomic.Pointer[func(PQCreateProgress)]
+	owners     atomic.Pointer[map[string]bool]
+	signed     atomic.Pointer[map[string]bool] // plain accounts that signed a message here
 }
 
 func (w *Wallet) pqPath() string      { return filepath.Join(filepath.Dir(w.dir), sealedPQ) }
@@ -210,7 +207,6 @@ func (w *Wallet) loadPQLocked() (pqStoreFile, error) {
 		return pqStoreFile{}, fmt.Errorf("wallet: quantum-safe accounts from a later version of the app (format %d)", f.Version)
 	}
 	w.noteOwners(f.Accounts)
-	w.noteRetired(f.Retired)
 	w.noteSigned(f.Exposed)
 	return f, nil
 }
@@ -227,7 +223,6 @@ func (w *Wallet) savePQLocked(f pqStoreFile) error {
 		return err
 	}
 	w.noteOwners(f.Accounts)
-	w.noteRetired(f.Retired)
 	w.noteSigned(f.Exposed)
 	return nil
 }

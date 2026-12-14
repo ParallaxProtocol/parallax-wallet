@@ -684,6 +684,11 @@ button.glass:hover,
   animation: indeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+/* For a wait of minutes (an activation becoming final): a calmer sweep */
+.indeterminate-slow {
+  animation-duration: 3.2s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

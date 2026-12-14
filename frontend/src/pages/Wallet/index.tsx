@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { Clock, OctagonAlert, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
 import { api, walletError, type WalletAccount } from "../../lib/api";
 import { formatInt, formatLax, sameAddress } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
 import { useStagger } from "../../lib/motion";
 import { accountLabel, useWallet } from "../../lib/wallet";
+import { useSettingsSheet } from "../../lib/settingsSheet";
 import { useT } from "../../i18n";
 import { Pill } from "../../components/ui/Pill";
 import { CardRow, CardRows } from "../../components/ui/CardRow";
@@ -17,7 +17,7 @@ import { PAGE_WIDE } from "../../lib/layout";
 import { RevealPhraseModal } from "./Phrase";
 import { PendingRequests } from "../Offline/Requests";
 import { PendingSection, RecentActivity } from "./Activity";
-import { MoveRow, QuantumSafeOverview } from "./QuantumSafeOverview";
+import { QuantumSafeOverview } from "./QuantumSafeOverview";
 import { AccountHead, BalanceFigure, CardActions, DamagedRow } from "./AccountCard";
 
 /**
@@ -41,9 +41,9 @@ const nudgeKey = (address: string) => `pq.nudge.${address.toLowerCase()}`;
 /**
  * QuantumRow is the account card's row about quantum safety (implementation
  * plan §4.2): an account that has sent, so its key is public, is asked to
- * upgrade; one that never has is told there's no rush, which it can put
- * away for 30 days. A retired account says where its LAX went, and offers
- * to move what reached it since.
+ * move its funds to a Virtual SPHINCS+ account, made in Settings' Accounts;
+ * one that never has is told there's no rush, which it can put away for
+ * 30 days.
  */
 function QuantumRow({
   account,
@@ -55,48 +55,16 @@ function QuantumRow({
   exposed: boolean;
 }) {
   const t = useT();
-  const navigate = useNavigate();
+  const { openAt } = useSettingsSheet();
   const [dismissed, setDismissed] = useState(() => {
     const at = Number(localStorage.getItem(nudgeKey(account.address)) ?? 0);
     return Date.now() - at < NUDGE_DISMISS_MS;
   });
-  const [moving, setMoving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   if (account.watchOnly || account.hardware || balanceWei === "") return null;
   const balance = BigInt(balanceWei);
-  if (account.retiredInto) {
-    if (balance === 0n) return null;
-    return (
-      <CardRow
-        tone="info"
-        icon={ShieldCheck}
-        title={t("pq.retired.arrived", { amount: `${formatLax(balanceWei, 6)} LAX` })}
-        desc={error ?? t("pq.retired.arrivedDesc")}
-        action={
-          <button
-            type="button"
-            className="btn btn-tinted"
-            disabled={moving}
-            onClick={async () => {
-              setMoving(true);
-              setError(null);
-              try {
-                await api.pqMoveRetired(account.address);
-              } catch (e) {
-                setError(walletError(e, t));
-              } finally {
-                setMoving(false);
-              }
-            }}
-          >
-            {t("pq.retired.move")}
-          </button>
-        }
-      />
-    );
-  }
   if (balance === 0n) return null;
   if (exposed) {
+    // To Settings' Accounts, where a Virtual SPHINCS+ account is made
     return (
       <CardRow
         tone="warn"
@@ -104,7 +72,7 @@ function QuantumRow({
         title={t("pq.nudge.exposed")}
         desc={t("pq.nudge.exposedDesc")}
         label={t("pq.nudge.exposed")}
-        onClick={() => navigate("/accounts/upgrade")}
+        onClick={() => openAt("accounts")}
       />
     );
   }
@@ -116,21 +84,16 @@ function QuantumRow({
       title={t("pq.nudge.unexposed")}
       desc={t("pq.nudge.unexposedDesc")}
       action={
-        <span className="flex gap-2">
-          <button
-            type="button"
-            className="btn btn-flat"
-            onClick={() => {
-              localStorage.setItem(nudgeKey(account.address), String(Date.now()));
-              setDismissed(true);
-            }}
-          >
-            {t("pq.nudge.later")}
-          </button>
-          <button type="button" className="btn btn-tinted" onClick={() => navigate("/accounts/upgrade")}>
-            {t("pq.nudge.upgrade")}
-          </button>
-        </span>
+        <button
+          type="button"
+          className="btn btn-flat"
+          onClick={() => {
+            localStorage.setItem(nudgeKey(account.address), String(Date.now()));
+            setDismissed(true);
+          }}
+        >
+          {t("pq.nudge.later")}
+        </button>
       }
     />
   );
@@ -206,7 +169,6 @@ function StandardOverview() {
                 detail={err}
               />
             )}
-            <MoveRow account={account} />
             <QuantumRow
               account={account}
               balanceWei={view?.balanceWei ?? ""}

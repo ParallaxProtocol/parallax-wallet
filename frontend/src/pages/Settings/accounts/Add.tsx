@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { Eye, FileKey2, KeyRound, Plus, ScrollText, ShieldCheck, Usb } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { useSettingsSheet } from "../../../lib/settingsSheet";
+import { useOpenActivation } from "../../Wallet/Activation";
 import { usePageSwap, useStagger } from "../../../lib/motion";
 import { useOfflineMode } from "../../../lib/offline";
 import { useT } from "../../../i18n";
@@ -25,8 +24,7 @@ import { ChoiceRow } from "./common";
  */
 export function AddAccounts({ onLeave, onDone }: { onLeave: () => void; onDone: () => void }) {
   const t = useT();
-  const navigate = useNavigate();
-  const sheet = useSettingsSheet();
+  const openActivation = useOpenActivation();
   const [kind, setKind] = useState<"phrase" | "key" | "pq" | null>(null);
   const back = () => setKind(null);
 
@@ -39,8 +37,8 @@ export function AddAccounts({ onLeave, onDone }: { onLeave: () => void; onDone: 
         <CreateQuantumSafe
           lead={lead}
           onBack={back}
-          // On to its activation, which it needs before it can send or receive
-          onDone={(id) => sheet.setPage({ kind: "accounts.activatePQ", id })}
+          // On to its activation, on its Overview: it needs it before it can send or receive
+          onDone={openActivation}
         />
       ) : kind === "phrase" ? (
         <CreateWallet lead={lead} onBack={back} onDone={onDone} />

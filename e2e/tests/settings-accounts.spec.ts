@@ -331,11 +331,13 @@ test.describe("a recovery phrase's actions", () => {
     await openSettings(page, "Accounts");
     await expect(page.getByText("Confirmed · 1 account")).toBeVisible();
 
+    // It folds open to the two kinds of account: a native one is made in place, no dialog
     await page.getByRole("button", { name: "New account from this phrase" }).click();
-    const derive = dialog(page, "New account");
-    await derive.getByRole("button", { name: "Create account" }).click();
-    await expect(derive).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Virtual SPHINCS\+ account/ })).toBeVisible();
+    await page.getByRole("button", { name: /^Native account/ }).click();
     await expect(page.getByText("Confirmed · 2 accounts")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Creating" })).toHaveCount(0);
     expect((await walletInfo(page)).accounts.filter((a) => a.fromSeed).map((a) => lower(a.address))).toContain(
       lower(PHRASE_SECOND),
     );

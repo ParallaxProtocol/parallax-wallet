@@ -13,7 +13,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/ParallaxProtocol/parallax-wallet/backend/berlintest"
 	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
@@ -311,5 +313,73 @@ func TestPQGapRules(t *testing.T) {
 	}
 	if _, err := w.PQCreate(PQCreateRequest{SeedID: "seed-g"}, testPassword); !errors.Is(err, ErrPQAccountGap) {
 		t.Fatalf("21st unused account: %v", err)
+	}
+}
+
+// TestPQCreateDoesntHoldTheStore: while an account's checks run, the
+// account list still answers, and the checks tell their progress: each
+// signature that passed, then the dry run.
+func TestPQCreateDoesntHoldTheStore(t *testing.T) {
+	if testing.Short() {
+		t.Skip("makes and checks SLH-DSA keys")
+	}
+	w, _ := pqWallet(t)
+	words, err := w.PQNewWords()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var got []PQCreateProgress
+	first := make(chan struct{})
+	var once sync.Once
+	w.SetPQCreateEmitter(func(p PQCreateProgress) {
+		mu.Lock()
+		got = append(got, p)
+		mu.Unlock()
+		if p.Done > 0 {
+			once.Do(func() { close(first) })
+		}
+	})
+	made := make(chan error, 1)
+	go func() {
+		_, err := w.PQCreate(PQCreateRequest{Words: strings.Join(words, " "), Confirmed: true}, testPassword)
+		made <- err
+	}()
+	select {
+	case <-first:
+	case err := <-made:
+		t.Fatalf("made before any progress: %v", err)
+	case <-time.After(time.Minute):
+		t.Fatal("no progress")
+	}
+	listed := make(chan struct{})
+	go func() {
+		w.Info()
+		close(listed)
+	}()
+	select {
+	case <-listed:
+	case <-time.After(time.Second):
+		t.Fatal("the account list waited for the checks")
+	}
+	if err := <-made; err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	last, dry := 0, false
+	for _, p := range got {
+		switch p.Stage {
+		case "signatures":
+			if dry || p.Total != pq.LivenessChecks || p.Done < 0 || p.Done > p.Total {
+				t.Fatalf("progress %+v after %v", p, got)
+			}
+			last = max(last, p.Done)
+		case "dryRun":
+			dry = true
+		}
+	}
+	if last != pq.LivenessChecks || !dry {
+		t.Fatalf("progress ended at %d, dry run %v", last, dry)
 	}
 }

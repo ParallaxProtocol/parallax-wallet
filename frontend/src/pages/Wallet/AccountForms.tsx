@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { FileKey2, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
+import { FileKey2, KeyRound, Loader2, Trash2 } from "lucide-react";
 import { SPRING } from "../../lib/motion";
 import { api, walletError, SeedInfo, WalletAccount, type PQRemoval } from "../../lib/api";
 import { formatLax } from "../../lib/format";
 import { backUp, useBusy, useDefaultName } from "./accountActions";
 import { useWallet } from "../../lib/wallet";
-import { useT, useTn } from "../../i18n";
+import { useT } from "../../i18n";
 import { Modal, ModalForm } from "../../components/ui/Modal";
 import { Notice } from "../../components/ui/bits";
 import {
@@ -302,8 +302,7 @@ function Remove({ account, label, onClose }: { account: WalletAccount; label: st
  * RemoveQuantumSafe takes a quantum-safe account from this computer. Its
  * phrase stays and brings it back, so the password is asked with no
  * backup to acknowledge; first, what it can't be removed during (a payment
- * not in a block yet, a move into it) and what goes out of sight with it
- * (its fee reserve, plain accounts' Retired marks).
+ * not in a block yet) and what goes out of sight with it (its fee reserve).
  */
 function RemoveQuantumSafe({
   account,
@@ -315,7 +314,6 @@ function RemoveQuantumSafe({
   onClose: () => void;
 }) {
   const t = useT();
-  const tn = useTn();
   const wallet = useWallet();
   const [password, setPassword] = useState("");
   const [check, setCheck] = useState<PQRemoval | null>(null);
@@ -371,11 +369,9 @@ function RemoveQuantumSafe({
         </div>
       </div>
       {blocked === "pending" && <Notice tone="warn">{t("pq.err.removePending")}</Notice>}
-      {blocked === "moving" && <Notice tone="warn">{t("pq.err.removeMoving")}</Notice>}
       {!blocked && reserve > 0n && (
         <Notice tone="info">{t("pq.remove.feeReserve", { amount: formatLax(reserve.toString(), 6) })}</Notice>
       )}
-      {!blocked && (check?.retired ?? 0) > 0 && <Notice tone="info">{tn("pq.remove.retired", check!.retired)}</Notice>}
       {checkError && <Notice tone="critical">{checkError}</Notice>}
       {!blocked && <WalletPasswordPrompt value={password} onChange={setPassword} />}
       {error && <Notice tone="critical">{error}</Notice>}
@@ -392,56 +388,6 @@ function rich(template: string, parts: Record<string, ReactNode>): ReactNode[] {
     const name = /^\{(\w+)\}$/.exec(piece)?.[1];
     return name && name in parts ? <Fragment key={i}>{parts[name]}</Fragment> : piece;
   });
-}
-
-/** DeriveModal makes another account from one recovery phrase, named Account N (renamable in the list), with the wallet password. */
-export function DeriveModal({ open, onClose, seed }: { open: boolean; onClose: () => void; seed: SeedInfo | null }) {
-  const t = useT();
-  return (
-    <Modal
-      open={open && !!seed}
-      onClose={onClose}
-      title={t("wallet.derive.title")}
-      subtitle={seed?.name}
-      icon={<Plus className="size-4" />}
-    >
-      {seed && <Derive seed={seed} onClose={onClose} />}
-    </Modal>
-  );
-}
-
-function Derive({ seed, onClose }: { seed: SeedInfo; onClose: () => void }) {
-  const t = useT();
-  const defaultName = useDefaultName();
-  const wallet = useWallet();
-  const { busy, error, run } = useBusy();
-  return (
-    <ModalForm
-      busy={busy}
-      onSubmit={async () => {
-        if (busy) return;
-        const acc = await run(() => api.walletDeriveAccount(seed.id, defaultName));
-        if (acc) {
-          await wallet.refresh();
-          onClose();
-        }
-      }}
-      footer={
-        <>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={busy} autoFocus>
-            {busy && <Loader2 className="size-3.5 animate-spin" />}
-            {t("wallet.create.cta")}
-          </button>
-        </>
-      }
-    >
-      <p className="text-muted-foreground">{t("wallet.derive.desc")}</p>
-      {error && <Notice tone="critical">{error}</Notice>}
-    </ModalForm>
-  );
 }
 
 /**

@@ -129,23 +129,12 @@ export function DesktopBehaviors({
   useEffect(
     () =>
       onEvent<BackgroundEvent>("pq-background", (e) => {
-        const amount = `${formatLax(e?.valueWei ?? "0", 6)} LAX`;
-        const [kind, title, body] =
-          e?.kind === "unlockToMove"
-            ? (["received", t("notify.pq.unlockToMove", { amount }), t("notify.pq.unlockToMove.body")] as const)
-            : e?.kind === "unlockToSend"
-              ? (["sent", t("notify.pq.unlockToSend"), t("notify.pq.unlockToSend.body")] as const)
-              : e?.kind === "unlockToFinishMove"
-                ? (["sent", t("notify.pq.unlockToFinishMove"), t("notify.pq.unlockToFinishMove.body")] as const)
-                : e?.kind === "retired"
-                  ? (["received", t("notify.pq.retired", { amount }), t("notify.pq.retired.body")] as const)
-                  : ([] as const);
-        if (!kind) return;
-        // To the account's history: a retired account's, whose LAX moves
-        // from its card, or the quantum-safe account's (its address known
-        // once unlocked); while locked, the Overview
-        const address = e?.kind === "retired" ? e.address : accounts.current.find((a) => a.id === e?.account)?.address;
+        if (e?.kind !== "unlockToSend") return;
+        const [title, body] = [t("notify.pq.unlockToSend"), t("notify.pq.unlockToSend.body")];
+        // To the account's history (its address known once unlocked); while locked, the Overview
+        const address = accounts.current.find((a) => a.id === e.account)?.address;
         const link = address ? `/history?${new URLSearchParams({ account: address })}` : "/";
+        const kind = "sent";
         push(kind, title, body, link);
         if (on.current) notify(title, body, () => go.current(link));
       }),

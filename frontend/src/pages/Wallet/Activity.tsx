@@ -54,7 +54,7 @@ import { Hex, Party, Unfold } from "../Overview/parts";
 import { NODE_ICON } from "../../components/shell/NodeBar";
 import { ReplaceModal } from "./Replace";
 import { TechnicalDetails } from "../../components/ui/TechnicalDetails";
-import { confirmationsOf } from "../../lib/finality";
+import { confirmationsOf, useFinalDepth } from "../../lib/finality";
 
 export type Activity = {
   /** The row's key, and what opens it: the transaction's hash, or a mined block's. */
@@ -1455,6 +1455,7 @@ export const ActivityRow = memo(function ActivityRow({
   const t = useT();
   const ago = useAgo();
   const label = useId();
+  const depth = useFinalDepth();
   const Row = as === "div" ? motion.div : motion.li;
   return (
     <Row id={id} variants={STAGGER.item} initial={arrive ? undefined : false} className={className}>
@@ -1477,7 +1478,12 @@ export const ActivityRow = memo(function ActivityRow({
             {a.cancel || a.pq?.cancelling
               ? t(a.pending ? "wallet.kind.cancelling" : "wallet.kind.cancelled")
               : a.pq?.activated
-                ? t("pq.activity.activated")
+                ? // As the account's card says: activating until it's final
+                  t(
+                    !a.pending && confirmationsOf(a.block, head) >= depth
+                      ? "pq.activity.activated"
+                      : "pq.state.deploying",
+                  )
                 : t(`wallet.kind.${a.kind}`)}
             {a.failed && <Pill tone="critical">{t("wallet.tx.status.failed")}</Pill>}
             {a.pq?.queued && <Pill>{t("pq.payments.queued")}</Pill>}

@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Check,
   ChevronRight,
   Download,
   FileKey2,
+  KeyRound,
+  Loader2,
   Lock,
   Pencil,
   Plus,
@@ -29,7 +31,7 @@ import {
 } from "../../lib/api";
 import { DEVICE_NAME } from "../../components/hardware/Device";
 import { shortHex } from "../../lib/format";
-import { STAGGER, useStagger } from "../../lib/motion";
+import { SPRING, STAGGER, useStagger } from "../../lib/motion";
 import { accountLabel, groupAccounts, groupKey, hardwarePlace, useWallet } from "../../lib/wallet";
 import { useT, useTn } from "../../i18n";
 import { Panel, Section } from "../../components/ui/Panel";
@@ -37,17 +39,24 @@ import { Pill } from "../../components/ui/Pill";
 import { RadioMark } from "../../components/ui/Choice";
 import { CopyButton, Notice } from "../../components/ui/bits";
 import { Tooltip } from "../../components/ui/Tooltip";
-import { BackupModal, DeriveModal, PasswordModal, RemoveModal, RemoveSeedModal } from "./AccountForms";
+import { BackupModal, PasswordModal, RemoveModal, RemoveSeedModal } from "./AccountForms";
 import { GroupedAddress, HardwareBadge, QuantumSafeBadge } from "../../components/ui/AccountParts";
 import { RevealPhraseModal } from "./Phrase";
 import { useSettingsSheet, type SettingsPage } from "../../lib/settingsSheet";
 import { AccountPage } from "../Settings/accounts";
 import { RemoveWatchOnlyModal } from "./WatchOnly";
+import { useDefaultName } from "./accountActions";
+import {
+  dismissAccountCreate,
+  startAccountCreate,
+  useAccountCreating,
+  type AccountCreating,
+} from "../../lib/accountCreating";
 import { Select } from "../../components/ui/Select";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
 
 type Action = "backup" | "remove";
-type SeedAction = "reveal" | "derive" | "remove";
+type SeedAction = "reveal" | "remove";
 
 /**
  * AccountsSettings is Settings' Accounts section, managing the wallet: its
@@ -64,6 +73,8 @@ export function AccountsSettings() {
   const navigate = useNavigate();
   const [seedAction, setSeedAction] = useState<{ kind: SeedAction; seed: SeedInfo } | null>(null);
   const [action, setAction] = useState<{ kind: Action; account: WalletAccount } | null>(null);
+  const creating = useAccountCreating();
+  const defaultName = useDefaultName();
 
   const info = wallet.info;
   if (!info) return null;
@@ -114,17 +125,6 @@ export function AccountsSettings() {
             chevron
           />
         </div>
-        {/* Moving plain accounts' LAX into a quantum-safe account (implementation plan §4.2) */}
-        {info.accounts.some((a) => a.kind === "standard" && !a.watchOnly && !a.hardware && !a.retiredInto) && (
-          <div className="border-t border-border">
-            <AddRow
-              icon={ShieldCheck}
-              label={t("pq.upgrade.title")}
-              onClick={() => drill({ kind: "accounts.upgradePQ" })}
-              chevron
-            />
-          </div>
-        )}
       </Panel>
 
       {info.seeds.length > 0 && (
@@ -139,10 +139,17 @@ export function AccountsSettings() {
                 }
               />
               <Rows accounts={ofSeed(seed.id)} row={row} />
-              <AddRow
-                icon={Plus}
-                label={t("wallet.derive.cta")}
-                onClick={() => setSeedAction({ kind: "derive", seed })}
+              {/* An account being made from it, in place: a Virtual SPHINCS+ one as its checks run */}
+              {creating?.seedId === seed.id && (
+                <CreatingRow
+                  creating={creating}
+                  onRetry={() => startAccountCreate(creating.kind, seed.id, creating.name, t, wallet.refresh)}
+                />
+              )}
+              <DeriveRow
+                busy={!!creating && !creating.error}
+                onNative={() => startAccountCreate("native", seed.id, defaultName, t, wallet.refresh)}
+                onQuantumSafe={() => startAccountCreate("pq", seed.id, defaultName, t, wallet.refresh)}
               />
             </Panel>
           ))}
@@ -192,11 +199,6 @@ export function AccountsSettings() {
         open={seedAction?.kind === "reveal"}
         onClose={() => setSeedAction(null)}
         seedId={seedAction?.seed.id ?? null}
-      />
-      <DeriveModal
-        open={seedAction?.kind === "derive"}
-        onClose={() => setSeedAction(null)}
-        seed={seedAction?.seed ?? null}
       />
       <RemoveSeedModal
         open={seedAction?.kind === "remove"}
@@ -599,6 +601,135 @@ function HardwareRow({
         </div>
       </div>
       {error && <Notice tone="critical">{error}</Notice>}
+    </div>
+  );
+}
+
+/**
+ * CreatingRow is an account being made from the phrase, in the place its
+ * row will take: a spinner where its avatar goes, its name, and, for a
+ * Virtual SPHINCS+ one, how far its checks have come; failed, why, with
+ * another try.
+ */
+function CreatingRow({ creating, onRetry }: { creating: AccountCreating; onRetry: () => void }) {
+  const t = useT();
+  const p = creating.progress;
+  const status = creating.error
+    ? creating.error
+    : p?.stage === "signatures"
+      ? t("pq.creating.keys", { done: p.done, total: p.total })
+      : p?.stage === "dryRun"
+        ? t("pq.creating.dryRun")
+        : creating.kind === "pq"
+          ? t("pq.creating.start")
+          : t("wallet.creating");
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={SPRING}
+      role="status"
+      className="flex items-center gap-3.5 border-b border-border px-4 py-3.5"
+    >
+      {/* Where its radio goes: nothing to show yet */}
+      <span className="size-5 shrink-0" aria-hidden />
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted">
+        {creating.error ? (
+          <X className="size-4 text-critical-ink" />
+        ) : (
+          <Loader2 className="size-4 animate-spin text-muted-foreground" />
+        )}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex items-center gap-2">
+          <span className="truncate">{creating.name}</span>
+          {creating.kind === "pq" && <QuantumSafeBadge />}
+        </div>
+        <span className={`text-sm ${creating.error ? "text-critical-ink" : "text-muted-foreground tabular-nums"}`}>
+          {status}
+        </span>
+      </div>
+      {creating.error && (
+        <div className="flex shrink-0 items-center gap-1">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={dismissAccountCreate}>
+            {t("wallet.creating.dismiss")}
+          </button>
+          <button type="button" className="btn btn-tinted btn-sm" onClick={onRetry}>
+            {t("wallet.creating.retry")}
+          </button>
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+/**
+ * DeriveRow is a phrase group's "New account from this phrase": it folds
+ * open in place to the two kinds of account a phrase makes, a native one
+ * or a Virtual SPHINCS+ one, each made in place in the group (CreatingRow).
+ */
+function DeriveRow({
+  onNative,
+  onQuantumSafe,
+  busy,
+}: {
+  onNative: () => void;
+  onQuantumSafe: () => void;
+  /** One is being made: another waits for it. */
+  busy?: boolean;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const option = (Icon: typeof Plus, title: string, desc: string, onClick: () => void, disabled?: boolean) => (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => {
+        setOpen(false);
+        onClick();
+      }}
+      // Under the row's label, past its icon
+      className="group flex min-h-14 w-full items-center gap-3.5 py-2.5 pr-4 pl-[52px] text-left transition-colors not-disabled:hover:bg-hover disabled:opacity-50"
+    >
+      <Icon className="size-4 shrink-0 text-brand" strokeWidth={1.75} aria-hidden />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span>{title}</span>
+        <span className="text-sm text-muted-foreground">{desc}</span>
+      </span>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5" />
+    </button>
+  );
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex h-14 w-full items-center gap-3.5 px-4 text-left transition-colors hover:bg-hover"
+      >
+        <Plus className="size-5 shrink-0 text-brand" strokeWidth={1.75} aria-hidden />
+        <span className="flex-1">{t("wallet.derive.cta")}</span>
+        <motion.span animate={{ rotate: open ? 90 : 0 }} transition={SPRING} className="flex text-muted-foreground">
+          <ChevronRight className="size-4" />
+        </motion.span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="kinds"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={SPRING}
+            className="overflow-hidden"
+          >
+            <div className="flex flex-col divide-y divide-border border-t border-border">
+              {option(KeyRound, t("wallet.derive.native"), t("wallet.derive.nativeDesc"), onNative, busy)}
+              {option(ShieldCheck, t("wallet.derive.pq"), t("wallet.derive.pqDesc"), onQuantumSafe, busy)}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

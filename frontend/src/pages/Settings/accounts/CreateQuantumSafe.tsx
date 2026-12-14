@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Loader2, MessageSquareOff, OctagonAlert, ScrollText, ShieldCheck, TriangleAlert, Wallet } from "lucide-react";
-import { api, type PQAccount } from "../../../lib/api";
+import { api, onEvent, type PQAccount, type PQCreateProgress } from "../../../lib/api";
 import { SPRING, useStagger } from "../../../lib/motion";
 import { useWallet } from "../../../lib/wallet";
 import { useT } from "../../../i18n";
-import { Notice } from "../../../components/ui/bits";
+import { Meter, Notice } from "../../../components/ui/bits";
 import { Panel, Rows } from "../../../components/ui/Panel";
 import { CardRow, CardRows } from "../../../components/ui/CardRow";
 import { DrawnCheck } from "../../Wallet/common";
@@ -14,7 +14,6 @@ import { PhraseGrid, PhraseQuiz, PhraseWarning } from "../../Wallet/Phrase";
 import { Group } from "../fields";
 import { Fact, PassphraseRows } from "./Create";
 import { SettingsFlow, Step, StepFooter, ToggleRow } from "./flow";
-import { ChoiceRow } from "./common";
 import { useFinality } from "../../../lib/finality";
 
 type Stage = "intro" | "phrase" | "confirm" | "passphrase" | "check" | "done";
@@ -22,10 +21,10 @@ type Stage = "intro" | "phrase" | "confirm" | "passphrase" | "check" | "done";
 /**
  * CreateQuantumSafe makes a quantum-safe account (implementation plan
  * §4.3): how it works; a new 24-word phrase written down and four of its
- * words typed back, with no "back up later", or a phrase already in the
- * wallet after the warning that it's only as safe as its weakest copy; an
- * optional passphrase; then the checks against the network, after which
- * the account and its phrase are stored, or nothing is.
+ * words typed back, with no "back up later", and an optional passphrase;
+ * then the checks against the network, after which the account and its
+ * phrase are stored, or nothing is. One from a phrase already in the
+ * wallet is made in place, in that phrase's group (lib/pqCreating.ts).
  */
 export function CreateQuantumSafe({
   lead,
@@ -39,16 +38,18 @@ export function CreateQuantumSafe({
 }) {
   const t = useT();
   const { time } = useFinality();
-  const { info, select } = useWallet();
+  const { select } = useWallet();
   const defaultName = useDefaultName();
   const stagger = useStagger();
   const [stage, setStage] = useState<Stage>("intro");
-  const [source, setSource] = useState<"new" | string>("new");
   const [words, setWords] = useState<string[]>([]);
   const [valid, setValid] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [passphrase, setPassphrase] = useState("");
   const [made, setMade] = useState<PQAccount | null>(null);
+  // How far the checks have come, as the backend tells it
+  const [progress, setProgress] = useState<PQCreateProgress | null>(null);
+  useEffect(() => onEvent<PQCreateProgress>("pq-create", setProgress), []);
   const { busy, error, setError, run } = useBusy();
 
   // The words live here only while the page shows
@@ -60,30 +61,26 @@ export function CreateQuantumSafe({
     [],
   );
 
-  const reuse = source !== "new";
-  const steps = reuse
-    ? [lead, t("pq.create.step.intro"), t("pq.create.step.check"), t("pq.create.step.done")]
-    : [
-        lead,
-        t("pq.create.step.intro"),
-        t("wallet.create.step.phrase"),
-        t("wallet.create.step.confirm"),
-        t("pq.create.step.check"),
-        t("pq.create.step.done"),
-      ];
-  const at = (s: Stage) =>
-    reuse
-      ? { intro: 1, check: 2, done: 3 }[s as "intro" | "check" | "done"]
-      : { intro: 1, phrase: 2, confirm: 3, passphrase: 3, check: 4, done: 5 }[s];
+  const steps = [
+    lead,
+    t("pq.create.step.intro"),
+    t("wallet.create.step.phrase"),
+    t("wallet.create.step.confirm"),
+    t("pq.create.step.check"),
+    t("pq.create.step.done"),
+  ];
+  const at = (s: Stage) => ({ intro: 1, phrase: 2, confirm: 3, passphrase: 3, check: 4, done: 5 })[s];
 
   const create = async () => {
+    setProgress(null);
     setStage("check");
     const acc = await run(() =>
-      api.pqCreate(
-        reuse
-          ? { seedId: source, name: defaultName }
-          : { words: words.join(" "), passphrase: advanced ? passphrase : "", confirmed: true, name: defaultName },
-      ),
+      api.pqCreate({
+        words: words.join(" "),
+        passphrase: advanced ? passphrase : "",
+        confirmed: true,
+        name: defaultName,
+      }),
     );
     if (acc) {
       setWords([]);
@@ -95,7 +92,6 @@ export function CreateQuantumSafe({
   };
 
   if (stage === "intro") {
-    const phrases = info?.seeds ?? [];
     return (
       <SettingsFlow title={t("pq.create.title")} steps={steps} current={at("intro")}>
         <Step>
@@ -108,30 +104,6 @@ export function CreateQuantumSafe({
               </motion.ol>
             </Panel>
           </Group>
-          <Group title={t("pq.create.sourceTitle")}>
-            <Panel className="overflow-hidden">
-              <motion.ul {...stagger} className="divide-y divide-border">
-                <ChoiceRow
-                  icon={ShieldCheck}
-                  title={t("pq.create.newPhrase")}
-                  desc={t("pq.create.newPhraseDesc")}
-                  badge={source === "new" ? t("pq.create.chosen") : t("wallet.create.recommended")}
-                  onClick={() => setSource("new")}
-                />
-                {phrases.map((p) => (
-                  <ChoiceRow
-                    key={p.id}
-                    icon={ScrollText}
-                    title={t("pq.create.reusePhrase", { name: p.name })}
-                    desc={t("pq.create.reuseDesc")}
-                    badge={source === p.id ? t("pq.create.chosen") : undefined}
-                    onClick={() => setSource(p.id)}
-                  />
-                ))}
-              </motion.ul>
-            </Panel>
-            {reuse && <Notice tone="warn">{t("pq.create.reuseWarn")}</Notice>}
-          </Group>
           <Notice tone="info">{t("pq.upgradeOnlyInApp")}</Notice>
           {error && <Notice tone="critical">{error}</Notice>}
           <StepFooter onBack={onBack}>
@@ -141,7 +113,6 @@ export function CreateQuantumSafe({
               disabled={busy}
               autoFocus
               onClick={async () => {
-                if (reuse) return create();
                 const w = await run(() => api.pqNewWords());
                 if (w) {
                   setWords(w);
@@ -224,7 +195,18 @@ export function CreateQuantumSafe({
         <Step>
           <CardRows>
             {busy ? (
-              <CardRow tone="info" icon={Loader2} title={t("pq.create.checking")} desc={t("pq.create.checkingDesc")} />
+              <CardRow
+                tone="info"
+                icon={Loader2}
+                title={t("pq.create.checking")}
+                desc={
+                  progress?.stage === "signatures"
+                    ? t("pq.create.progressSignatures", { done: progress.done, total: progress.total })
+                    : progress?.stage === "dryRun"
+                      ? t("pq.create.progressDryRun")
+                      : t("pq.create.checkingDesc")
+                }
+              />
             ) : (
               <CardRow
                 tone="critical"
@@ -234,11 +216,25 @@ export function CreateQuantumSafe({
               />
             )}
           </CardRows>
+          {/* The signatures, one by one, then the dry run's last stretch */}
+          {busy && (
+            <Meter
+              live
+              label={t("pq.create.checking")}
+              value={
+                progress?.stage === "signatures" && progress.total > 0
+                  ? (progress.done / progress.total) * 0.9
+                  : progress?.stage === "dryRun"
+                    ? 0.95
+                    : undefined
+              }
+            />
+          )}
           {!busy && (
             <StepFooter
               onBack={() => {
                 setError(null);
-                setStage(reuse ? "intro" : "confirm");
+                setStage("confirm");
               }}
             >
               <button type="button" className="btn btn-primary" onClick={create}>

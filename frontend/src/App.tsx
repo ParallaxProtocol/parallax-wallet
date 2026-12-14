@@ -323,10 +323,6 @@ function RoutedContent({ animate }: { animate: boolean }) {
         />
         <Route path="/accounts/watch" element={<OpenSettings section="accounts" page={{ kind: "accounts.watch" }} />} />
         <Route
-          path="/accounts/upgrade"
-          element={<OpenSettings section="accounts" page={{ kind: "accounts.upgradePQ" }} />}
-        />
-        <Route
           path="/messages/sign"
           element={
             <WithPassword>

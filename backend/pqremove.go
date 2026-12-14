@@ -18,13 +18,12 @@ import (
 // phrase's standard account is: its phrase brings it back (Find accounts,
 // or an import of the phrase). What the wallet alone knows of it goes with
 // it, so it isn't removed while a payment of its waits for its block or in
-// its queue, nor while a move into it is under way. Its number under the
+// its queue. Its number under the
 // phrase is kept, so a new account never takes it, and whether it was
 // used, so the gap rule still counts it as restore would see it.
 
 var (
 	ErrPQRemovePending = errors.New("wallet: a payment from this account isn't in a block yet: wait for it, or cancel it, before removing the account")
-	ErrPQRemoveMoving  = errors.New("wallet: a move into this account is under way: let it finish before removing the account")
 )
 
 // pqRemoved is a removed account's place under its phrase.
@@ -41,14 +40,11 @@ type pqRemoved struct {
 // dialog to say before it's asked.
 type PQRemovalView struct {
 	// Blocked is why it can't be removed now: "pending" (a payment not in
-	// a block yet, or queued), "moving" (a move into it); "" if it can
+	// a block yet, or queued); "" if it can
 	Blocked string `json:"blocked,omitempty"`
 	// FeeReserveWei is what its fee reserve holds, out of sight once it's
 	// removed until it's brought back; "" when the node can't tell
 	FeeReserveWei string `json:"feeReserveWei"`
-	// Retired is how many plain accounts were upgraded into it: they lose
-	// their Retired mark
-	Retired int `json:"retired"`
 }
 
 // pqRemovalBlock is why account a can't be removed now, "" if it can: a
@@ -56,9 +52,6 @@ type PQRemovalView struct {
 // block though the engine may not have said so yet. The caller holds
 // w.pq.mu.
 func (w *Wallet) pqRemovalBlock(store *pqStoreFile, a *pqAccount, used uint64, haveUsed bool) (string, error) {
-	if m := store.Migration; m != nil && m.Stage != MoveDone && m.Into == pqID(*a) {
-		return "moving", nil
-	}
 	if len(a.Queue) > 0 {
 		return "pending", nil
 	}
@@ -94,17 +87,11 @@ func (w *Wallet) PQRemoval(id string) (PQRemovalView, error) {
 	}
 	blocked, err := w.pqRemovalBlock(&store, a, used, haveUsed)
 	gasKey := a.GasKey
-	retired := 0
-	for _, r := range store.Retired {
-		if r.Into == id {
-			retired++
-		}
-	}
 	w.pq.mu.Unlock()
 	if err != nil {
 		return PQRemovalView{}, err
 	}
-	v := PQRemovalView{Blocked: blocked, Retired: retired}
+	v := PQRemovalView{Blocked: blocked}
 	if ec, _, _, done, err := w.pqNode(); err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		if b, err := ec.BalanceAt(ctx, util.HexToAddress(gasKey), nil); err == nil {
@@ -139,8 +126,6 @@ func (w *Wallet) PQRemove(id, password string) error {
 	switch blocked, err := w.pqRemovalBlock(&store, a, used, haveUsed); {
 	case err != nil:
 		return err
-	case blocked == "moving":
-		return ErrPQRemoveMoving
 	case blocked != "":
 		return ErrPQRemovePending
 	}
@@ -156,8 +141,6 @@ func (w *Wallet) PQRemove(id, password string) error {
 	address := a.Address
 	store.Removed = append(store.Removed, pqRemoved{SeedID: a.SeedID, ChainID: a.ChainID, Branch: a.Branch, Index: a.Index, Used: pqUsed(*a)})
 	store.Accounts = slices.DeleteFunc(store.Accounts, func(x pqAccount) bool { return pqID(x) == id })
-	// Plain accounts retired into it are plain accounts again
-	store.Retired = slices.DeleteFunc(store.Retired, func(r pqRetired) bool { return r.Into == id })
 	if err := w.savePQLocked(store); err != nil {
 		return err
 	}

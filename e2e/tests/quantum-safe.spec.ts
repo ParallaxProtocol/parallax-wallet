@@ -8,6 +8,8 @@ import { balance, fillSend, LAX, openSend, sendRaw } from "./helpers/wallet";
 // development chain's contracts, activated by a payment from another of
 // the wallet's accounts, and able to send and receive once that's final.
 
+const PHRASE = "test test test test test test test test test test test junk";
+
 type PQAccount = {
   id: string;
   name: string;
@@ -36,6 +38,9 @@ test("makes a quantum-safe account and activates it from another account, Send a
 }) => {
   test.setTimeout(240_000);
   await nodeRunning(page);
+  // An account with nothing in it, not to be offered to pay the activation
+  await call(page, "WalletCreate", "Empty");
+  await page.reload();
   await openSettings(page, "Accounts");
   await page.getByRole("button", { name: "Create accounts" }).click();
   // Recommended from launch
@@ -63,25 +68,27 @@ test("makes a quantum-safe account and activates it from another account, Send a
   expect(listed?.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
   expect(info.selected).toBe(listed?.id);
 
-  // On to its activation: how it works, which account pays and how much, a review
+  // On to its activation, on its Overview: the card dormant, the activation folded open in it
   await page.getByRole("button", { name: "Activate it" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByText("Not activated yet")).toBeVisible();
+  // Messages aren't signed with it: the sidebar doesn't offer them while it's shown
+  await expect(page.getByRole("link", { name: "Sign message" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Verify message" })).toHaveCount(0);
+  await expect(page.getByText(/^[\d.]+ LAX required to activate$/)).toBeVisible();
   await expect(page.getByRole("button", { pressed: true })).toContainText("Main");
-  await expect(page.getByLabel("Amount")).not.toHaveValue("");
+  await expect(page.getByRole("button", { name: /Empty/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Review" }).click();
+  await expect(page.getByText("Moves into the account")).toBeVisible();
   await expect(page.getByText("Fee reserve top-up")).toBeVisible();
   await expect(page.getByText("Total", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Activate", exact: true }).click();
-  await expect(page.getByText("Paid", { exact: true })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("region", { name: "Settings" }).getByText(/Activating your account/)).toBeVisible();
+  // Activating: the card says so until it's final
+  await expect(page.getByText(/Activating your account/)).toBeVisible({ timeout: 60_000 });
   await expect.poll(async () => (await accounts(page))[0].state).toBe("deploying");
-
-  // Done, on its Overview: meanwhile its Send and Receive are greyed out, in the sidebar and on its card
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  // Meanwhile its Send and Receive aren't offered, in the sidebar or on its card
   await expect(page.getByRole("link", { name: "Send", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Receive", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Receive", exact: true })).toBeDisabled();
 
   // Final once deep enough (3 by default; 12 here): it sends and receives as any account
   await mine(page, 12);
@@ -90,9 +97,45 @@ test("makes a quantum-safe account and activates it from another account, Send a
   const [done] = await accounts(page);
   await page.reload();
   await expect(page.getByText(/At block #/)).toBeVisible();
-  await expect(page.getByText("Not activated")).toHaveCount(0);
+  await expect(page.getByText("Not activated yet")).toHaveCount(0);
   await goTo(page, "Receive");
   await expect(page.getByText(done.address.slice(2, 6)).first()).toBeVisible();
+});
+
+test("adds a Virtual SPHINCS+ account to a phrase in place from its group, and Create accounts makes one only with a new phrase", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await nodeRunning(page);
+  await call(page, "WalletCreateSeedWords", "Daily", PHRASE, "", true);
+  const seedId = (await call<{ seeds: { id: string }[] }>(page, "WalletInfo")).seeds[0].id;
+  await page.reload();
+
+  // Create accounts: a new phrase, with no phrase of the wallet's to pick
+  await openSettings(page, "Accounts");
+  await page.getByRole("button", { name: "Create accounts" }).click();
+  await page.getByRole("button", { name: /^Quantum-safe account/ }).click();
+  await expect(page.getByText("Signing messages isn't supported yet")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Use / })).toHaveCount(0);
+  // Back to the section: another, then Accounts again
+  const nav = page.getByRole("region", { name: "Settings" }).getByRole("navigation", { name: "Settings" });
+  await nav.getByRole("button", { name: "General" }).click();
+  await nav.getByRole("button", { name: "Accounts" }).click();
+
+  // The phrase's own "New account from this phrase", folded open to its two kinds:
+  // made in place, a row in the group while its checks run, then the account's own
+  await page.getByRole("button", { name: "New account from this phrase" }).click();
+  await page.getByRole("button", { name: /^Virtual SPHINCS\+ account/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Virtual SPHINCS+" })).toBeVisible();
+  await expect
+    .poll(async () => (await call<{ seedId: string }[]>(page, "PQAccounts")).length, { timeout: 120_000 })
+    .toBe(1);
+  const [made] = await call<{ id: string; seedId: string; name: string }[]>(page, "PQAccounts");
+  expect(made.seedId).toBe(seedId);
+  await expect(accountRow(page, made.name)).toContainText("Virtual SPHINCS+");
+  await expect(page.getByRole("status").filter({ hasText: "Virtual SPHINCS+" })).toHaveCount(0);
+  // Nowhere else: Settings stays at Accounts
+  await expect(page.getByRole("heading", { name: "Accounts", level: 2 })).toBeVisible();
 });
 
 /** An activated quantum-safe account, made through the backend for a test's setup. */
@@ -287,68 +330,19 @@ test("restores a quantum-safe account with its phrase, from Find accounts and fr
   await expect(page.getByText(/Cancelling anything pending from another computer/)).toBeVisible();
 });
 
-test("upgrades a plain account into a quantum-safe one, and retires it", async ({ page }) => {
-  test.setTimeout(300_000);
+test("tells a plain account whether it's exposed, with no upgrade flow to go to", async ({ page }) => {
   await nodeRunning(page);
-  const words = await call<string[]>(page, "PQNewWords");
-  await call(page, "PQCreate", { words: words.join(" "), confirmed: true, name: "Vault" });
   // Savings, in the wallet too, has never sent: its key isn't public yet
   await call(page, "WalletImportPrivateKey", OTHER.name, OTHER.key);
-  await sendRaw(page, FUNDED.address, OTHER.address, 20n);
-  const elsewhere = "0x000000000000000000000000000000000000dEaD";
-  const seal = async (n: number) => {
-    for (let i = 0; i < n; i++) await sendRaw(page, FUNDED.address, elsewhere, 1n);
-  };
-
+  await sendRaw(page, FUNDED.address, OTHER.address, 2n);
   await call(page, "WalletSelect", OTHER.address);
   await page.reload();
   await expect(page.getByText("No rush to upgrade")).toBeVisible();
-  await page.getByRole("button", { name: "Upgrade", exact: true }).click();
-
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: /Vault/ }).click();
-  await expect(page.getByText("Accounts to move")).toBeVisible();
-  // Every account with LAX is picked: Main stays here, it pays the blocks
-  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(2);
-  await page.getByRole("checkbox", { name: /^Main/ }).uncheck();
-  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(1);
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByText(/A mining pool paying an old address/)).toBeVisible();
-  const go = page.getByRole("button", { name: "Continue" });
-  await expect(go).toBeDisabled();
-  await page.getByText("I understand these stay with the old addresses").click();
-  await go.click();
-  await expect(page.getByText(/You'll move .* LAX from 1 accounts/)).toBeVisible();
-  await page.getByRole("button", { name: "Move", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Progress" })).toBeVisible();
-
-  // The chain goes on: activated, moved, final
-  for (let round = 0; round < 6; round++) {
-    await seal(12);
-    await call(page, "PQRefresh");
-    const st = await call<{ stage: string }>(page, "PQMoveStatus");
-    if (st.stage === "done") break;
-  }
-  expect((await call<{ stage: string }>(page, "PQMoveStatus")).stage).toBe("done");
-  const [acct] = await accounts(page);
-  expect(acct.state).toBe("deployed");
-  // Done: on to the account it moved into, an account as any other (no page of its own)
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
-  expect((await call<{ selected: string }>(page, "WalletInfo")).selected).toBe(acct.id);
-  await expect(page.getByRole("link", { name: "Quantum-safe", exact: true })).toHaveCount(0);
-  expect(await balance(page, acct.address)).toBeGreaterThan(19n * LAX);
-  expect(await balance(page, OTHER.address)).toBeLessThan(LAX / 100n);
-
-  // Retired, and what reaches it later is offered to move
-  await sendRaw(page, FUNDED.address, OTHER.address, 2n);
-  await call(page, "WalletSelect", OTHER.address); // balance() selected the account it watched
-  await page.reload();
-  await expect(page.getByText("Retired").first()).toBeVisible();
-  await expect(page.getByText(/arrived at this retired account/)).toBeVisible();
-  await page.getByRole("button", { name: "Move it" }).click();
-  await seal(1);
-  await expect.poll(() => balance(page, acct.address), { timeout: 30_000 }).toBeGreaterThan(21n * LAX);
+  await expect(page.getByRole("button", { name: "Upgrade", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Not now" })).toBeVisible();
+  // Nor in Settings' Accounts
+  await openSettings(page, "Accounts");
+  await expect(page.getByRole("button", { name: /Upgrade to quantum-safe/ })).toHaveCount(0);
 });
 
 test("removes a quantum-safe account from Settings, not while a payment of its waits for a block", async ({ page }) => {

@@ -28,11 +28,9 @@ export type SettingsPage =
   | { kind: "accounts.import" }
   /** Importing, at following a watch-only account (an offline signer's) */
   | { kind: "accounts.watch" }
-  | { kind: "accounts.upgradePQ" }
   /** Making a quantum-safe account, straight from the welcome (the app's or the empty wallet's) */
   | { kind: "accounts.createPQ" }
   /** Activating a quantum-safe account (its id) with a payment from a standard one */
-  | { kind: "accounts.activatePQ"; id: string }
   | { kind: "accounts.find"; seedId: string }
   /** Finding more of a hardware wallet's accounts ("" for those of no known wallet), on a device of its kind */
   | { kind: "accounts.findHardware"; device: HardwareKind; wallet: string };

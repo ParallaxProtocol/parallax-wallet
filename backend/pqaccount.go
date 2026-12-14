@@ -42,6 +42,7 @@ var (
 	ErrPQAccountGap   = errors.New("wallet: the last 20 quantum-safe accounts of this recovery phrase are unused: use one of them first")
 	ErrPQNotDeployed  = errors.New("wallet: the quantum-safe account isn't activated yet")
 	ErrPQActivation   = errors.New("wallet: an activation pays at least 0.01 LAX")
+	ErrPQCreateRaced  = errors.New("wallet: that account was added while this one was checked: try again")
 )
 
 // How many unused accounts may come in a row: restore's gap (spec §6.2,
@@ -206,6 +207,26 @@ func (w *Wallet) PQNewWords() ([]string, error) {
 	return w.NewSeedWords(24)
 }
 
+// PQCreateProgress is how far a PQCreate's checks have come, for the app
+// to show: "signatures", Done of Total passed the deployed verifier; then
+// "dryRun", the account's path tried through the real factory.
+type PQCreateProgress struct {
+	Stage string `json:"stage"`
+	Done  int    `json:"done"`
+	Total int    `json:"total"`
+}
+
+// SetPQCreateEmitter registers what hears of a PQCreate's progress.
+func (w *Wallet) SetPQCreateEmitter(emit func(PQCreateProgress)) {
+	w.pq.createEmit.Store(&emit)
+}
+
+func (w *Wallet) createProgress(p PQCreateProgress) {
+	if emit := w.pq.createEmit.Load(); emit != nil {
+		(*emit)(p)
+	}
+}
+
 // PQCreate makes a quantum-safe account: its keys are derived, checked
 // against the deployed verifier and dry-run through the real factory, and
 // only then stored, with the new phrase if there is one. On any failure
@@ -244,9 +265,15 @@ func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, 
 		return PQAccountView{}, err
 	}
 
+	// One make at a time, so two never take the same number; the store's
+	// lock is held only to pick it and, after the checks, to store the
+	// account: the checks take seconds, and the accounts' engine and the
+	// account list read the store meanwhile
+	w.pq.createMu.Lock()
+	defer w.pq.createMu.Unlock()
 	w.pq.mu.Lock()
-	defer w.pq.mu.Unlock()
 	store, err := w.loadPQLocked()
+	w.pq.mu.Unlock()
 	if err != nil {
 		return PQAccountView{}, err
 	}
@@ -304,9 +331,14 @@ func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, 
 	defer keys.wipe()
 	gasAddr := crypto.PubkeyToAddress(keys.Gas.PublicKey)
 	now := time.Now()
-	if err := pq.LivenessCheck(ctx, caller, &entry, keys.AccountKeys, pq.LivenessChecks); err != nil {
+	w.createProgress(PQCreateProgress{Stage: "signatures", Total: pq.LivenessChecks})
+	progress := func(done int) {
+		w.createProgress(PQCreateProgress{Stage: "signatures", Done: done, Total: pq.LivenessChecks})
+	}
+	if err := pq.LivenessCheckProgress(ctx, caller, &entry, keys.AccountKeys, pq.LivenessChecks, progress); err != nil {
 		return PQAccountView{}, err
 	}
+	w.createProgress(PQCreateProgress{Stage: "dryRun"})
 	if err := pq.PreDeployDryRun(ctx, caller, &entry, keys.AccountKeys, chainID, big.NewInt(0), gasAddr, price, now); err != nil {
 		return PQAccountView{}, err
 	}
@@ -315,7 +347,18 @@ func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, 
 		return PQAccountView{}, err
 	}
 
-	// Everything passed: the phrase, then the account
+	// Everything passed: the phrase, then the account, unless its number
+	// was taken meanwhile (a restore found it)
+	w.pq.mu.Lock()
+	defer w.pq.mu.Unlock()
+	if store, err = w.loadPQLocked(); err != nil {
+		return PQAccountView{}, err
+	}
+	if req.SeedID != "" && slices.ContainsFunc(store.Accounts, func(a pqAccount) bool {
+		return a.SeedID == req.SeedID && a.ChainID == chainID.Uint64() && a.Branch == uint8(pq.Own) && a.Index == index
+	}) {
+		return PQAccountView{}, ErrPQCreateRaced
+	}
 	seedID := req.SeedID
 	if req.Words != "" {
 		w.keyMu.Lock()
@@ -519,14 +562,6 @@ func (w *Wallet) PQRefresh(password string) error {
 			}
 		}
 	}
-	// A move of plain accounts into one of them, a step further
-	if store.Migration != nil && store.Migration.Stage != MoveDone {
-		if err := w.moveStep(sc, &store, password); err != nil {
-			errs = append(errs, fmt.Errorf("move: %w", err))
-		}
-	}
-	// LAX that reached a retired account later: offered to move
-	w.noticeRetired(sc, store.Retired)
 	if err := w.savePQLocked(store); err != nil {
 		return err
 	}

@@ -11,14 +11,13 @@ import (
 
 	"github.com/ParallaxProtocol/parallax/v2/logging"
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
-	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
 // What runs while the wallet is locked (PQ-ACCOUNT-SPEC.md §10.4). The
 // session forgets every key as the wallet locks, so the background signer
 // holds none: it sends again the gas keys' transactions already signed,
-// which needs no key, and tells the app what waits for an unlock (payments
-// to sign, LAX that reached a retired account, a move paused).
+// which needs no key, and tells the app of payments that wait for an
+// unlock to be signed.
 
 // backgroundPoll is how often the background signer looks at the chain
 // while the wallet is locked: a block is about ten minutes.
@@ -26,29 +25,16 @@ const backgroundPoll = 15 * time.Second
 
 // BackgroundEvent is what the background signer tells the app.
 type BackgroundEvent struct {
-	// "unlockToMove": LAX that reached a retired account waits for an
-	// unlock to move; "unlockToSend": payments wait for an unlock to be
-	// signed; "unlockToFinishMove": a move waits for an unlock
-	Kind     string `json:"kind"`
-	Account  string `json:"account"` // its id
-	ValueWei string `json:"valueWei,omitempty"`
-	// Address is the retired account LAX reached ("retired")
-	Address string `json:"address,omitempty"`
-}
-
-// bgWatched is an address whose LAX waits for an unlock to move into account id.
-type bgWatched struct {
-	id    string
-	addrs []util.Address
+	// "unlockToSend": payments wait for an unlock to be signed
+	Kind    string `json:"kind"`
+	Account string `json:"account"` // its id
 }
 
 // background is the background signer's state.
 type background struct {
 	mu      sync.Mutex
-	watched []bgWatched
 	raws    [][]byte // gas-key transactions to send again
 	waiting []string // accounts with payments waiting to be signed
-	moving  string   // the account a move into is paused while locked
 	told    map[string]bool
 	emit    func(BackgroundEvent)
 	cancel  context.CancelFunc
@@ -100,7 +86,7 @@ func (w *Wallet) StopBackground() {
 		w.bg.cancel()
 		w.bg.cancel = nil
 	}
-	w.bg.watched, w.bg.raws, w.bg.waiting = nil, nil, nil
+	w.bg.raws, w.bg.waiting = nil, nil
 }
 
 // unlockedTick runs the quantum-safe accounts' engine while the wallet
@@ -144,7 +130,6 @@ func (w *Wallet) refreshBackground() error {
 	if err != nil {
 		return err
 	}
-	var watched []bgWatched
 	var raws [][]byte
 	var waiting []string
 	for _, a := range accounts {
@@ -169,24 +154,8 @@ func (w *Wallet) refreshBackground() error {
 		}
 	}
 
-	// Retired accounts: what reaches them waits for an unlock, to be moved;
-	// a move in progress waits for one too
-	w.pq.mu.Lock()
-	store, err := w.loadPQLocked()
-	w.pq.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	for _, r := range store.Retired {
-		watched = append(watched, bgWatched{id: r.Into, addrs: []util.Address{util.HexToAddress(r.Address)}})
-	}
-	moving := ""
-	if m := store.Migration; m != nil && m.Stage != MoveDone {
-		moving = m.Into
-	}
-
 	w.bg.mu.Lock()
-	w.bg.watched, w.bg.raws, w.bg.waiting, w.bg.moving = watched, raws, waiting, moving
+	w.bg.raws, w.bg.waiting = raws, waiting
 	w.bg.mu.Unlock()
 	return nil
 }
@@ -195,9 +164,9 @@ func (w *Wallet) refreshBackground() error {
 // sent again, and the app told of what waits for an unlock.
 func (w *Wallet) backgroundTick(ctx context.Context) {
 	w.bg.mu.Lock()
-	watched, raws, waiting, moving := w.bg.watched, w.bg.raws, w.bg.waiting, w.bg.moving
+	raws, waiting := w.bg.raws, w.bg.waiting
 	w.bg.mu.Unlock()
-	if len(watched) == 0 && len(raws) == 0 && len(waiting) == 0 && moving == "" {
+	if len(raws) == 0 && len(waiting) == 0 {
 		return
 	}
 	ec, _, _, done, err := w.pqNode()
@@ -215,21 +184,8 @@ func (w *Wallet) backgroundTick(ctx context.Context) {
 			_ = ec.SendTransaction(ctx, tx) // already known, or replaced: either is fine
 		}
 	}
-	for _, wa := range watched {
-		for _, addr := range wa.addrs {
-			bal, err := ec.BalanceAt(ctx, addr, nil)
-			if err != nil || bal.Sign() == 0 {
-				continue
-			}
-			tell("move:"+addr.Hex()+":"+bal.String(), BackgroundEvent{Kind: "unlockToMove", Account: wa.id, ValueWei: bal.String()})
-		}
-	}
 	for _, id := range waiting {
 		tell("send:"+id, BackgroundEvent{Kind: "unlockToSend", Account: id})
-	}
-	// Locked mid-move: it pauses until the next unlock (W4)
-	if moving != "" {
-		tell("move:"+moving, BackgroundEvent{Kind: "unlockToFinishMove", Account: moving})
 	}
 }
 

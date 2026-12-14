@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
@@ -165,6 +166,13 @@ var HarnessCode = func() []byte {
 // and ecrecover each ECDSA one, in parallel (each fault-checked signature
 // takes about half a second). Any failure aborts (§7.3 steps 1, 2).
 func LivenessCheck(ctx context.Context, c Caller, e *Deployment, k AccountKeys, n int) error {
+	return LivenessCheckProgress(ctx, c, e, k, n, nil)
+}
+
+// LivenessCheckProgress is LivenessCheck telling progress, if not nil,
+// how many signatures have passed so far, from whichever goroutine passed
+// the last.
+func LivenessCheckProgress(ctx context.Context, c Caller, e *Deployment, k AccountKeys, n int, progress func(done int)) error {
 	// The verifier is the one listed, and takes these keys
 	kl, err := c.Call(ctx, CallMsg{To: e.Verifier, Data: VerifierABI.Methods["keyLength"].ID}, nil)
 	if err != nil {
@@ -182,9 +190,10 @@ func LivenessCheck(ctx context.Context, c Caller, e *Deployment, k AccountKeys, 
 	}
 	close(jobs)
 	var (
-		wg    sync.WaitGroup
-		mu    sync.Mutex
-		first error
+		wg     sync.WaitGroup
+		mu     sync.Mutex
+		first  error
+		passed atomic.Int32
 	)
 	fail := func(err error) {
 		mu.Lock()
@@ -235,6 +244,9 @@ func LivenessCheck(ctx context.Context, c Caller, e *Deployment, k AccountKeys, 
 					fail(fmt.Errorf("%w: the ECDSA key doesn't recover to itself", ErrLiveness))
 					cancel()
 					return
+				}
+				if done := passed.Add(1); progress != nil {
+					progress(int(done))
 				}
 			}
 		})

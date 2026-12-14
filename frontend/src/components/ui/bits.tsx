@@ -18,12 +18,15 @@ export function Meter({
   value,
   live,
   thick,
+  slow,
   className = "",
   label,
 }: {
   value?: number;
   live?: boolean;
   thick?: boolean;
+  /** With no value: a slower sweep, for a wait of minutes. */
+  slow?: boolean;
   className?: string;
   label?: string;
 }) {
@@ -37,7 +40,9 @@ export function Meter({
       aria-valuenow={value === undefined ? undefined : Math.round(value * 100)}
     >
       {value === undefined ? (
-        <div className="indeterminate absolute inset-y-0 w-2/5 rounded-full bg-brand-mark" />
+        <div
+          className={`indeterminate absolute inset-y-0 w-2/5 rounded-full bg-brand-mark ${slow ? "indeterminate-slow" : ""}`}
+        />
       ) : (
         <Fill value={value} className="overflow-hidden bg-gradient-to-r from-brand-fill to-brand-mark">
           {live && <div className="shimmer absolute inset-0" />}

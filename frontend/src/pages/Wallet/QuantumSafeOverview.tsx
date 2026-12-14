@@ -13,12 +13,12 @@ import { CardRow, CardRows } from "../../components/ui/CardRow";
 import { GlowCard } from "../../components/ui/GlowCard";
 import { NodeOffRow } from "./common";
 import { RevealPhraseModal } from "./Phrase";
-import { LockNow, MoveSteps, useMove } from "./Move";
 import { useNow } from "../../lib/useNow";
 import { useSummary } from "./common";
 import { RecentActivity } from "./Activity";
 import { PQPendingSection } from "./PendingQuantumSafe";
 import { AccountHead, BalanceFigure, CardActions, DamagedRow } from "./AccountCard";
+import { ActivationHero, notActivated } from "./Activation";
 import { useFinality } from "../../lib/finality";
 
 const LAX_DECIMALS = 18;
@@ -51,9 +51,10 @@ export function usePQAccount(id: string) {
 /**
  * QuantumSafeOverview is a quantum-safe account's Overview, as a standard
  * account's is laid out: the card with who it is, what it holds and the
- * two things to do with it, and across its foot what needs attention:
- * its activation, a restore's cancel, a move
- * into it. Its payments and activity follow.
+ * two things to do with it, and across its foot what needs attention: a
+ * restore's cancel. Its payments and activity follow.
+ * Until it's activated the card is dormant, unlit, and where its balance
+ * and Send and Receive go it offers the activation (ActivationHero).
  */
 export function QuantumSafeOverview({ account }: { account: WalletAccount }) {
   const t = useT();
@@ -70,28 +71,34 @@ export function QuantumSafeOverview({ account }: { account: WalletAccount }) {
   const running = !!node?.running;
   const total = pq?.balanceWei ?? "";
   const damaged = info.damaged ?? [];
+  const dormant = notActivated(account);
 
   return (
     <div className={`flex flex-col gap-6 p-5 ${PAGE_WIDE}`}>
-      <GlowCard {...stagger} aria-label={label}>
+      <GlowCard {...stagger} aria-label={label} tone={dormant ? "dormant" : null}>
         <div className="relative flex flex-col gap-6">
           <AccountHead account={account} label={label} />
 
-          <BalanceFigure
-            balanceWei={total || undefined}
-            status={
-              !running
-                ? t("wallet.balanceOffline")
-                : !pq
-                  ? "…"
-                  : total
-                    ? t("wallet.balanceAt", { block: formatInt(node?.currentBlock ?? 0) })
-                    : t("wallet.balanceSyncing")
-            }
-          />
-
-          {/* Watch-only, its keys changed elsewhere, it sends nothing from here; before its activation it can't yet */}
-          <CardActions account={account} />
+          {dormant ? (
+            <ActivationHero account={account} />
+          ) : (
+            <>
+              <BalanceFigure
+                balanceWei={total || undefined}
+                status={
+                  !running
+                    ? t("wallet.balanceOffline")
+                    : !pq
+                      ? "…"
+                      : total
+                        ? t("wallet.balanceAt", { block: formatInt(node?.currentBlock ?? 0) })
+                        : t("wallet.balanceSyncing")
+                }
+              />
+              {/* Watch-only, its keys changed elsewhere, it sends nothing from here */}
+              <CardActions account={account} />
+            </>
+          )}
 
           <CardRows>
             {damaged.length > 0 && <DamagedRow damaged={damaged} />}
@@ -105,7 +112,6 @@ export function QuantumSafeOverview({ account }: { account: WalletAccount }) {
                 detail={error}
               />
             )}
-            <MoveRow account={account} />
             {pq && <StateRows pq={pq} onChanged={reload} />}
             {!account.backedUp && (
               <CardRow
@@ -132,39 +138,17 @@ export function QuantumSafeOverview({ account }: { account: WalletAccount }) {
 
 /**
  * StateRows are the rows a quantum-safe account's state gives its card:
- * what activates it, that it's activating, a restored account's cancel
- * before it sends, and keys changed elsewhere.
+ * a restored account's cancel before it sends, and keys changed
+ * elsewhere. Its activation is the card's own (ActivationHero).
  */
 function StateRows({ pq, onChanged }: { pq: PQAccount; onChanged: () => void }) {
   const t = useT();
   const { time } = useFinality();
-  const { openAt } = useSettingsSheet();
 
   return (
     <>
       {pq.state === "watch" && (
         <CardRow tone="warn" icon={Eye} title={t("pq.state.watch")} desc={t("pq.restore.watchNote")} />
-      )}
-      {pq.state === "created" && (
-        // Not activated: a payment from one of the wallet's standard accounts does it, in its own flow
-        <CardRow
-          tone="info"
-          icon={ShieldCheck}
-          title={t("pq.state.created")}
-          desc={t("pq.create.readyDesc", { time })}
-          action={
-            <button
-              type="button"
-              className="btn btn-tinted shrink-0"
-              onClick={() => openAt("accounts", { kind: "accounts.activatePQ", id: pq.id })}
-            >
-              {t("pq.receive.payActivation")}
-            </button>
-          }
-        />
-      )}
-      {pq.state === "deploying" && (
-        <CardRow tone="info" icon={Clock} title={t("pq.state.deploying")} desc={t("pq.receive.activating", { time })} />
       )}
       {pq.restore === "cancel" && <CancelPendingRow pq={pq} onChanged={onChanged} />}
       {pq.restore === "waiting" && <CardRow tone="info" icon={Clock} desc={t("pq.restore.waitingBody", { time })} />}
@@ -212,36 +196,6 @@ function CancelPendingRow({ pq, onChanged }: { pq: PQAccount; onChanged: () => v
           {t("pq.restore.cancelCta")}
         </button>
       }
-    />
-  );
-}
-
-/**
- * MoveRow is a move of standard accounts' LAX into a quantum-safe account
- * (implementation plan §4.4), on the card of the account it moves into
- * and of each it moves from: its steps, and while it runs, that the
- * wallet stays unlocked, with Lock now. It survives restarts: the move is
- * the backend's.
- */
-export function MoveRow({ account }: { account: WalletAccount }) {
-  const t = useT();
-  const move = useMove();
-  if (!move || move.stage === "done") return null;
-  const mine = move.into === account.id || move.sources.some((s) => sameAddress(s.address, account.address));
-  if (!mine) return null;
-  return (
-    <CardRow
-      tone="info"
-      icon={ShieldCheck}
-      title={t("pq.move.title")}
-      desc={
-        <span className="flex flex-col gap-2">
-          {/* Named for the move, not "Progress": the upgrade flow's own list may be open over this card */}
-          <MoveSteps move={move} label={t("pq.move.title")} inline />
-          <span>{t("pq.move.staysUnlocked")}</span>
-        </span>
-      }
-      action={<LockNow />}
     />
   );
 }

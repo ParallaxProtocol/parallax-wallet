@@ -181,9 +181,14 @@ export default function Sidebar() {
               <NavItem to="/contacts" icon={BookUser} label={t("nav.contacts")} />
               {/* Takes a transaction signed offline for any watch-only account */}
               {watching && <NavItem to="/broadcast" icon={Radio} label={t("offline.nav.broadcast")} />}
-              <GroupSeparator />
-              <NavItem to="/messages/sign" icon={FileSignature} label={t("nav.signMessage")} disabled={noAccount} />
-              <NavItem to="/messages/verify" icon={FileCheck} label={t("nav.verifyMessage")} />
+              {/* Messages aren't signed with a quantum-safe account (PQ-ACCOUNT-SPEC.md §1): not offered while one is shown */}
+              {account?.kind !== "pq" && (
+                <>
+                  <GroupSeparator />
+                  <NavItem to="/messages/sign" icon={FileSignature} label={t("nav.signMessage")} disabled={noAccount} />
+                  <NavItem to="/messages/verify" icon={FileCheck} label={t("nav.verifyMessage")} />
+                </>
+              )}
             </>
           )}
         </motion.nav>
@@ -241,8 +246,6 @@ function AccountSwitcher() {
   // What's being dragged, lifted over the rest; and that the press was a
   // drag, so letting go doesn't choose the account too
   const [dragging, setDragging] = useState<string | null>(null);
-  // The retired accounts unfolded in the list
-  const [showRetired, setShowRetired] = useState(false);
   const dragged = useRef(false);
 
   // Another page closes it, however it was reached
@@ -282,16 +285,8 @@ function AccountSwitcher() {
 
   if (!info || !account) return null;
   const accounts = info.accounts;
-  // Retired accounts, their LAX moved into a quantum-safe account, are folded
-  // away under the groups until asked for; the selected one stays in its place.
-  // Dragged while folded, the order kept leaves them out: they settle after
-  // the rest of their group
-  const folded = (a: WalletAccount) => !showRetired && !!a.retiredInto && a.id !== account.id;
-  const retired = accounts.filter((a) => a.retiredInto && a.id !== account.id).length;
   // Grouped as Settings shows them, the empty groups left out, in the order being dragged into
-  const grouped = groupAccounts(info)
-    .map((g) => ({ ...g, accounts: g.accounts.filter((a) => !folded(a)) }))
-    .filter((g) => g.accounts.length > 0);
+  const grouped = groupAccounts(info).filter((g) => g.accounts.length > 0);
   const shown = order
     ? inOrder(grouped, groupKey, order.groups).map((g) => ({
         ...g,
@@ -444,23 +439,6 @@ function AccountSwitcher() {
               );
             })}
           </Reorder.Group>
-          {/* The retired accounts, folded away until asked for, as a group's name is set */}
-          {retired > 0 && (
-            <motion.button
-              type="button"
-              variants={ROW_IN}
-              aria-expanded={showRetired}
-              onClick={() => setShowRetired((v) => !v)}
-              className="mt-1.5 flex shrink-0 items-center gap-1.5 border-t border-border px-2.5 pt-2 pb-1.5 text-left font-semibold text-foreground/75 hover:text-foreground"
-            >
-              <ChevronRight
-                aria-hidden
-                className={`size-3.5 transition-transform duration-200 ${showRetired ? "rotate-90" : ""}`}
-              />
-              {t("pq.retired")}
-              <span className="font-normal text-muted-foreground tabular-nums">{formatInt(retired)}</span>
-            </motion.button>
-          )}
         </motion.div>
         {/* With accounts still below, the list's foot frosts over, thinning
             upward to nothing, as the page does under its toolbar; edge to
