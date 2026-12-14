@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { Loader2 } from "lucide-react";
 import { SeedCandidate, SeedPick, SeedScheme } from "../../lib/api";
-import { formatBalance, shortHex } from "../../lib/format";
+import { formatBalance, formatInt, shortHex } from "../../lib/format";
 import { useNode } from "../../lib/live";
 import { STAGGER, useStagger } from "../../lib/motion";
 import { useT } from "../../i18n";
@@ -90,7 +90,7 @@ export function AccountPicker({
             value={scheme}
             onChange={setScheme}
           />
-          <span className="font-mono text-xs text-muted-foreground">{t(`wallet.import.schemePath.${scheme}`)}</span>
+          <span className="text-xs text-muted-foreground">{t(`wallet.import.schemeWallets.${scheme}`)}</span>
         </div>
         {(node && !node.running) || (list.length > 0 && !readable) ? (
           <Notice tone="info">{t("wallet.import.noBalances")}</Notice>
@@ -149,7 +149,9 @@ function Candidate({ c, picked, onToggle }: { c: SeedCandidate; picked: boolean;
           {c.used && <Pill tone="brand">{t("wallet.import.used")}</Pill>}
           {c.inWallet && <span className="text-xs text-muted-foreground">{t("wallet.import.inWallet")}</span>}
         </span>
-        <span className="font-mono text-xs text-muted-foreground">{c.path}</span>
+        <span className="text-xs text-muted-foreground" title={c.path}>
+          {t("wallet.find.account", { n: formatInt(c.index + 1) })}
+        </span>
       </span>
       <span className="shrink-0 text-right tabular-nums">
         {c.balanceWei !== "" ? (

@@ -2,12 +2,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { ChevronDown, Loader2 } from "lucide-react";
 import { SeedCandidate, SeedScheme } from "../../../lib/api";
-import { formatBalance, shortHex } from "../../../lib/format";
+import { formatBalance, formatInt, shortHex } from "../../../lib/format";
 import { useNode } from "../../../lib/live";
 import { STAGGER, useStagger } from "../../../lib/motion";
 import { useT } from "../../../i18n";
 import { Notice } from "../../../components/ui/bits";
 import { Panel, Row, Rows } from "../../../components/ui/Panel";
+import { TechnicalDetails } from "../../../components/ui/TechnicalDetails";
 import { Pill } from "../../../components/ui/Pill";
 import { Segmented } from "../../../components/ui/Segmented";
 import { AddressAvatar } from "../../../components/ui/AddressAvatar";
@@ -55,6 +56,8 @@ export function PhrasePicker({
   const stagger = useStagger();
   const [scheme, setScheme] = useState<SeedScheme>(initialScheme);
   const [loading, setLoading] = useState(false);
+  // Paths show only with the technical details open
+  const [technical, setTechnical] = useState(false);
   const load = async (s: SeedScheme, from: number) => {
     setLoading(true);
     await onScan(s, from);
@@ -74,10 +77,7 @@ export function PhrasePicker({
     <>
       <Group title={t("wallet.find.pathGroup")} desc={pathDesc ?? t("wallet.find.pathDesc")}>
         <Rows>
-          <Row
-            title={t("wallet.find.path")}
-            desc={<span className="font-mono">{t(`wallet.import.schemePath.${scheme}`)}</span>}
-          >
+          <Row title={t("wallet.find.path")} desc={t(`wallet.import.schemeWallets.${scheme}`)}>
             <Segmented<SeedScheme>
               options={SCHEMES.map((s) => ({ value: s, label: t(`wallet.import.scheme.${s}`) }))}
               value={scheme}
@@ -85,6 +85,9 @@ export function PhrasePicker({
             />
           </Row>
         </Rows>
+        <TechnicalDetails open={technical} onToggle={setTechnical}>
+          <p className="font-mono text-sm text-muted-foreground">{t(`wallet.import.schemePath.${scheme}`)}</p>
+        </TechnicalDetails>
       </Group>
 
       <Group title={t("wallet.find.accountsGroup")} desc={t("wallet.find.accountsDesc")} aside={aside}>
@@ -93,7 +96,7 @@ export function PhrasePicker({
           <motion.ul key={scheme} {...stagger} className="divide-y divide-border">
             {list.map((c) => (
               <motion.li key={`${c.scheme}/${c.index}`} variants={STAGGER.item}>
-                <FoundRow c={c} picked={picked.has(pickKey(c))} onToggle={() => onToggle(c)} />
+                <FoundRow c={c} picked={picked.has(pickKey(c))} onToggle={() => onToggle(c)} showPath={technical} />
               </motion.li>
             ))}
             {list.length === 0 && loading && (
@@ -126,7 +129,17 @@ export function PhrasePicker({
  * (shortened where the row has no room), where under the phrase it is,
  * and what it holds.
  */
-function FoundRow({ c, picked, onToggle }: { c: SeedCandidate; picked: boolean; onToggle: () => void }) {
+function FoundRow({
+  c,
+  picked,
+  onToggle,
+  showPath,
+}: {
+  c: SeedCandidate;
+  picked: boolean;
+  onToggle: () => void;
+  showPath: boolean;
+}) {
   const t = useT();
   return (
     <label
@@ -148,7 +161,11 @@ function FoundRow({ c, picked, onToggle }: { c: SeedCandidate; picked: boolean; 
         </span>
         <span className="font-mono @md:hidden">{shortHex(c.address, 10, 8)}</span>
         <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-          <span className="truncate font-mono">{c.path}</span>
+          {showPath ? (
+            <span className="truncate font-mono">{c.path}</span>
+          ) : (
+            <span className="truncate">{t("wallet.find.account", { n: formatInt(c.index + 1) })}</span>
+          )}
           {c.used && <Pill tone="brand">{t("wallet.import.used")}</Pill>}
           {c.inWallet && <Pill>{t("wallet.import.inWallet")}</Pill>}
         </span>

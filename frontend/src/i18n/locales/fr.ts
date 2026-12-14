@@ -4,6 +4,7 @@ const fr: Dict = {
   // Shell
   "nav.wallet": "Portefeuille",
   "nav.settings": "Paramètres",
+  "common.technicalDetails": "Détails techniques",
   "nav.collapseSidebar": "Réduire la barre latérale",
   "nav.expandSidebar": "Déployer la barre latérale",
   "splash.loading": "Chargement",
@@ -1047,6 +1048,9 @@ const fr: Dict = {
   "wallet.import.schemePath.standard": "m/44'/60'/0'/0/n · MetaMask, Trezor",
   "wallet.import.schemePath.ledgerlive": "m/44'/60'/n'/0/0",
   "wallet.import.schemePath.legacy": "m/44'/60'/0'/n · MyEtherWallet",
+  "wallet.import.schemeWallets.standard": "MetaMask, Trezor et la plupart des portefeuilles",
+  "wallet.import.schemeWallets.ledgerlive": "Ledger Live",
+  "wallet.import.schemeWallets.legacy": "MyEtherWallet et les anciennes applis Ledger",
   "wallet.import.noBalances":
     "Connectez-vous et laissez le portefeuille se synchroniser pour voir le solde de chaque compte et ceux qui ont déjà servi.",
   "wallet.import.used": "Utilisé",
@@ -1112,11 +1116,12 @@ const fr: Dict = {
   "wallet.add.watchDesc":
     "Seule son adresse est importée : la clé reste sur le signataire hors ligne, qui signe ce que vous envoyez depuis ce compte.",
   "wallet.find.cta": "Rechercher des comptes",
-  "wallet.find.pathGroup": "Chemin",
+  "wallet.find.pathGroup": "Où chercher",
   "wallet.find.pathDesc":
-    "Les portefeuilles rangent les comptes d’une phrase sur des chemins différents. Cherchez sur celui qu’utilisait l’autre portefeuille : MetaMask, Trezor et la plupart des portefeuilles utilisent Standard.",
-  "wallet.find.path": "Chemin de dérivation",
+    "Les portefeuilles rangent les comptes d'une phrase à différents endroits. Cherchez là où l'autre portefeuille les a rangés : MetaMask, Trezor et la plupart utilisent Standard.",
+  "wallet.find.path": "Créé avec",
   "wallet.find.accountsGroup": "Comptes",
+  "wallet.find.account": "Compte {n}",
   "wallet.find.accountsDesc":
     "Ceux qui ont déjà servi sont présélectionnés ; ceux déjà dans le portefeuille sont marqués comme tels.",
   "wallet.err.accountsInWallet": "Les comptes choisis sont déjà dans le portefeuille.",
@@ -1145,6 +1150,7 @@ const fr: Dict = {
   "wallet.review.checkAddress": "Comparez chaque caractère avec l’adresse qui vous a été communiquée.",
   "wallet.review.fee": "Frais de réseau",
   "wallet.review.feeDetail": "{gas} gaz à {price}",
+  "wallet.review.feeHow": "Calcul des frais",
   "wallet.review.total": "Total",
   "wallet.review.toSelf": "Cet envoi est destiné au même compte : seuls les frais sont dépensés.",
   "wallet.review.ownAccount": "Votre compte",

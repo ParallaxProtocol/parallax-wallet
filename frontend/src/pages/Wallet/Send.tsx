@@ -60,6 +60,7 @@ import { accountLabel, useWallet } from "../../lib/wallet";
 import { ToolbarAccessory } from "../../lib/toolbar";
 import { useAgo, useT } from "../../i18n";
 import { Panel, Property, Rows } from "../../components/ui/Panel";
+import { TechnicalDetails } from "../../components/ui/TechnicalDetails";
 import { CopyButton, Notice } from "../../components/ui/bits";
 import { Segmented } from "../../components/ui/Segmented";
 import { Pill } from "../../components/ui/Pill";
@@ -717,18 +718,18 @@ function Review({
           <AddressAvatar address={quote.from} size={20} />
           <span className="truncate">{label}</span>
         </Property>
-        <Property label={t("wallet.review.fee")}>
-          <span>
-            {formatUnits(quote.feeWei, LAX_DECIMALS)} LAX
-            <span className="ml-2 text-sm text-muted-foreground">
-              {t("wallet.review.feeDetail", { gas: formatInt(quote.gasLimit), price: formatGwei(quote.gasPriceWei) })}
-            </span>
-          </span>
-        </Property>
+        <Property label={t("wallet.review.fee")}>{formatUnits(quote.feeWei, LAX_DECIMALS)} LAX</Property>
         <Property label={t("wallet.review.total")}>
           <span className="font-semibold text-foreground">{formatUnits(quote.totalWei, LAX_DECIMALS)} LAX</span>
         </Property>
       </Rows>
+      <TechnicalDetails>
+        <Rows as="dl">
+          <Property label={t("wallet.review.feeHow")}>
+            {t("wallet.review.feeDetail", { gas: formatInt(quote.gasLimit), price: formatGwei(quote.gasPriceWei) })}
+          </Property>
+        </Rows>
+      </TechnicalDetails>
 
       <form
         className="flex flex-col gap-5"
@@ -829,8 +830,12 @@ function Sent({ tx, quote }: { tx: SentTx; quote: SendQuote }) {
             <span className="selectable truncate">{tx.hash}</span>
             <CopyButton value={tx.hash} className="-my-1 -mr-2" />
           </Property>
-          <Property label={t("wallet.sent.nonce")}>{formatInt(tx.nonce)}</Property>
         </Rows>
+        <TechnicalDetails className="mt-3">
+          <Rows as="dl" className="w-full text-left">
+            <Property label={t("wallet.sent.nonce")}>{formatInt(tx.nonce)}</Property>
+          </Rows>
+        </TechnicalDetails>
       </motion.div>
       <motion.div
         className="flex flex-col items-center gap-3"

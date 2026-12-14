@@ -4,6 +4,7 @@ const ptBR: Dict = {
   // Shell
   "nav.wallet": "Carteira",
   "nav.settings": "Configurações",
+  "common.technicalDetails": "Detalhes técnicos",
   "nav.collapseSidebar": "Recolher barra lateral",
   "nav.expandSidebar": "Expandir barra lateral",
   "splash.loading": "Carregando",
@@ -1037,6 +1038,9 @@ const ptBR: Dict = {
   "wallet.import.schemePath.standard": "m/44'/60'/0'/0/n · MetaMask, Trezor",
   "wallet.import.schemePath.ledgerlive": "m/44'/60'/n'/0/0",
   "wallet.import.schemePath.legacy": "m/44'/60'/0'/n · MyEtherWallet",
+  "wallet.import.schemeWallets.standard": "MetaMask, Trezor e a maioria das carteiras",
+  "wallet.import.schemeWallets.ledgerlive": "Ledger Live",
+  "wallet.import.schemeWallets.legacy": "MyEtherWallet e apps antigos da Ledger",
   "wallet.import.noBalances":
     "Conecte-se e deixe a carteira sincronizar para ver o saldo de cada conta e quais já foram usadas.",
   "wallet.import.used": "Usada",
@@ -1106,11 +1110,12 @@ const ptBR: Dict = {
   "wallet.add.watchDesc":
     "Só o endereço é trazido: a chave fica no assinador offline, que assina o que você envia a partir dele.",
   "wallet.find.cta": "Encontrar contas",
-  "wallet.find.pathGroup": "Caminho",
+  "wallet.find.pathGroup": "Onde procurar",
   "wallet.find.pathDesc":
-    "As carteiras guardam as contas de uma frase em caminhos diferentes. Procure no que a outra carteira usou: MetaMask, Trezor e a maioria das carteiras usam o Padrão.",
-  "wallet.find.path": "Caminho de derivação",
+    "As carteiras guardam as contas de uma frase em lugares diferentes. Procure onde a outra carteira as guardou: MetaMask, Trezor e a maioria usam Padrão.",
+  "wallet.find.path": "Criada com",
   "wallet.find.accountsGroup": "Contas",
+  "wallet.find.account": "Conta {n}",
   "wallet.find.accountsDesc": "As que já foram usadas vêm selecionadas; as que já estão na carteira aparecem marcadas.",
   "wallet.err.accountsInWallet": "As contas escolhidas já estão na carteira.",
   "wallet.accounts.show": "Mostrar {name}",
@@ -1139,6 +1144,7 @@ const ptBR: Dict = {
   "wallet.review.checkAddress": "Confira cada caractere com o endereço que você recebeu.",
   "wallet.review.fee": "Taxa de rede",
   "wallet.review.feeDetail": "{gas} de gas a {price}",
+  "wallet.review.feeHow": "Como a taxa é calculada",
   "wallet.review.total": "Total",
   "wallet.review.toSelf": "Isto envia para a mesma conta: só a taxa é gasta.",
   "wallet.review.ownAccount": "Sua conta",

@@ -91,6 +91,9 @@ test.describe("adding accounts", () => {
     await expect(page.getByRole("heading", { name: "Choose accounts" })).toBeVisible();
     const boxes = page.getByRole("checkbox");
     await expect(boxes.first()).toBeChecked();
+    // Each is named by its place; its path shows with the technical details
+    await expect(page.getByText("Account 2", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Technical details" }).click();
     await expect(page.getByText("m/44'/60'/0'/0/1")).toBeVisible();
     await boxes.nth(1).check();
     await expect(page.getByText("2 selected")).toBeVisible();

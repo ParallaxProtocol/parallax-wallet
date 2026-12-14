@@ -23,6 +23,7 @@ export const en: Dict = {
   // Shell
   "nav.wallet": "Wallet",
   "nav.settings": "Settings",
+  "common.technicalDetails": "Technical details",
   "nav.collapseSidebar": "Collapse sidebar",
   "nav.expandSidebar": "Expand sidebar",
   "splash.loading": "Loading",
@@ -1032,6 +1033,9 @@ export const en: Dict = {
   "wallet.import.schemePath.standard": "m/44'/60'/0'/0/n · MetaMask, Trezor",
   "wallet.import.schemePath.ledgerlive": "m/44'/60'/n'/0/0",
   "wallet.import.schemePath.legacy": "m/44'/60'/0'/n · MyEtherWallet",
+  "wallet.import.schemeWallets.standard": "MetaMask, Trezor and most wallets",
+  "wallet.import.schemeWallets.ledgerlive": "Ledger Live",
+  "wallet.import.schemeWallets.legacy": "MyEtherWallet and older Ledger apps",
   "wallet.import.noBalances":
     "Connect and let the wallet sync to see each account's balance and which ones have been used.",
   "wallet.import.used": "Used",
@@ -1100,11 +1104,12 @@ export const en: Dict = {
   "wallet.add.watchDesc":
     "Only its address comes in: the key stays on the offline signer, which signs what you send from it.",
   "wallet.find.cta": "Find accounts",
-  "wallet.find.pathGroup": "Path",
+  "wallet.find.pathGroup": "Where to look",
   "wallet.find.pathDesc":
-    "Wallets keep a phrase's accounts along different paths. Look along the one the other wallet used: MetaMask, Trezor and most wallets use Standard.",
-  "wallet.find.path": "Derivation path",
+    "Wallets keep a phrase's accounts in different places. Look where the other wallet kept them: MetaMask, Trezor and most wallets use Standard.",
+  "wallet.find.path": "Made by",
   "wallet.find.accountsGroup": "Accounts",
+  "wallet.find.account": "Account {n}",
   "wallet.find.accountsDesc": "Those that have been used are already selected; those in the wallet are ticked off.",
   "wallet.err.accountsInWallet": "The accounts picked are already in the wallet.",
   "wallet.accounts.show": "Show {name}",
@@ -1133,6 +1138,7 @@ export const en: Dict = {
   "wallet.review.checkAddress": "Check every character against the address you were given.",
   "wallet.review.fee": "Network fee",
   "wallet.review.feeDetail": "{gas} gas at {price}",
+  "wallet.review.feeHow": "How the fee is worked out",
   "wallet.review.total": "Total",
   "wallet.review.toSelf": "This sends to the same account: only the fee is spent.",
   "wallet.review.ownAccount": "Your account",

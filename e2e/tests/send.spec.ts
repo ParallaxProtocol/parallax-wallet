@@ -9,8 +9,10 @@ test("sends LAX to another address, through review to the confirmation", async (
   await expect(page.getByText("Review and sign")).toBeVisible();
   await expect(page.getByText("12.5", { exact: true })).toBeVisible();
   await expect(page.getByText("Check every character against the address you were given.")).toBeVisible();
-  await expect(page.locator("dl")).toContainText("21,000 gas at 1 gwei");
-  await expect(page.locator("dl")).toContainText("Main");
+  // Gas is a technical detail, behind its disclosure
+  await page.getByRole("button", { name: "Technical details" }).click();
+  await expect(page.locator("dl").last()).toContainText("21,000 gas at 1 gwei");
+  await expect(page.locator("dl").first()).toContainText("Main");
 
   await page.getByRole("button", { name: "Sign and send" }).click();
   await expect(page.getByRole("heading", { name: "Sent" })).toBeVisible();
@@ -102,7 +104,8 @@ test("a custom fee is what the review signs, and a dear one is warned of", async
   await page.getByLabel("Gas price").fill("5");
   await page.getByRole("button", { name: "Review" }).click();
 
-  await expect(page.locator("dl")).toContainText("21,000 gas at 5 gwei");
+  await page.getByRole("button", { name: "Technical details" }).click();
+  await expect(page.locator("dl").last()).toContainText("21,000 gas at 5 gwei");
   await expect(page.getByText("High fee")).toBeVisible();
   await page.getByRole("button", { name: "Sign and send" }).click();
   await expect(page.getByRole("heading", { name: "Sent" })).toBeVisible();

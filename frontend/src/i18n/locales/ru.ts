@@ -4,6 +4,7 @@ const ru: Dict = {
   // Shell
   "nav.wallet": "Кошелёк",
   "nav.settings": "Настройки",
+  "common.technicalDetails": "Технические подробности",
   "nav.collapseSidebar": "Свернуть боковую панель",
   "nav.expandSidebar": "Развернуть боковую панель",
   "splash.loading": "Загрузка",
@@ -1042,6 +1043,9 @@ const ru: Dict = {
   "wallet.import.schemePath.standard": "m/44'/60'/0'/0/n · MetaMask, Trezor",
   "wallet.import.schemePath.ledgerlive": "m/44'/60'/n'/0/0",
   "wallet.import.schemePath.legacy": "m/44'/60'/0'/n · MyEtherWallet",
+  "wallet.import.schemeWallets.standard": "MetaMask, Trezor и большинство кошельков",
+  "wallet.import.schemeWallets.ledgerlive": "Ledger Live",
+  "wallet.import.schemeWallets.legacy": "MyEtherWallet и старые приложения Ledger",
   "wallet.import.noBalances":
     "Подключитесь и дождитесь синхронизации, чтобы увидеть баланс каждого аккаунта и узнать, какие из них использовались.",
   "wallet.import.used": "Использовался",
@@ -1111,11 +1115,12 @@ const ru: Dict = {
   "wallet.add.watchDesc":
     "Добавляется только адрес: ключ остаётся на офлайн-подписанте, который и подписывает отправки с него.",
   "wallet.find.cta": "Найти аккаунты",
-  "wallet.find.pathGroup": "Путь",
+  "wallet.find.pathGroup": "Где искать",
   "wallet.find.pathDesc":
-    "Кошельки размещают аккаунты фразы по разным путям. Ищите по тому, который использовал другой кошелёк: MetaMask, Trezor и большинство кошельков используют стандартный.",
-  "wallet.find.path": "Путь деривации",
+    "Кошельки хранят аккаунты фразы в разных местах. Ищите там, где их хранил другой кошелёк: MetaMask, Trezor и большинство кошельков используют «Стандартный».",
+  "wallet.find.path": "Создан в",
   "wallet.find.accountsGroup": "Аккаунты",
+  "wallet.find.account": "Аккаунт {n}",
   "wallet.find.accountsDesc": "Использованные аккаунты уже выбраны, а те, что уже есть в кошельке, отмечены.",
   "wallet.err.accountsInWallet": "Выбранные аккаунты уже есть в кошельке.",
   "wallet.accounts.show": "Показать {name}",
@@ -1144,6 +1149,7 @@ const ru: Dict = {
   "wallet.review.checkAddress": "Сверьте каждый символ с адресом, который вам дали.",
   "wallet.review.fee": "Комиссия сети",
   "wallet.review.feeDetail": "{gas} газа по {price}",
+  "wallet.review.feeHow": "Как считается комиссия",
   "wallet.review.total": "Итого",
   "wallet.review.toSelf": "Отправка на этот же аккаунт: тратится только комиссия.",
   "wallet.review.ownAccount": "Ваш аккаунт",

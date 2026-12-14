@@ -4,6 +4,7 @@ const de: Dict = {
   // Shell
   "nav.wallet": "Wallet",
   "nav.settings": "Einstellungen",
+  "common.technicalDetails": "Technische Details",
   "nav.collapseSidebar": "Seitenleiste einklappen",
   "nav.expandSidebar": "Seitenleiste ausklappen",
   "splash.loading": "Wird geladen",
@@ -1064,6 +1065,9 @@ const de: Dict = {
   "wallet.import.schemePath.standard": "m/44'/60'/0'/0/n · MetaMask, Trezor",
   "wallet.import.schemePath.ledgerlive": "m/44'/60'/n'/0/0",
   "wallet.import.schemePath.legacy": "m/44'/60'/0'/n · MyEtherWallet",
+  "wallet.import.schemeWallets.standard": "MetaMask, Trezor und die meisten Wallets",
+  "wallet.import.schemeWallets.ledgerlive": "Ledger Live",
+  "wallet.import.schemeWallets.legacy": "MyEtherWallet und ältere Ledger-Apps",
   "wallet.import.noBalances":
     "Verbinden Sie sich und lassen Sie die Wallet synchronisieren, um das Guthaben jedes Kontos zu sehen und welche bereits genutzt wurden.",
   "wallet.import.used": "Genutzt",
@@ -1133,11 +1137,12 @@ const de: Dict = {
   "wallet.add.watchDesc":
     "Nur die Adresse wird übernommen: Der Schlüssel bleibt auf dem Offline-Signierer, der signiert, was Sie davon senden.",
   "wallet.find.cta": "Konten suchen",
-  "wallet.find.pathGroup": "Pfad",
+  "wallet.find.pathGroup": "Wo suchen",
   "wallet.find.pathDesc":
-    "Wallets legen die Konten einer Phrase unter verschiedenen Pfaden ab. Suchen Sie unter dem Pfad, den die andere Wallet verwendet hat: MetaMask, Trezor und die meisten Wallets nutzen Standard.",
-  "wallet.find.path": "Ableitungspfad",
+    "Wallets legen die Konten einer Phrase an verschiedenen Stellen ab. Suche dort, wo die andere Wallet sie abgelegt hat: MetaMask, Trezor und die meisten Wallets nutzen Standard.",
+  "wallet.find.path": "Erstellt mit",
   "wallet.find.accountsGroup": "Konten",
+  "wallet.find.account": "Konto {n}",
   "wallet.find.accountsDesc": "Bereits genutzte Konten sind ausgewählt, Konten in der Wallet sind abgehakt.",
   "wallet.err.accountsInWallet": "Die gewählten Konten sind bereits in der Wallet.",
   "wallet.accounts.show": "{name} anzeigen",
@@ -1166,6 +1171,7 @@ const de: Dict = {
   "wallet.review.checkAddress": "Vergleichen Sie jedes Zeichen mit der Adresse, die Sie erhalten haben.",
   "wallet.review.fee": "Netzwerkgebühr",
   "wallet.review.feeDetail": "{gas} Gas zu je {price}",
+  "wallet.review.feeHow": "So wird die Gebühr berechnet",
   "wallet.review.total": "Gesamt",
   "wallet.review.toSelf": "Dies sendet an dasselbe Konto: Nur die Gebühr wird ausgegeben.",
   "wallet.review.ownAccount": "Ihr Konto",

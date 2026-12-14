@@ -4,6 +4,7 @@ const es: Dict = {
   // Shell
   "nav.wallet": "Billetera",
   "nav.settings": "Configuración",
+  "common.technicalDetails": "Detalles técnicos",
   "nav.collapseSidebar": "Contraer barra lateral",
   "nav.expandSidebar": "Expandir barra lateral",
   "splash.loading": "Cargando",
@@ -1036,6 +1037,9 @@ const es: Dict = {
   "wallet.import.schemePath.standard": "m/44'/60'/0'/0/n · MetaMask, Trezor",
   "wallet.import.schemePath.ledgerlive": "m/44'/60'/n'/0/0",
   "wallet.import.schemePath.legacy": "m/44'/60'/0'/n · MyEtherWallet",
+  "wallet.import.schemeWallets.standard": "MetaMask, Trezor y la mayoría de las billeteras",
+  "wallet.import.schemeWallets.ledgerlive": "Ledger Live",
+  "wallet.import.schemeWallets.legacy": "MyEtherWallet y apps antiguas de Ledger",
   "wallet.import.noBalances":
     "Conéctate y deja que la billetera se sincronice para ver el saldo de cada cuenta y cuáles se usaron.",
   "wallet.import.used": "Usada",
@@ -1105,11 +1109,12 @@ const es: Dict = {
   "wallet.add.watchDesc":
     "Solo se agrega su dirección: la clave permanece en el firmante sin conexión, que firma lo que envíes desde ella.",
   "wallet.find.cta": "Buscar cuentas",
-  "wallet.find.pathGroup": "Ruta",
+  "wallet.find.pathGroup": "Dónde buscar",
   "wallet.find.pathDesc":
-    "Cada billetera ubica las cuentas de una frase en rutas distintas. Busca en la que usó la otra billetera: MetaMask, Trezor y la mayoría usan la Estándar.",
-  "wallet.find.path": "Ruta de derivación",
+    "Las billeteras guardan las cuentas de una frase en distintos lugares. Busca donde las guardó la otra billetera: MetaMask, Trezor y la mayoría usan Estándar.",
+  "wallet.find.path": "Creada con",
   "wallet.find.accountsGroup": "Cuentas",
+  "wallet.find.account": "Cuenta {n}",
   "wallet.find.accountsDesc":
     "Las que ya se usaron vienen seleccionadas; las que ya están en la billetera aparecen marcadas.",
   "wallet.err.accountsInWallet": "Las cuentas elegidas ya están en la billetera.",
@@ -1139,6 +1144,7 @@ const es: Dict = {
   "wallet.review.checkAddress": "Compara cada carácter con la dirección que te dieron.",
   "wallet.review.fee": "Comisión de red",
   "wallet.review.feeDetail": "{gas} de gas a {price}",
+  "wallet.review.feeHow": "Cómo se calcula la comisión",
   "wallet.review.total": "Total",
   "wallet.review.toSelf": "Esto envía a la misma cuenta: solo se gasta la comisión.",
   "wallet.review.ownAccount": "Tu cuenta",
