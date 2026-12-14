@@ -98,6 +98,7 @@ export const en: Dict = {
   "pq.err.noFunds": "The account doesn't hold enough to pay this and its fee.",
   "pq.err.notWaiting": "That payment isn't waiting for a block any more.",
   "pq.err.bumpTooHigh": "A higher fee would be above the limit this payment was signed with.",
+  "pq.err.bumpReserve": "The account's fee reserve doesn't hold enough to pay a higher fee for this payment.",
   "pq.err.simulation": "This payment would fail, so it wasn't sent. Nothing was spent.",
   "pq.err.unknownQueue": "No such queued payment.",
   "pq.title": "Quantum-safe accounts",
@@ -178,6 +179,8 @@ export const en: Dict = {
     "A payment from this account isn't in a block yet. Wait for it, or cancel it, then remove the account.",
   "pq.err.notDeployed": "This quantum-safe account isn't activated yet.",
   "pq.err.activation": "An activation pays at least 0.01 LAX.",
+  "pq.err.alreadyActive":
+    "This account is already active on the chain, so nothing was sent. It's been brought up to date.",
   "pq.err.unknown": "No such quantum-safe account in this wallet.",
   "pq.err.checks": "We couldn't confirm your new account works, so nothing was created. No funds were touched.",
   "pq.err.signingFault":
@@ -1197,6 +1200,7 @@ export const en: Dict = {
     "Connect and let the wallet sync to see each account's balance and which ones have been used.",
   "wallet.import.used": "Used",
   "wallet.import.inWallet": "Already in the wallet",
+  "wallet.import.reserved": "Kept for quantum-safe accounts",
   "wallet.import.more": "Show more",
   "wallet.import.picked": "{n} selected",
   "wallet.import.keyDesc": "The account's raw key: 64 hexadecimal characters.",
@@ -1269,6 +1273,8 @@ export const en: Dict = {
   "wallet.find.account": "Account {n}",
   "wallet.find.accountsDesc": "Those that have been used are already selected; those in the wallet are ticked off.",
   "wallet.err.accountsInWallet": "The accounts picked are already in the wallet.",
+  "wallet.err.pqLegPath":
+    "Ledger Live accounts 98 to 100 are kept for the second key of quantum-safe accounts. Pick another account.",
   "wallet.accounts.show": "Show {name}",
   "wallet.accounts.rename": "Rename",
   "wallet.accounts.noBackup": "No backup",

@@ -82,6 +82,7 @@ const de: Dict = {
   "pq.err.noFunds": "Das Konto hat nicht genug für diese Zahlung und ihre Gebühr.",
   "pq.err.notWaiting": "Diese Zahlung wartet nicht mehr auf einen Block.",
   "pq.err.bumpTooHigh": "Eine höhere Gebühr läge über der Grenze, mit der diese Zahlung signiert wurde.",
+  "pq.err.bumpReserve": "Die Gebührenreserve deines Kontos reicht nicht für eine höhere Gebühr für diese Zahlung.",
   "pq.err.simulation": "Diese Zahlung würde fehlschlagen, darum wurde sie nicht gesendet. Nichts wurde ausgegeben.",
   "pq.err.unknownQueue": "Keine solche Zahlung in der Warteschlange.",
   "pq.title": "Quantensichere Konten",
@@ -168,6 +169,8 @@ const de: Dict = {
     "Eine Zahlung von diesem Konto ist noch in keinem Block. Warte darauf oder storniere sie und entferne dann das Konto.",
   "pq.err.notDeployed": "Dieses quantensichere Konto ist noch nicht aktiviert.",
   "pq.err.activation": "Eine Aktivierung zahlt mindestens 0,01 LAX.",
+  "pq.err.alreadyActive":
+    "Dieses Konto ist auf der Chain bereits aktiv, daher wurde nichts gesendet. Es wurde auf den neuesten Stand gebracht.",
   "pq.err.unknown": "Kein solches quantensicheres Konto in dieser Wallet.",
   "pq.err.checks":
     "Wir konnten nicht bestätigen, dass dein neues Konto funktioniert, darum wurde nichts erstellt. Kein Guthaben wurde berührt.",
@@ -1239,6 +1242,7 @@ const de: Dict = {
     "Verbinden Sie sich und lassen Sie die Wallet synchronisieren, um das Guthaben jedes Kontos zu sehen und welche bereits genutzt wurden.",
   "wallet.import.used": "Genutzt",
   "wallet.import.inWallet": "Bereits in der Wallet",
+  "wallet.import.reserved": "Für quantensichere Konten reserviert",
   "wallet.import.more": "Mehr anzeigen",
   "wallet.import.picked": "{n} ausgewählt",
   "wallet.import.keyDesc": "Der rohe Schlüssel des Kontos: 64 Hexadezimalzeichen.",
@@ -1312,6 +1316,8 @@ const de: Dict = {
   "wallet.find.account": "Konto {n}",
   "wallet.find.accountsDesc": "Bereits genutzte Konten sind ausgewählt, Konten in der Wallet sind abgehakt.",
   "wallet.err.accountsInWallet": "Die gewählten Konten sind bereits in der Wallet.",
+  "wallet.err.pqLegPath":
+    "Die Ledger-Live-Konten 98 bis 100 sind für den zweiten Schlüssel quantensicherer Konten reserviert. Wähle ein anderes Konto.",
   "wallet.accounts.show": "{name} anzeigen",
   "wallet.accounts.rename": "Umbenennen",
   "wallet.accounts.noBackup": "Keine Sicherung",

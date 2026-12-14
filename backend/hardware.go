@@ -850,10 +850,15 @@ func (w *Wallet) HardwareScan(id, scheme string, from, count uint32) ([]SeedCand
 	var out []SeedCandidate
 	err := w.hw.use(id, func(d *hwDevice) error {
 		var err error
-		out, err = w.candidates(scheme, from, count, func(path wallet.DerivationPath) (string, error) {
+		out, err = w.candidates(scheme, from, count, false, func(path wallet.DerivationPath) (string, error) {
 			acc, err := d.w.Derive(path, false)
 			return acc.Address.Hex(), err
 		})
+		// A device can't sign a quantum-safe account's intents, and its
+		// keys aren't a phrase's here, so no path of it is an ECDSA leg's
+		for i := range out {
+			out[i].Reserved = false
+		}
 		return err
 	})
 	return out, err

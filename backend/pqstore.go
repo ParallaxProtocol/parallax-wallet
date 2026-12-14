@@ -375,6 +375,23 @@ func (w *Wallet) recordIntentLocked(account string, nonce uint64, v intentVarian
 	return w.saveIntentsLocked(list)
 }
 
+// hasVariantLocked reports whether account's nonce already keeps a variant
+// with digest: a re-send of it (a speed-up) changes what's kept only once
+// the node has taken it. The caller holds w.pq.mu.
+func (w *Wallet) hasVariantLocked(account string, nonce uint64, digest util.Hash) (bool, error) {
+	list, err := w.loadIntentsLocked()
+	if err != nil {
+		return false, err
+	}
+	for _, r := range list {
+		if strings.EqualFold(r.Account, account) && r.Nonce == nonce &&
+			slices.ContainsFunc(r.Variants, func(v intentVariant) bool { return v.Digest == digest }) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // intentsOf lists account's kept intents, oldest nonce first.
 func (w *Wallet) intentsOf(account string) ([]intentRecord, error) {
 	w.pq.mu.Lock()

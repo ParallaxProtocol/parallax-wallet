@@ -144,18 +144,20 @@ function FoundRow({
   return (
     <label
       className={`flex items-center gap-3.5 px-4 py-3 transition-colors ${
-        c.inWallet ? "" : "cursor-pointer hover:bg-hover"
-      } ${picked ? "bg-brand-muted/40" : ""}`}
+        c.inWallet || c.reserved ? "" : "cursor-pointer hover:bg-hover"
+      } ${picked && !c.reserved ? "bg-brand-muted/40" : ""}`}
     >
       <input
         type="checkbox"
         className="size-4 shrink-0 cursor-pointer accent-[var(--brand-fill)] disabled:cursor-default"
-        checked={picked || c.inWallet}
-        disabled={c.inWallet}
+        checked={(picked && !c.reserved) || c.inWallet}
+        disabled={c.inWallet || c.reserved}
         onChange={onToggle}
       />
-      <AddressAvatar address={c.address} size={36} className={c.inWallet ? "opacity-50" : ""} />
-      <span className={`@container flex min-w-0 flex-1 flex-col gap-0.5 ${c.inWallet ? "opacity-60" : ""}`}>
+      <AddressAvatar address={c.address} size={36} className={c.inWallet || c.reserved ? "opacity-50" : ""} />
+      <span
+        className={`@container flex min-w-0 flex-1 flex-col gap-0.5 ${c.inWallet || c.reserved ? "opacity-60" : ""}`}
+      >
         <span className="hidden truncate @md:block">
           <GroupedAddress address={c.address} />
         </span>
@@ -168,6 +170,7 @@ function FoundRow({
           )}
           {c.used && <Pill tone="brand">{t("wallet.import.used")}</Pill>}
           {c.inWallet && <Pill>{t("wallet.import.inWallet")}</Pill>}
+          {c.reserved && !c.inWallet && <Pill>{t("wallet.import.reserved")}</Pill>}
         </span>
       </span>
       <span className="shrink-0 text-right tabular-nums">

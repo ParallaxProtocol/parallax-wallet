@@ -873,6 +873,15 @@ Order of operations (normative):
 Steps 8–11 run whether the batch succeeds or fails. A signed intent is
 therefore used exactly once, and whoever submitted it is paid either way.
 
+One exception: an empty batch (a cancel) skips step 9, which holds the only
+gas check, so its payout call gets whatever gas the submitter left, possibly
+less than 50,000. Whoever submits a cancel can therefore starve the payout
+to a contract `refundReceiver` whose `receive` needs more than the 2,300-gas
+stipend: the payout fails and the nonce is used. That submitter paid the
+transaction's gas, so the payee loses only a payout it hadn't spent anything
+for, but a contract `refundReceiver` must not rely on being paid. An EOA,
+such as the wallet's gas key or the reference relayer's address, always is.
+
 **Self-only administration** (reachable only as calls inside an `execute`
 batch):
 
@@ -997,8 +1006,15 @@ EIP-5267 `eip712Domain()`.
 - Both emit `AccountDeployed(address indexed account, address verifier, bytes pqKey, address ecdsaSigner)`
   on first deployment. The wallet treats another person's PQ account (for
   example a contact's) as genuine only if this event from a listed factory
-  names it. A matching code hash alone isn't enough, because arbitrary
-  creation code can return the genuine runtime code with odd storage.
+  names it **with that entry's verifier** (the event's `verifier` equal to
+  the listed entry's), and the account's current `signer().verifier` is a
+  listed verifier not marked deprecated. The factory deploys for any
+  verifier, one that accepts every signature included, and a deployed
+  account can later rotate to any verifier, so the event alone doesn't show
+  that the post-quantum leg is real. The current verifier is read at each
+  check, never only once. A matching code hash alone isn't enough either,
+  because arbitrary creation code can return the genuine runtime code with
+  odd storage.
 
 **Liveness check and dry run before funding (normative).** Before the
 wallet deploys an account, shows its address or sends it any funds:
@@ -1040,6 +1056,21 @@ wallet deploys an account, shows its address or sends it any funds:
      0.002 LAX. The wallet doesn't wait for them to expire. If one ever does
      reach the chain, the real intent for that nonce fails with `BadNonce()`
      and is re-signed for the next one.
+
+   - Making them unrunnable on chain isn't possible here: the overridden
+     nonce doesn't survive CREATE2 (above), and the node's `eth_call` takes
+     no block override, so a deadline already past on chain would fail the
+     dry run too.
+   - **An account already deployed isn't dry-run.** Whoever sees the call
+     (the node, or anyone it passes it to) can deploy the account, which
+     anyone may, and run the two intents, so nonce 0 is used and every later
+     dry run fails with `BadNonce()`. Before this step, at creation and
+     again at activation, the wallet therefore reads the code at the
+     predicted address. If a listed entry's account code is there, it skips
+     the dry run and takes the account as a restore does (§6.3): its keys
+     from `signer()`, the generation the phrase holds them at (watch-only if
+     none), step 4's check, and anything pending elsewhere cancelled before
+     a payment. An activation that finds it deployed sends nothing.
 
 4. **After deployment,** the same checks run through `eth_call` against the
    real, deployed account. Here a `stateDiff` override (`api.go`,
@@ -1127,6 +1158,14 @@ includes deployment.
     keys at generation 0, for `r = 0, 1, …` with a gap of 20 (§6.3). The
     search is bounded, a few dozen key derivations, and finds a received
     account even without the address.
+  - The event alone proves nothing: any account can rotate to a key it
+    doesn't hold, through a verifier that accepts anything, with the ECDSA
+    leg off. Restore therefore filters on the received key's ECDSA leg
+    (`ecdsaSigner`, which takes that leg's signature to name), requires the
+    event's `verifier` and the emitter's code to be one listed entry's, and
+    checks every matching event, preferring the newest whose account still
+    holds the key. What restore finds at another address never changes an
+    account already in the wallet.
   - Later rotations of a received account move to the next generation within
     the received branch, and restore reads it from `keyGeneration`.
 
@@ -1162,9 +1201,11 @@ entry is:
   same way.
 
 - New accounts are created with the newest entry.
-- Restore (§6.3) and contact checks (§7.3) go through **every** entry. A
-  later factory or verifier, deployed because of a bug or a new scheme,
-  therefore never hides older accounts.
+- Restore (§6.3) and contact checks (§7.3) go through **every** entry,
+  taking each entry's factory and verifier together: an account found
+  through one entry's factory but with another verifier is not that
+  entry's. A later factory or verifier, deployed because of a bug or a new
+  scheme, therefore never hides older accounts.
 - An entry is never removed, only marked deprecated: "rotate away" for a
   verifier problem, or "move to a new account" for an account-code problem
   (§7.6).
@@ -1459,6 +1500,17 @@ relayerFee, validUntil))`. It commits the relayer to
      latest block, returns `(success, payout)` (§7.1).
    - `eth_estimateGas` gives the gas.
    - Submit only if `payout` is at least the gas cost plus the quoted fee.
+     The gas cost is what the transaction is charged, not `eth_estimateGas`
+     times the price: the estimate includes the `callsGas × 64/63` and
+     `POST_GAS` headroom that `execute` checks for but doesn't spend, so it
+     sits above every honest refund. It is the gas `execute` measured
+     (`payout − relayerFee`, divided by the price, less `baseGas`), plus the
+     intrinsic and calldata gas of the exact bytes sent, plus the payout's
+     tail (§8.4). When the refund reaches `maxRefund`, the cost is taken as
+     the estimate times the price, which must fit under `maxRefund`.
+   - The calldata sent must be exactly the canonical ABI encoding of the
+     decoded intent and its signatures. Extra or non-canonical bytes cost
+     calldata gas that `baseGas` doesn't cover and the refund never pays.
    - The batch can't push the payout below what simulation showed: `execute`
      reserves it (§7.1, steps 4 and 9).
 3. **Submit directly to the account,** never through a multicall contract.
@@ -1904,9 +1956,15 @@ needs these changes:
   `personal_sign`. `message.go` gains this kind.
 - **Seed and device scans:** the Ledger Live scan skips `m/44'/60'/A'/0/0`
   for `A` in {98, 99, 100}, the ECDSA leg's accounts on every chain (§6.2),
-  for phrases that own PQ accounts (`seed.go:69,142`). It does the same
-  in the hardware-device scan (`hardware.go:847-854`), where that path is the
-  device-held ECDSA leg. If a user picks that path by hand, the wallet warns.
+  for phrases that own PQ accounts (`seed.go:69,142`). The hardware-device
+  scan doesn't: a Ledger can't sign PQ intents, so no device path is an
+  ECDSA leg, and its accounts 98 to 100 are listed and added as any other.
+  If a user picks a reserved path by hand, the wallet refuses it.
+  The wallet also leaves these paths out where nothing was ever done with
+  them, under any phrase, so they aren't started on as plain
+  accounts before a phrase makes a PQ account; a used one under a phrase
+  that owns none is still listed, to be brought in. A pick of one left out is
+  refused.
 - **Built-in assistant (MCP):** `request_transaction`
   (`assistant_tx.go:72`) may prepare PQ intents, but never signs or submits
   them. They go through the same user approval as any other request.

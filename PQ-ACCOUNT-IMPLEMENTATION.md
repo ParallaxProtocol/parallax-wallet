@@ -214,22 +214,22 @@ Under "Advanced › Use with a Ledger", not a peer option.
 
 ### 5.4 Hooks into existing code
 
-| Where                       | Change                                                                                            |
-| --------------------------- | ------------------------------------------------------------------------------------------------- |
-| `known()`, `addresses()`    | include PQ account addresses (never gas keys or deposits)                                         |
-| `Send`, `wallet_replace.go` | refuse PQ senders (`ErrPQUseIntent`); re-check recipient code (B4)                                |
-| `Quote`                     | known PQ recipient (own or verified contact) → gas allowance even if undeployed                   |
-| `message.go`                | refuse PQ accounts; never fall back to ECDSA                                                      |
-| `seed.go` `candidates`      | reserve Ledger Live `n ∈ {98, 99, 100}` for phrases or devices holding a PQ ECDSA leg             |
-| `resubmit.go`               | gas-key transactions go through the intent store; plain sends kept until 12 deep (B3)             |
-| `flags.go` / `node.go`      | default `RPCTxFeeCap` 5 LAX; read the cap in effect; new live settings in `liveSettings`          |
-| `history.go`                | index version 3: roles for emitted logs and token transfers, from receipts (reorg undo unchanged) |
-| `txdetails.go`              | notifications for PQ events; confirmation counts for "Finalizing"                                 |
-| `storage.go`                | new files in `walletFiles`; `Wipe` cleans set-aside copies (B1)                                   |
-| `offline.go`                | v2 documents (base64, 192 KiB cap), digest recomputed by the signer                               |
-| `hardware.go`               | `signTypedHashHardware` via core `SignData(MimetypeTypedData)`, which already reaches Ledger's V0 |
-| `assistant_tx.go`           | PQ proposals re-quoted at approval; refuse if above what the user saw                             |
-| `tor.go`                    | per-relayer isolated clients with timeouts (B5)                                                   |
+| Where                       | Change                                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `known()`, `addresses()`    | include PQ account addresses (never gas keys or deposits)                                                           |
+| `Send`, `wallet_replace.go` | refuse PQ senders (`ErrPQUseIntent`); re-check recipient code (B4)                                                  |
+| `Quote`                     | known PQ recipient (own or verified contact) → gas allowance even if undeployed                                     |
+| `message.go`                | refuse PQ accounts; never fall back to ECDSA                                                                        |
+| `seed.go` `candidates`      | Ledger Live `n ∈ {98, 99, 100}` `Reserved`, picks refused: PQ-owning phrases, or unused (phrases only, not devices) |
+| `resubmit.go`               | gas-key transactions go through the intent store; plain sends kept until 12 deep (B3)                               |
+| `flags.go` / `node.go`      | default `RPCTxFeeCap` 5 LAX; read the cap in effect; new live settings in `liveSettings`                            |
+| `history.go`                | index version 3: roles for emitted logs and token transfers, from receipts (reorg undo unchanged)                   |
+| `txdetails.go`              | notifications for PQ events; confirmation counts for "Finalizing"                                                   |
+| `storage.go`                | new files in `walletFiles`; `Wipe` cleans set-aside copies (B1)                                                     |
+| `offline.go`                | v2 documents (base64, 192 KiB cap), digest recomputed by the signer                                                 |
+| `hardware.go`               | `signTypedHashHardware` via core `SignData(MimetypeTypedData)`, which already reaches Ledger's V0                   |
+| `assistant_tx.go`           | PQ proposals re-quoted at approval; refuse if above what the user saw                                               |
+| `tor.go`                    | per-relayer isolated clients with timeouts (B5)                                                                     |
 
 ### 5.5 Frontend surface
 

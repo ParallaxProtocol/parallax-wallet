@@ -333,3 +333,117 @@ func TestPQRestoreCancelsFirst(t *testing.T) {
 		t.Fatal("no cancel recorded at nonce 0")
 	}
 }
+
+// acceptAll is the runtime of a verifier that accepts any signature: its
+// keyLength() is 32, as SLH-DSA-128s keys are, and verify() returns
+// ERC-7913's magic for anything.
+func acceptAll() []byte {
+	sel := crypto.Keccak256([]byte("keyLength()"))[:4]
+	code := []byte{0x60, 0x00, 0x35, 0x60, 0xe0, 0x1c} // selector
+	code = append(code, 0x63)
+	code = append(code, sel...)
+	code = append(code, 0x14, 0x60, 0x1f, 0x57)                                                                         // keyLength(): jump
+	code = append(code, 0x63, 0x02, 0x4a, 0xd3, 0x18, 0x60, 0xe0, 0x1b, 0x60, 0x00, 0x52, 0x60, 0x20, 0x60, 0x00, 0xf3) // the magic
+	code = append(code, 0x5b, 0x60, 0x20, 0x60, 0x00, 0x52, 0x60, 0x20, 0x60, 0x00, 0xf3)                               // 32
+	return code
+}
+
+// spoofRotated makes an account with genuine code, through the listed
+// factory with the verifier evil, rotate to pqKey, someone else's, with
+// no ECDSA leg: a Rotated event naming that key, which anyone can emit.
+func spoofRotated(t *testing.T, n *berlintest.Node, e pq.Deployment, evil util.Address, attacker *pqKeys, pqKey []byte) util.Address {
+	t.Helper()
+	e.Verifier = evil
+	account := deployAt(t, n, e, attacker, lax(1, 1))
+	chain := big.NewInt(2110)
+	rot := &pq.Rotation{Nonce: new(big.Int), Verifier: evil, PQKey: pqKey, KeyGeneration: new(big.Int)}
+	data, err := pq.PackRotate(rot, []byte{1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := []pq.Call{{Target: account, Value: new(big.Int), Data: data}}
+	in := &pq.Intent{
+		Calls: calls, Nonce: new(big.Int), Deadline: big.NewInt(time.Now().Add(time.Hour).Unix()),
+		CallsGas: big.NewInt(500_000), BaseGas: big.NewInt(100_000),
+		MaxGasPrice: big.NewInt(2e9), MaxRefund: new(big.Int), RelayerFee: new(big.Int),
+	}
+	_, ecSig, err := attacker.SignIntent(in, chain, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec, err := pq.PackExecute(in, []byte{1}, ecSig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rs := n.Mine(funderTx(t, n, pqFunder, &account, new(big.Int), 2_000_000, exec))
+	if found, ok := executedIn(rs[0]); rs[0].Status != types.ReceiptStatusSuccessful || !found || !ok {
+		t.Fatal("the spoofed rotation didn't run")
+	}
+	return account
+}
+
+// TestPQRestoreIgnoresSpoofedRotated: a Rotated event naming the phrase's
+// received key, emitted first by a genuine-code account through a
+// verifier that accepts anything and with no ECDSA leg, doesn't take the
+// received account's place: restore finds the one its leg signed into.
+func TestPQRestoreIgnoresSpoofedRotated(t *testing.T) {
+	w, n, entries := restoreChain(t)
+	a := entries[0]
+	seed := phraseSeed(ownerPhrase)
+	other := phraseSeed(strings.Repeat("zoo ", 23) + "vote")
+	received := keysOf(t, seed, pq.Received, 0, 0)
+
+	evil := deployCode(t, n, acceptAll())
+	spoof := spoofRotated(t, n, a, evil, keysOf(t, other, pq.Own, 9, 0), received.SLH.Public())
+	given := deployAt(t, n, a, keysOf(t, other, pq.Own, 3, 0), lax(1, 1))
+	rotateTo(t, n, a, given, 0, keysOf(t, other, pq.Own, 3, 0), received, 0)
+
+	res, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase}, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, _ := w.pqAccounts()
+	if len(recs) != 1 || len(res.Accounts) != 1 {
+		t.Fatalf("restored %+v", recs)
+	}
+	if r := recs[0]; r.Branch != uint8(pq.Received) || r.Address != given.Hex() || r.State != PQDeployed || r.Address == spoof.Hex() {
+		t.Fatalf("received account %+v, want %s deployed (not the spoof %s)", r, given.Hex(), spoof.Hex())
+	}
+}
+
+// TestMergeRestoredKeepsOtherAddress: what a restore says of another
+// address never makes an account in the wallet watch-only nor changes
+// its keys.
+func TestMergeRestoredKeepsOtherAddress(t *testing.T) {
+	w, _ := newTestWallet(t)
+	if _, err := w.Create("Savings", testPassword); err != nil {
+		t.Fatal(err)
+	}
+	mine := testPQAccount("seed-1", 0)
+	mine.Branch, mine.State, mine.Generation = uint8(pq.Received), PQDeployed, 0
+	if err := w.addPQAccount(mine); err != nil {
+		t.Fatal(err)
+	}
+	other := mine
+	other.Address, other.State, other.ECDSASigner = util.Address{0x0b, 0xad}.Hex(), PQWatch, "0xbad"
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{other}, nil); err != nil {
+		t.Fatal(err)
+	}
+	other.State, other.Generation = PQDeployed, 3
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{other}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := w.pqAccounts()
+	if len(got) != 1 || got[0].State != PQDeployed || got[0].Address != mine.Address || got[0].ECDSASigner != mine.ECDSASigner || got[0].Generation != 0 {
+		t.Fatalf("after merging another address: %+v", got)
+	}
+	// The same address found watch-only still is
+	same := mine
+	same.State = PQWatch
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{same}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := w.pqAccounts(); got[0].State != PQWatch {
+		t.Fatalf("the same address found watch-only: %+v", got[0])
+	}
+}

@@ -228,7 +228,9 @@ function PQReplaceModal({
               ? t("pq.payments.cancelBody", { time })
               : t("pq.payments.speedUpTip", { amount: formatLax(target.intent.maxFeeWei ?? "0", 18) })}
           </p>
-          {!cancel && !canSpeedUp && <Notice tone="info">{t("pq.err.bumpTooHigh")}</Notice>}
+          {!cancel && !canSpeedUp && (
+            <Notice tone="info">{t(target?.intent.bumpReserve ? "pq.err.bumpReserve" : "pq.err.bumpTooHigh")}</Notice>
+          )}
           {error && <Notice tone="critical">{error}</Notice>}
         </ModalForm>
       )}

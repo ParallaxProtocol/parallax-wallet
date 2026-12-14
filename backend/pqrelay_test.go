@@ -37,8 +37,10 @@ type fakeRelayer struct {
 	fee   *big.Int
 	// What goes wrong: "noquote", "blackhole" (takes it, sends nothing,
 	// status pending), "dropped" (takes it, sends nothing, status
-	// dropped), "refuse" (quotes, refuses the submit)
+	// dropped), "refuse" (quotes, refuses the submit), "liar" (takes it,
+	// sends nothing, answers with the hash lie and status pending)
 	mode      string
+	lie       util.Hash
 	submitted []pq.SignedIntent
 }
 
@@ -104,6 +106,13 @@ func (f *fakeRelayer) submit(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 	if mode == "blackhole" || mode == "dropped" {
 		json.NewEncoder(w).Encode(pq.SubmitResponse{TxHash: crypto.Keccak256Hash(req.Data)})
+		return
+	}
+	if mode == "liar" {
+		f.mu.Lock()
+		lie := f.lie
+		f.mu.Unlock()
+		json.NewEncoder(w).Encode(pq.SubmitResponse{TxHash: lie})
 		return
 	}
 	g, _ := pq.GasFromIntent(&si.Intent)
@@ -269,6 +278,59 @@ func TestPQHandOff(t *testing.T) {
 	}
 	if len(next.taken()) != 1 {
 		t.Fatal("a dropped payment wasn't handed off at once")
+	}
+}
+
+// TestPQRelayerNamesAnotherTx: a service that answers with the hash of a
+// real transaction that isn't the payment's has failed for sure: passed
+// over at once when that transaction is known as it answers, handed off
+// as soon as it's seen after, without waiting 3 blocks (§8.5 step 3).
+func TestPQRelayerNamesAnotherTx(t *testing.T) {
+	w, n, v, _ := relayedPQ(t)
+	liar := newFakeRelayer(t, n, "liar")
+	good := newFakeRelayer(t, n, "good")
+	useRelayers(w, liar, good)
+
+	// Known already: the next service takes it in the same send
+	known := funderTx(t, n, pqFunder, &carol, big.NewInt(1), 21_000, nil)
+	n.Mine(known)
+	liar.lie = known.Hash()
+	liar.set("liar")
+	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if len(liar.taken()) != 1 || len(good.taken()) != 1 {
+		t.Fatalf("taken: liar %d, good %d", len(liar.taken()), len(good.taken()))
+	}
+	minePool(t, n)
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if balanceOf(t, n, bob.Hex()).Cmp(lax(1, 10)) != 0 {
+		t.Fatal("bob wasn't paid")
+	}
+
+	// Unknown when it answers, mined a block later: handed off then
+	later := funderTx(t, n, pqFunder, &carol, big.NewInt(1), 21_000, nil)
+	liar.mu.Lock()
+	liar.lie = later.Hash()
+	liar.mu.Unlock()
+	if _, err := w.PQSend(v.ID, dave.Hex(), lax(1, 10).String(), testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if len(liar.taken()) != 2 || len(good.taken()) != 1 {
+		t.Fatalf("taken: liar %d, good %d", len(liar.taken()), len(good.taken()))
+	}
+	n.Mine(later)
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if got := good.taken(); len(got) != 2 || got[1].Intent.Nonce.Uint64() != 1 {
+		t.Fatal("not handed to the next service a block after the false hash was seen")
+	}
+	minePool(t, n)
+	if balanceOf(t, n, dave.Hex()).Cmp(lax(1, 10)) != 0 {
+		t.Fatal("dave wasn't paid")
 	}
 }
 

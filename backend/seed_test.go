@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
 	"github.com/btcsuite/btcd/btcutil/hdkeychain"
 	"github.com/btcsuite/btcd/chaincfg"
@@ -474,5 +475,80 @@ func TestCreateSeedWords(t *testing.T) {
 	acc2, err := w.CreateSeedWords("", strings.Join(other, " "), "", testPassword, true)
 	if err != nil || !acc2.BackedUp {
 		t.Fatalf("confirmed CreateSeedWords = %+v, %v", acc2, err)
+	}
+}
+
+// TestPQLegPathsReserved: Ledger Live accounts 98 to 100 are the ECDSA legs
+// of a phrase's first quantum-safe account on each chain (spec §6.2): a
+// scan lists them Reserved and a pick of one is refused, unless one used
+// under a phrase that owns none (spec §10.4).
+func TestPQLegPathsReserved(t *testing.T) {
+	for _, chainID := range []uint64{pq.MainnetChainID, pq.TestnetChainID, 1337} {
+		leg, err := pq.ECDSALegPath(chainID, pq.Own, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for n := uint32(0); n <= maxSeedIndex; n++ {
+			if p, _ := schemePath(SchemeLedgerLive, n); p.String() == leg.String() {
+				found = pqLegPath(SchemeLedgerLive, n)
+			}
+		}
+		if !found {
+			t.Errorf("chain %d: the leg %s isn't a reserved Ledger Live path", chainID, leg)
+		}
+	}
+	for n := uint32(0); n <= maxSeedIndex; n++ {
+		want := n >= 98 && n <= 100
+		if got := pqLegPath(SchemeLedgerLive, n); got != want {
+			t.Errorf("pqLegPath(ledgerlive, %d) = %v", n, got)
+		}
+		if pqLegPath(SchemeStandard, n) || pqLegPath(SchemeLegacy, n) {
+			t.Errorf("index %d of another scheme is a leg path", n)
+		}
+	}
+	// A used one stays under a phrase that owns none, not under one that does
+	if legReserved(SchemeLedgerLive, 100, false, true) || !legReserved(SchemeLedgerLive, 100, true, true) ||
+		!legReserved(SchemeLedgerLive, 99, false, false) || legReserved(SchemeLedgerLive, 97, true, false) {
+		t.Fatal("legReserved")
+	}
+
+	w, _ := newTestWallet(t)
+	w.node = &NodeController{cfg: &ConfigStore{cfg: defaultGUIConfig()}} // stopped: nothing reads as used
+	live, err := w.ScanSeed(devPhrase, "", SchemeLedgerLive, 96, 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range live {
+		if c.Reserved != (c.Index >= 98 && c.Index <= 100) {
+			t.Errorf("typed phrase candidate %d reserved = %v", c.Index, c.Reserved)
+		}
+	}
+	if _, err := w.ImportSeed("", devPhrase, "", testPassword, []SeedPick{{Scheme: SchemeLedgerLive, Index: 100}}); !errors.Is(err, ErrPQLegPath) {
+		t.Fatalf("importing Ledger Live 100 = %v, want ErrPQLegPath", err)
+	}
+	if ErrorCode(ErrPQLegPath) != "wallet.err.pqLegPath" {
+		t.Fatal("no error code")
+	}
+	acc, err := w.ImportSeed("", devPhrase, "", testPassword, []SeedPick{{Scheme: SchemeLedgerLive, Index: 97}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Once the phrase owns quantum-safe accounts, even a used one is kept
+	w.pq.owners.Store(&map[string]bool{acc.SeedID: true})
+	found, err := w.ScanWalletSeed(acc.SeedID, testPassword, SchemeLedgerLive, 98, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range found {
+		if c.Reserved != (c.Index <= 100) {
+			t.Errorf("wallet phrase candidate %d reserved = %v", c.Index, c.Reserved)
+		}
+	}
+	if _, err := w.AddSeedAccounts(acc.SeedID, testPassword, []SeedPick{{Scheme: SchemeLedgerLive, Index: 101}, {Scheme: SchemeLedgerLive, Index: 98}}); !errors.Is(err, ErrPQLegPath) {
+		t.Fatalf("adding Ledger Live 98 = %v, want ErrPQLegPath", err)
+	}
+	if len(w.Info().Accounts) != 1 {
+		t.Fatal("a refused pick added accounts")
 	}
 }

@@ -448,3 +448,30 @@ func TestHardwareScansWait(t *testing.T) {
 		}
 	}
 }
+
+// TestHardwareLegPathsNotReserved: a device can't sign quantum-safe
+// intents, so its Ledger Live accounts 98 to 100 scan and add as any other.
+func TestHardwareLegPathsNotReserved(t *testing.T) {
+	hub := withFakeHub(t)
+	w, _ := newTestWallet(t)
+	dev := newFakeDevice(1)
+	hub.plug(dev)
+	if s := deviceState(t, w); s != hwReady {
+		t.Fatalf("state %q, want %q", s, hwReady)
+	}
+	found, err := w.HardwareScan(dev.URL().String(), SchemeLedgerLive, 97, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range found {
+		if c.Reserved {
+			t.Errorf("candidate %d reserved", c.Index)
+		}
+	}
+	if _, err := w.AddHardwareAccounts(dev.URL().String(), []SeedPick{{Scheme: SchemeLedgerLive, Index: 99}}); err != nil {
+		t.Fatalf("adding Ledger Live 99: %v", err)
+	}
+	if len(w.Info().Accounts) != 1 {
+		t.Fatal("Ledger Live 99 wasn't added")
+	}
+}

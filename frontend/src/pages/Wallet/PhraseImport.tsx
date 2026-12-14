@@ -25,12 +25,12 @@ export const PHRASE_LENGTHS = [12, 15, 18, 21, 24];
 // first account, and must read as one choice in both lists
 export const pickKey = (c: { address: string }) => c.address;
 
-/** picksOf lists the picked accounts in a stable order (by scheme, then index), each address once. */
+/** picksOf lists the picked accounts in a stable order (by scheme, then index), each address once; reserved ones never. */
 export function picksOf(found: Found, picked: Set<string>): SeedPick[] {
   const seen = new Set<string>();
   return SCHEMES.flatMap((scheme) =>
     found[scheme]
-      .filter((c) => picked.has(pickKey(c)) && !seen.has(c.address) && seen.add(c.address))
+      .filter((c) => !c.reserved && picked.has(pickKey(c)) && !seen.has(c.address) && seen.add(c.address))
       .map((c) => ({ scheme, index: c.index })),
   );
 }
@@ -132,14 +132,14 @@ function Candidate({ c, picked, onToggle }: { c: SeedCandidate; picked: boolean;
   return (
     <label
       className={`flex items-center gap-3 px-4 py-2.5 transition-colors ${
-        c.inWallet ? "opacity-50" : "cursor-pointer hover:bg-hover"
-      } ${picked ? "bg-brand-muted/40" : ""}`}
+        c.inWallet || c.reserved ? "opacity-50" : "cursor-pointer hover:bg-hover"
+      } ${picked && !c.reserved ? "bg-brand-muted/40" : ""}`}
     >
       <input
         type="checkbox"
         className="size-3.5 cursor-pointer accent-[var(--brand-fill)]"
-        checked={picked || c.inWallet}
-        disabled={c.inWallet}
+        checked={(picked && !c.reserved) || c.inWallet}
+        disabled={c.inWallet || c.reserved}
         onChange={onToggle}
       />
       <AddressAvatar address={c.address} size={28} />
@@ -148,6 +148,9 @@ function Candidate({ c, picked, onToggle }: { c: SeedCandidate; picked: boolean;
           <span className="font-mono text-sm">{shortHex(c.address, 10, 8)}</span>
           {c.used && <Pill tone="brand">{t("wallet.import.used")}</Pill>}
           {c.inWallet && <span className="text-xs text-muted-foreground">{t("wallet.import.inWallet")}</span>}
+          {c.reserved && !c.inWallet && (
+            <span className="text-xs text-muted-foreground">{t("wallet.import.reserved")}</span>
+          )}
         </span>
         <span className="text-xs text-muted-foreground" title={c.path}>
           {t("wallet.find.account", { n: formatInt(c.index + 1) })}

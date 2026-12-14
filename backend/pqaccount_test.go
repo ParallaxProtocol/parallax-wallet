@@ -265,6 +265,61 @@ func TestPQActivateFromAccount(t *testing.T) {
 	}
 }
 
+// TestPQAdoptsDeployed: an account someone else deployed and moved the
+// nonce of (with the leaked intents of a dry run that went to their node,
+// here a rotation of its own phrase's) isn't dry-run at its activation,
+// which would fail every time: it's brought up to date as a restore does,
+// nothing sent. One deployed before it's made is made deployed.
+func TestPQAdoptsDeployed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("makes and checks SLH-DSA keys")
+	}
+	w, n := pqWallet(t)
+	acc, err := w.ImportPrivateKey("", hex.EncodeToString(crypto.FromECDSA(pqFunder)), testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.pq.mu.Lock()
+	w.keyMu.Lock()
+	seedID, err := w.storeOwnerSeed(ownerPhrase, "", testPassword, true)
+	w.keyMu.Unlock()
+	w.pq.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := w.PQCreate(PQCreateRequest{SeedID: seedID}, testPassword)
+	if err != nil || view.State != PQCreated {
+		t.Fatalf("PQCreate = %+v, %v", view, err)
+	}
+	entry := pqTestEntry(t)
+	seed := phraseSeed(ownerPhrase)
+	account := deployAt(t, n, entry, keysOf(t, seed, pq.Own, 0, 0), lax(1, 100))
+	if account.Hex() != view.Address {
+		t.Fatalf("deployed %s, the wallet has %s", account.Hex(), view.Address)
+	}
+	rotateTo(t, n, entry, account, 0, keysOf(t, seed, pq.Own, 0, 0), keysOf(t, seed, pq.Own, 0, 1), 1)
+
+	before := balanceOf(t, n, acc.Address)
+	if _, err := w.PQActivateFrom(view.ID, acc.Address, lax(2, 100).String(), testPassword); !errors.Is(err, ErrPQAlreadyActive) {
+		t.Fatalf("activating a deployed account: %v, want ErrPQAlreadyActive", err)
+	}
+	if len(n.Prl.TxPool().Pending(false)) != 0 || balanceOf(t, n, acc.Address).Cmp(before) != 0 {
+		t.Fatal("an activation of a deployed account sent something")
+	}
+	recs, _ := w.pqAccounts()
+	if a := recs[0]; a.State != PQDeployed || a.Generation != 1 || a.Restore != RestoreCancel || a.DeployedBlock == 0 ||
+		a.ECDSASigner != keysOf(t, seed, pq.Own, 0, 1).LegAddress().Hex() {
+		t.Fatalf("after the activation found it deployed: %+v", a)
+	}
+
+	// Deployed before it's made: made deployed, with no dry run
+	next := deployAt(t, n, entry, keysOf(t, seed, pq.Own, 1, 0), lax(1, 100))
+	second, err := w.PQCreate(PQCreateRequest{SeedID: seedID}, testPassword)
+	if err != nil || second.Index != 1 || second.Address != next.Hex() || second.State != PQDeployed {
+		t.Fatalf("second account: %+v, %v", second, err)
+	}
+}
+
 // TestPQCreateFailsCleanly: an account whose checks fail leaves nothing
 // behind, neither the account nor its new phrase (implementation plan
 // §4.3).

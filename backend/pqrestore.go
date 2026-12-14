@@ -17,6 +17,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2"
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
 	"github.com/ParallaxProtocol/parallax/v2/logging"
+	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
 	"github.com/ParallaxProtocol/parallax/v2/rpc/client"
 	"github.com/ParallaxProtocol/parallax/v2/util"
 	"github.com/awnumar/memguard"
@@ -354,7 +355,12 @@ func (s *restoreScan) newest() pq.Deployment {
 }
 
 // receivedAt looks for received account r: a Rotated event naming its
-// generation-0 SLH-DSA key, from an account of a listed entry.
+// generation-0 SLH-DSA key and ECDSA leg, with a listed entry's verifier,
+// from an account with that entry's code. Rotated alone proves nothing:
+// any account can rotate to a key it doesn't hold, through a verifier
+// that accepts anything and with no ECDSA leg. Naming the leg takes the
+// leg's signature, which only the phrase gives. Of several, the newest
+// that still has the key is taken, else the newest.
 func (s *restoreScan) receivedAt(seed []byte, r uint32) (found, bool, error) {
 	material, err := pq.SLHSeed(seed, s.chainID, pq.Received, r, 0)
 	if err != nil {
@@ -365,24 +371,81 @@ func (s *restoreScan) receivedAt(seed []byte, r uint32) (found, bool, error) {
 	if err != nil {
 		return found{}, false, err
 	}
-	hash := crypto.Keccak256Hash(key.Public())
+	pk := key.Public()
+	hash := crypto.Keccak256Hash(pk)
 	key.Wipe()
+	legPath, err := pq.ECDSALegPath(s.chainID, pq.Received, r, 0)
+	if err != nil {
+		return found{}, false, err
+	}
+	legKey, err := pq.DeriveECDSA(seed, legPath)
+	if err != nil {
+		return found{}, false, err
+	}
+	leg := crypto.PubkeyToAddress(legKey.PublicKey)
+	zeroPrivateKey(legKey)
 	logs, err := s.ec.FilterLogs(s.ctx, parallax.FilterQuery{
 		FromBlock: big.NewInt(0),
-		Topics:    [][]util.Hash{{pq.AccountABI.Events["Rotated"].ID}, {hash}},
+		Topics:    [][]util.Hash{{pq.AccountABI.Events["Rotated"].ID}, {hash}, {util.BytesToHash(leg.Bytes())}},
 	})
 	if err != nil {
 		return found{}, false, err
 	}
-	for _, l := range logs {
-		code, err := s.ec.CodeAt(s.ctx, l.Address, nil)
+	var newest *found
+	for i := len(logs) - 1; i >= 0; i-- {
+		f, ok, err := s.receivedLog(logs[i], r, pk, leg)
 		if err != nil {
 			return found{}, false, err
 		}
-		for _, e := range s.entries {
-			if e.IsAccountCode(code) {
-				return found{branch: pq.Received, index: r, entry: e, address: l.Address, deployed: true}, true, nil
+		if !ok {
+			continue
+		}
+		if newest == nil {
+			newest = &f
+		}
+		data, _ := pq.AccountABI.Pack("signer")
+		ret, err := s.caller.Call(s.ctx, pq.CallMsg{To: f.address, Data: data}, nil)
+		if err != nil {
+			return found{}, false, err
+		}
+		if signer, err := pq.UnpackSigner(ret); err == nil && signer.ECDSASigner == leg && bytes.Equal(signer.PQKey, pk) {
+			return f, true, nil
+		}
+	}
+	if newest == nil {
+		return found{}, false, nil
+	}
+	return *newest, true, nil
+}
+
+// receivedLog checks one Rotated log receivedAt found: emitted with the
+// key pk and leg it filtered on, a listed entry's verifier, by an account
+// with that entry's code.
+func (s *restoreScan) receivedLog(l types.Log, r uint32, pk []byte, leg util.Address) (found, bool, error) {
+	if len(l.Topics) != 3 || l.Topics[2] != util.BytesToHash(leg.Bytes()) {
+		return found{}, false, nil
+	}
+	vals, err := pq.AccountABI.Unpack("Rotated", l.Data)
+	if err != nil || len(vals) != 3 {
+		return found{}, false, nil
+	}
+	verifier, ok1 := vals[0].(util.Address)
+	key, ok2 := vals[1].([]byte)
+	if !ok1 || !ok2 || !bytes.Equal(key, pk) {
+		return found{}, false, nil
+	}
+	var code []byte
+	for _, e := range s.entries {
+		if e.Verifier != verifier {
+			continue
+		}
+		if code == nil {
+			if code, err = s.ec.CodeAt(s.ctx, l.Address, nil); err != nil {
+				return found{}, false, err
 			}
+		}
+		if e.IsAccountCode(code) {
+			return found{branch: pq.Received, index: r, entry: e, address: l.Address, deployed: true}, true, nil
 		}
 	}
 	return found{}, false, nil
@@ -545,6 +608,12 @@ func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount, names []stri
 		res.Known++
 		if a.State == PQCreated && rec.State != PQCreated {
 			a.State, a.DeployedBlock, a.Address, a.Factory = rec.State, rec.DeployedBlock, rec.Address, rec.Factory
+		}
+		// What the chain says of another address never changes this one's
+		// keys, nor makes it watch-only
+		if !strings.EqualFold(a.Address, rec.Address) {
+			res.Accounts = append(res.Accounts, w.pqView(*a, nil))
+			continue
 		}
 		if rec.State == PQWatch {
 			a.State = PQWatch

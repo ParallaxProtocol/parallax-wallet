@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
 	"github.com/ParallaxProtocol/parallax/v2/logging"
 	"github.com/ParallaxProtocol/parallax/v2/util"
@@ -47,6 +48,9 @@ var (
 	ErrLongPassphrase = errors.New("wallet: the passphrase is too long")
 	// ErrAccountsInWallet: every account picked is in the wallet already
 	ErrAccountsInWallet = errors.New("wallet: the accounts picked are already in the wallet")
+	// ErrPQLegPath: a Ledger Live account picked is at the path of a
+	// quantum-safe account's ECDSA leg (pqLegPath)
+	ErrPQLegPath = errors.New("wallet: Ledger Live accounts 98 to 100 are kept for the second key of quantum-safe accounts")
 )
 
 const (
@@ -111,6 +115,9 @@ type SeedCandidate struct {
 	Nonce      uint64 `json:"nonce"`
 	Used       bool   `json:"used"` // it holds LAX or has sent a transaction
 	InWallet   bool   `json:"inWallet"`
+	// Reserved: it is at a quantum-safe account's ECDSA leg path, and
+	// can't be picked (legReserved)
+	Reserved bool `json:"reserved,omitempty"`
 }
 
 // seedMeta is what the wallet keeps of a phrase in wallet.json: nothing
@@ -155,6 +162,85 @@ func schemePath(scheme string, index uint32) (wallet.DerivationPath, error) {
 		return p, nil
 	}
 	return nil, fmt.Errorf("wallet: unknown derivation scheme %q", scheme)
+}
+
+// pqLegPath reports whether account index under scheme is at the path of a
+// quantum-safe account's ECDSA leg on some chain: Ledger Live's
+// m/44'/60'/n'/0/0 for n in {98, 99, 100} is m/44'/60'/A'/0/0, the leg of
+// a phrase's first quantum-safe account (spec §6.2). Used as a plain
+// account, its key would sign what a dApp asks, a typed-data request with
+// the leg's own signature for any intent of that account among them.
+func pqLegPath(scheme string, index uint32) bool {
+	if scheme != SchemeLedgerLive {
+		return false
+	}
+	path, err := schemePath(scheme, index)
+	if err != nil {
+		return false
+	}
+	// Chain 0 stands for every chain but mainnet and testnet
+	for _, chainID := range []uint64{pq.MainnetChainID, pq.TestnetChainID, 0} {
+		if leg, err := pq.ECDSALegPath(chainID, pq.Own, 0, 0); err == nil && leg.String() == path.String() {
+			return true
+		}
+	}
+	return false
+}
+
+// legReserved reports whether a scan leaves out the account index under
+// scheme, and a pick of it is refused (spec §10.4): at an ECDSA leg's path,
+// under a phrase that owns quantum-safe accounts, or that nothing was ever
+// done with, so it isn't started on as a plain account before the phrase
+// makes one. A used one under a phrase that owns none stays, to be brought
+// in as what it is.
+func legReserved(scheme string, index uint32, ownsPQ, used bool) bool {
+	return pqLegPath(scheme, index) && (ownsPQ || !used)
+}
+
+// headReader is what the scans read of the chain's head state.
+type headReader interface {
+	GetBalance(util.Address) *big.Int
+	GetNonce(util.Address) uint64
+}
+
+// headState is the node's head state, nil while stopped or snap syncing.
+func (w *Wallet) headState() headReader {
+	if w.node != nil {
+		if prl := w.node.Parallax(); prl != nil {
+			if st, err := prl.BlockChain().State(); err == nil {
+				return st
+			}
+		}
+	}
+	return nil
+}
+
+// refuseLegPicks refuses picks that legReserved leaves out, addrOf telling
+// the address of the i-th pick. One whose use can't be read (the node
+// stopped) is refused, as the scan showed it.
+func (w *Wallet) refuseLegPicks(picks []SeedPick, ownsPQ bool, addrOf func(i int) (util.Address, error)) error {
+	var st headReader
+	for i, p := range picks {
+		if !pqLegPath(p.Scheme, p.Index) {
+			continue
+		}
+		if ownsPQ {
+			return ErrPQLegPath
+		}
+		addr, err := addrOf(i)
+		if err != nil {
+			return err
+		}
+		if st == nil {
+			if st = w.headState(); st == nil {
+				return ErrPQLegPath
+			}
+		}
+		if legReserved(p.Scheme, p.Index, false, st.GetBalance(addr).Sign() > 0 || st.GetNonce(addr) > 0) {
+			return ErrPQLegPath
+		}
+	}
+	return nil
 }
 
 // standardIndex reports the index of a path under the standard scheme.
@@ -227,7 +313,9 @@ func (w *Wallet) ScanSeed(words, passphrase, scheme string, from, count uint32) 
 	if passphrase, err = normPassphrase(passphrase); err != nil {
 		return nil, err
 	}
-	return w.scan(entropy, passphrase, scheme, from, count)
+	// A phrase the wallet holds is scanned by ScanWalletSeed: one typed
+	// here is new to it, and owns no quantum-safe accounts it knows of
+	return w.scan(entropy, passphrase, scheme, from, count, false)
 }
 
 // ScanWalletSeed is ScanSeed for a phrase the wallet holds, once the
@@ -252,35 +340,26 @@ func (w *Wallet) ScanWalletSeed(seedID, password, scheme string, from, count uin
 	}
 	defer clear(entropy)
 	defer clear(pass)
-	return w.scan(entropy, string(pass), scheme, from, count)
+	return w.scan(entropy, string(pass), scheme, from, count, w.ownsPQ(seedID))
 }
 
 // scan is ScanSeed once the phrase is read: its entropy, and its
-// passphrase normalised.
-func (w *Wallet) scan(entropy []byte, passphrase, scheme string, from, count uint32) ([]SeedCandidate, error) {
-	return w.candidates(scheme, from, count, func(path wallet.DerivationPath) (string, error) {
+// passphrase normalised. ownsPQ: the phrase owns quantum-safe accounts.
+func (w *Wallet) scan(entropy []byte, passphrase, scheme string, from, count uint32, ownsPQ bool) ([]SeedCandidate, error) {
+	return w.candidates(scheme, from, count, ownsPQ, func(path wallet.DerivationPath) (string, error) {
 		return deriveAddress(entropy, passphrase, path)
 	})
 }
 
 // candidates lists count accounts under scheme from index from, each's
 // address told by derive (from a phrase, or on a hardware wallet), with
-// what it holds at the chain head.
-func (w *Wallet) candidates(scheme string, from, count uint32, derive func(wallet.DerivationPath) (string, error)) ([]SeedCandidate, error) {
+// what it holds at the chain head. Those at an ECDSA leg's path that
+// legReserved leaves out are listed Reserved, so the list keeps its
+// indexes; ownsPQ: the phrase owns quantum-safe accounts.
+func (w *Wallet) candidates(scheme string, from, count uint32, ownsPQ bool, derive func(wallet.DerivationPath) (string, error)) ([]SeedCandidate, error) {
 	// The head state, if the node has one: missing while stopped or snap
 	// syncing, when the scan shows addresses only
-	type reader interface {
-		GetBalance(util.Address) *big.Int
-		GetNonce(util.Address) uint64
-	}
-	var state reader
-	if w.node != nil {
-		if prl := w.node.Parallax(); prl != nil {
-			if st, err := prl.BlockChain().State(); err == nil {
-				state = st
-			}
-		}
-	}
+	state := w.headState()
 
 	out := make([]SeedCandidate, 0, count)
 	for i := from; i < from+count; i++ {
@@ -300,6 +379,7 @@ func (w *Wallet) candidates(scheme string, from, count uint32, derive func(walle
 			c.Nonce = state.GetNonce(addr)
 			c.Used = bal.Sign() > 0 || c.Nonce > 0
 		}
+		c.Reserved = legReserved(scheme, i, ownsPQ, c.Used)
 		out = append(out, c)
 	}
 	return out, nil
@@ -430,6 +510,12 @@ func (w *Wallet) ImportSeed(name, mnemonic, passphrase, password string, picks [
 	// The name given goes to the first, before any its pick has
 	if name != "" {
 		names[0] = name
+	}
+	if err := w.refuseLegPicks(picks, false, func(i int) (util.Address, error) {
+		addr, err := deriveAddress(entropy, passphrase, paths[i])
+		return util.HexToAddress(addr), err
+	}); err != nil {
+		return WalletAccount{}, err
 	}
 
 	w.keyMu.Lock()
@@ -674,6 +760,12 @@ func (w *Wallet) AddSeedAccounts(seedID, password string, picks []SeedPick) (Wal
 	}
 	defer clear(entropy)
 	defer clear(pass)
+	if err := w.refuseLegPicks(picks, w.ownsPQ(seedID), func(i int) (util.Address, error) {
+		addr, err := deriveAddress(entropy, string(pass), paths[i])
+		return util.HexToAddress(addr), err
+	}); err != nil {
+		return WalletAccount{}, err
+	}
 
 	w.mu.Lock()
 	next := w.meta.Seeds[seedID].Next

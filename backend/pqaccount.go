@@ -43,6 +43,9 @@ var (
 	ErrPQNotDeployed  = errors.New("wallet: the quantum-safe account isn't activated yet")
 	ErrPQActivation   = errors.New("wallet: an activation pays at least 0.01 LAX")
 	ErrPQCreateRaced  = errors.New("wallet: that account was added while this one was checked: try again")
+	// ErrPQAlreadyActive: an activation found the account deployed already
+	// (adoptDeployed), and brought its record up to date instead
+	ErrPQAlreadyActive = errors.New("wallet: the quantum-safe account is active on the chain already")
 )
 
 // How many unused accounts may come in a row: restore's gap (spec §6.2,
@@ -339,12 +342,25 @@ func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, 
 		return PQAccountView{}, err
 	}
 	w.createProgress(PQCreateProgress{Stage: "dryRun"})
-	if err := pq.PreDeployDryRun(ctx, caller, &entry, keys.AccountKeys, chainID, big.NewInt(0), gasAddr, price, now); err != nil {
-		return PQAccountView{}, err
-	}
 	account, err := entry.Predict(keys.SLH.Public(), keys.LegAddress(), big.NewInt(0))
 	if err != nil {
 		return PQAccountView{}, err
+	}
+	rec := pqAccount{
+		Address: account.Hex(), Name: name, ChainID: chainID.Uint64(), Branch: uint8(pq.Own),
+		Index: index, Generation: 0, Factory: entry.Factory.Hex(), Verifier: entry.Verifier.Hex(),
+		PQKey: keys.SLH.Public(), ECDSASigner: keys.LegAddress().Hex(), GasKey: gasAddr.Hex(),
+		State: PQCreated, Created: now.Unix(), Settings: pqSettings{FeeReserve: true},
+	}
+	// Deployed already (the phrase used elsewhere, or someone ran the
+	// deployAndFund an earlier dry run showed its node): its nonce has
+	// moved, so the dry run's intents can't run; checked as it is instead
+	if deployed, err := w.adoptIfDeployed(ctx, ec, caller, chainID, entry, seed.Bytes(), &rec, price); err != nil {
+		return PQAccountView{}, err
+	} else if !deployed {
+		if err := pq.PreDeployDryRun(ctx, caller, &entry, keys.AccountKeys, chainID, big.NewInt(0), gasAddr, price, now); err != nil {
+			return PQAccountView{}, err
+		}
 	}
 
 	// Everything passed: the phrase, then the account, unless its number
@@ -368,12 +384,7 @@ func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, 
 			return PQAccountView{}, err
 		}
 	}
-	rec := pqAccount{
-		Address: account.Hex(), Name: name, SeedID: seedID, ChainID: chainID.Uint64(), Branch: uint8(pq.Own),
-		Index: index, Generation: 0, Factory: entry.Factory.Hex(), Verifier: entry.Verifier.Hex(),
-		PQKey: keys.SLH.Public(), ECDSASigner: keys.LegAddress().Hex(), GasKey: gasAddr.Hex(),
-		State: PQCreated, Created: now.Unix(), Added: nextAdded(), Settings: pqSettings{FeeReserve: true},
-	}
+	rec.SeedID, rec.Added = seedID, nextAdded()
 	for _, a := range store.Accounts {
 		if strings.EqualFold(a.Address, rec.Address) {
 			return PQAccountView{}, fmt.Errorf("%w: %s", ErrAccountExists, rec.Address)
@@ -613,6 +624,43 @@ func (w *Wallet) refreshAccount(ctx context.Context, ec *client.Client, caller p
 	return nil
 }
 
+// adoptIfDeployed checks whether account a, not yet activated by this
+// wallet, has genuine account code at its address already, and if so
+// brings its record up to date as a restore does (resolve): its keys
+// from signer(), the generation the phrase has them at, watch-only when
+// it has none; anything signed elsewhere cancelled before a payment
+// (RestoreCancel). One with the phrase's keys must pass the deployed
+// account's check (PostDeployCheck), which runs on a nonce no real
+// account reaches, before it is kept. It reports whether it was deployed.
+func (w *Wallet) adoptIfDeployed(ctx context.Context, ec *client.Client, caller pq.Caller, chainID *big.Int, entry pq.Deployment, seed []byte, a *pqAccount, price *big.Int) (bool, error) {
+	account := util.HexToAddress(a.Address)
+	code, err := ec.CodeAt(ctx, account, nil)
+	if err != nil {
+		return false, err
+	}
+	if !entry.IsAccountCode(code) {
+		return false, nil
+	}
+	s := &restoreScan{ctx: ctx, ec: ec, caller: caller, chainID: chainID.Uint64(), entries: []pq.Deployment{entry}, w: w}
+	got, err := s.resolve(seed, found{branch: pq.Branch(a.Branch), index: a.Index, entry: entry, address: account, deployed: true})
+	if err != nil {
+		return false, err
+	}
+	if got.State == PQDeployed {
+		k, err := derivePQKeys(seed, a.ChainID, pq.Branch(a.Branch), a.Index, got.Generation)
+		if err != nil {
+			return false, err
+		}
+		defer k.wipe()
+		if err := pq.PostDeployCheck(ctx, caller, account, k.AccountKeys, chainID, crypto.PubkeyToAddress(k.Gas.PublicKey), price, time.Now()); err != nil {
+			return false, err
+		}
+	}
+	a.State, a.Restore, a.DeployedBlock, a.DeployTx = got.State, got.Restore, got.DeployedBlock, ""
+	a.Generation, a.PQKey, a.ECDSASigner, a.Verifier = got.Generation, got.PQKey, got.ECDSASigner, got.Verifier
+	return true, nil
+}
+
 // valueForwardGas bounds what deployAndFund's forwarding of its value
 // adds: a value call to the warm account (9,000) and its receive().
 const valueForwardGas = 15_000
@@ -700,6 +748,25 @@ func (w *Wallet) PQActivateFrom(id, from, amountWei, password string) (SentTx, e
 	entry, err := w.pqEntry(a)
 	if err != nil {
 		return SentTx{}, err
+	}
+	// Deployed already, by the phrase elsewhere or by whoever ran what a
+	// dry run showed its node: its nonce has moved past the dry run's
+	// intents, which would fail it every time. Brought up to date as a
+	// restore would, with nothing sent
+	var deployed bool
+	err = w.withSeed(a.SeedID, password, func(seed []byte) error {
+		deployed, err = w.adoptIfDeployed(ctx, ec, caller, chainID, entry, seed, a, price)
+		return err
+	})
+	if err != nil {
+		return SentTx{}, err
+	}
+	if deployed {
+		if err := w.savePQLocked(store); err != nil {
+			return SentTx{}, err
+		}
+		logging.Info("A quantum-safe account to activate is deployed already", "index", a.Index, "state", a.State)
+		return SentTx{}, ErrPQAlreadyActive
 	}
 	cost, err := w.activationCost(ctx, ec, &entry, a, acc.Address, price)
 	if err != nil {

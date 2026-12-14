@@ -80,6 +80,8 @@ const ptBR: Dict = {
   "pq.err.noFunds": "A conta não tem o suficiente para este pagamento e sua taxa.",
   "pq.err.notWaiting": "Esse pagamento não está mais aguardando um bloco.",
   "pq.err.bumpTooHigh": "Uma taxa maior passaria do limite com que este pagamento foi assinado.",
+  "pq.err.bumpReserve":
+    "A reserva de taxas da conta não tem o suficiente para pagar uma taxa maior por este pagamento.",
   "pq.err.simulation": "Este pagamento falharia, então não foi enviado. Nada foi gasto.",
   "pq.err.unknownQueue": "Não há esse pagamento na fila.",
   "pq.title": "Contas à prova quântica",
@@ -162,6 +164,7 @@ const ptBR: Dict = {
     "Um pagamento desta conta ainda não está em um bloco. Espere por ele, ou cancele-o, e depois remova a conta.",
   "pq.err.notDeployed": "Esta conta à prova quântica ainda não foi ativada.",
   "pq.err.activation": "Uma ativação paga pelo menos 0,01 LAX.",
+  "pq.err.alreadyActive": "Esta conta já está ativa na rede, então nada foi enviado. Ela foi atualizada.",
   "pq.err.unknown": "Não há essa conta à prova quântica nesta carteira.",
   "pq.err.checks":
     "Não conseguimos confirmar que sua nova conta funciona, então nada foi criado. Nenhum fundo foi tocado.",
@@ -1206,6 +1209,7 @@ const ptBR: Dict = {
     "Conecte-se e deixe a carteira sincronizar para ver o saldo de cada conta e quais já foram usadas.",
   "wallet.import.used": "Usada",
   "wallet.import.inWallet": "Já está na carteira",
+  "wallet.import.reserved": "Reservada para contas à prova de computação quântica",
   "wallet.import.more": "Mostrar mais",
   "wallet.import.picked": "Selecionadas: {n}",
   "wallet.import.keyDesc": "A chave bruta da conta: 64 caracteres hexadecimais.",
@@ -1279,6 +1283,8 @@ const ptBR: Dict = {
   "wallet.find.account": "Conta {n}",
   "wallet.find.accountsDesc": "As que já foram usadas vêm selecionadas; as que já estão na carteira aparecem marcadas.",
   "wallet.err.accountsInWallet": "As contas escolhidas já estão na carteira.",
+  "wallet.err.pqLegPath":
+    "As contas 98 a 100 do Ledger Live são reservadas para a segunda chave das contas à prova de computação quântica. Escolha outra conta.",
   "wallet.accounts.show": "Mostrar {name}",
   "wallet.accounts.rename": "Renomear",
   "wallet.accounts.noBackup": "Sem backup",

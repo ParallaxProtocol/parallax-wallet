@@ -4,11 +4,13 @@
 package backend
 
 import (
+	"context"
 	"encoding/hex"
 	"errors"
 	"math/big"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ParallaxProtocol/parallax-wallet/backend/berlintest"
 	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
@@ -458,4 +460,195 @@ func TestQuoteToOwnPQAccount(t *testing.T) {
 	if q, _ := w.Quote(acc.Address, util.Address{0x9e, 0x02}.Hex(), "1", ""); q.GasLimit != 21_000 {
 		t.Fatalf("a stranger's address got %d gas", q.GasLimit)
 	}
+}
+
+// gasKeyTx signs a transaction from the test account's gas key, as
+// someone else holding its key would.
+func gasKeyTx(t *testing.T, nonce uint64, to util.Address, value *big.Int, price *big.Int) *types.Transaction {
+	t.Helper()
+	seed, _ := pq.SeedFromMnemonic(ownerPhrase, "")
+	p, _ := pq.GasKeyPath(2110, pq.Own, 0)
+	gk, err := pq.DeriveECDSA(seed, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := types.SignTx(types.NewTransaction(nonce, to, value, 21_000, price, nil), types.LatestSignerForChainID(big.NewInt(2110)), gk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tx
+}
+
+// TestPQSpeedUpAfterItsBlock: a speed-up of a payment already in a block,
+// before the engine has seen it, is refused by the node as nonce too low;
+// the payment stays kept and is followed to its block, not forgotten.
+func TestPQSpeedUpAfterItsBlock(t *testing.T) {
+	w, n, v, _ := deployedPQ(t)
+	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	minePool(t, n)
+	if _, err := w.PQSpeedUp(v.ID, sent.Nonce, testPassword); !errors.Is(err, ErrPQNotWaiting) {
+		t.Fatalf("speed-up of a mined payment: %v", err)
+	}
+	in, _ := intentsOf(t, w, v.ID)
+	if len(in) != 1 || in[0].TxHash != sent.Hash || len(in[0].Calls) != 1 {
+		t.Fatalf("the refused speed-up changed what's kept: %+v", in)
+	}
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if in, _ := intentsOf(t, w, v.ID); len(in) != 1 || in[0].State != IntentMined || !in[0].Success || in[0].Calls[0].To != bob.Hex() {
+		t.Fatalf("after its block: %+v", in)
+	}
+}
+
+// TestPQSpeedUpGasKeyShort: a gas key holding the payment's cost but not a
+// faster one's isn't offered a speed-up, and one asked anyway is refused
+// before anything is sent: the payment waits as it was.
+func TestPQSpeedUpGasKeyShort(t *testing.T) {
+	w, n, v, rec := deployedPQ(t)
+	// The payment's gas, as sendQueue will price it
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	sc, done, err := w.newPQSendContext(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := w.pqEntry(&rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := w.build(sc, &rec, &entry, 0, []pq.Call{{Target: bob, Value: lax(1, 10)}}, new(big.Int), time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned), routeA(&rec))
+	done()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The gas key left with 5% over the payment's cost: a 10% bump is out
+	leave := new(big.Int).Mul(sc.price, new(big.Int).SetUint64(b.g*105/100))
+	st, _ := n.BC.StateAt(n.Head().Root())
+	gasKey := util.HexToAddress(rec.GasKey)
+	spend := new(big.Int).Sub(st.GetBalance(gasKey), new(big.Int).Add(leave, big.NewInt(21_000e9)))
+	n.Mine(gasKeyTx(t, st.GetNonce(gasKey), util.Address{0xee}, spend, big.NewInt(1e9)))
+	if balanceOf(t, n, rec.GasKey).Cmp(leave) != 0 {
+		t.Fatal("the gas key wasn't left with what the test needs")
+	}
+
+	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pool := poolTxs(n); len(pool) != 1 || pool[0].Hash().Hex() != sent.Hash {
+		t.Fatal("not sent through the gas key")
+	}
+	if in, _ := intentsOf(t, w, v.ID); len(in) != 1 || in[0].CanSpeedUp || !in[0].BumpReserve {
+		t.Fatalf("a speed-up the gas key can't pay is offered, or not said why: %+v", in)
+	}
+	if _, err := w.PQSpeedUp(v.ID, sent.Nonce, testPassword); !errors.Is(err, ErrPQBumpReserve) {
+		t.Fatalf("speed-up the gas key can't pay: %v", err)
+	}
+	in, _ := intentsOf(t, w, v.ID)
+	if len(in) != 1 || in[0].State != IntentPending || in[0].TxHash != sent.Hash {
+		t.Fatalf("the refused speed-up changed what's kept: %+v", in)
+	}
+	if pool := poolTxs(n); len(pool) != 1 || pool[0].Hash().Hex() != sent.Hash {
+		t.Fatal("the payment's transaction isn't what waits")
+	}
+	// Nothing new signed at its nonce while it waits
+	if res, err := w.PQSend(v.ID, carol.Hex(), "1", testPassword); err != nil || !res.Queued {
+		t.Fatalf("a send while it waits: %+v, %v", res, err)
+	}
+	minePool(t, n)
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if balanceOf(t, n, bob.Hex()).Cmp(lax(1, 10)) != 0 {
+		t.Fatal("bob wasn't paid")
+	}
+	if in, _ := intentsOf(t, w, v.ID); in[len(in)-1].Nonce != 0 || in[len(in)-1].State != IntentMined || in[len(in)-1].Calls[0].To != bob.Hex() {
+		t.Fatalf("after its block: %+v", in)
+	}
+}
+
+// TestPQGasNonceTakenOver: another transaction from the gas key at the
+// nonce of a payment's waiting transaction leaves the payment unmade.
+// A cancel doesn't reuse the taken nonce; the engine marks the gas key
+// drained and hands the payment to a relay service, not waiting for its
+// deadline (§8.5).
+func TestPQGasNonceTakenOver(t *testing.T) {
+	takeOver := func(t *testing.T, n *berlintest.Node, rec pqAccount) uint64 {
+		t.Helper()
+		pool := poolTxs(n)
+		if len(pool) != 1 {
+			t.Fatal("no payment waits")
+		}
+		k := pool[0].Nonce()
+		gasKey := util.HexToAddress(rec.GasKey)
+		n.Mine(gasKeyTx(t, k, gasKey, new(big.Int), new(big.Int).Mul(pool[0].GasPrice(), big.NewInt(2))))
+		st, _ := n.BC.StateAt(n.Head().Root())
+		if st.GetNonce(gasKey) != k+1 {
+			t.Fatal("the gas key's nonce wasn't taken over")
+		}
+		// The pool drops the payment's transaction once it sees the block
+		for deadline := time.Now().Add(5 * time.Second); len(poolTxs(n)) != 0; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("the payment's transaction is still in the pool")
+			}
+		}
+		return k
+	}
+
+	t.Run("cancel", func(t *testing.T) {
+		w, n, v, rec := deployedPQ(t)
+		sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := takeOver(t, n, rec)
+		if _, err := w.PQCancel(v.ID, sent.Nonce, testPassword); err != nil {
+			t.Fatalf("cancel after the gas-key nonce was taken: %v", err)
+		}
+		if pool := poolTxs(n); len(pool) != 1 || pool[0].Nonce() != k+1 {
+			t.Fatal("the cancel didn't go at the gas key's next nonce")
+		}
+		minePool(t, n)
+		if err := w.PQRefresh(testPassword); err != nil {
+			t.Fatal(err)
+		}
+		if in, _ := intentsOf(t, w, v.ID); !in[0].Cancel || in[0].State != IntentMined || balanceOf(t, n, bob.Hex()).Sign() != 0 {
+			t.Fatalf("the cancel didn't win: %+v", in[0])
+		}
+	})
+
+	t.Run("handed to a relay service", func(t *testing.T) {
+		w, n, v, rec := deployedPQ(t)
+		r := newFakeRelayer(t, n, "r")
+		useRelayers(w, r)
+		if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword); err != nil {
+			t.Fatal(err)
+		}
+		takeOver(t, n, rec)
+		if err := w.PQRefresh(testPassword); err != nil {
+			t.Fatal(err)
+		}
+		recs, _ := w.pqAccounts()
+		if !recs[0].Drained {
+			t.Fatal("the gas key's taken nonce wasn't noticed")
+		}
+		got := r.taken()
+		if len(got) != 1 || got[0].Intent.Nonce.Sign() != 0 || len(got[0].Intent.Calls) != 1 || got[0].Intent.Calls[0].Target != bob {
+			t.Fatalf("not handed to the relay service at the same nonce: %+v", got)
+		}
+		minePool(t, n)
+		if err := w.PQRefresh(testPassword); err != nil {
+			t.Fatal(err)
+		}
+		if balanceOf(t, n, bob.Hex()).Cmp(lax(1, 10)) != 0 {
+			t.Fatal("bob wasn't paid")
+		}
+		if in, _ := intentsOf(t, w, v.ID); in[0].State != IntentMined || !in[0].Success {
+			t.Fatalf("after the relayed block: %+v", in[0])
+		}
+	})
 }

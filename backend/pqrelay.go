@@ -4,6 +4,7 @@
 package backend
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"math/big"
@@ -178,12 +179,23 @@ func (w *Wallet) offer(sc *pqSendContext, a *pqAccount, b *built, data []byte, u
 	if open {
 		v.Route = "open"
 	}
-	if err := w.recordIntentLocked(a.Address, nonce, v); err != nil {
+	kept, err := w.hasVariantLocked(a.Address, nonce, v.Digest)
+	if err != nil {
 		return nil, err
 	}
+	if !kept {
+		if err := w.recordIntentLocked(a.Address, nonce, v); err != nil {
+			return nil, err
+		}
+	}
 	hash, err := w.relayerClient(u).Submit(sc.ctx, pq.SubmitRequest{ChainID: hexutil.Uint64(sc.chainID.Uint64()), To: account, Data: data})
+	if err == nil {
+		err = w.checkRelayedTx(sc, account, hash, data)
+	}
 	if err != nil {
-		w.dropVariantLocked(a.Address, nonce, v.Digest)
+		if !kept {
+			w.dropVariantLocked(a.Address, nonce, v.Digest)
+		}
 		return nil, err
 	}
 	v.TxHash, v.SubmittedHead = hash.Hex(), sc.head
@@ -191,6 +203,26 @@ func (w *Wallet) offer(sc *pqSendContext, a *pqAccount, b *built, data []byte, u
 		logging.Error("Failed to keep a relayed payment's transaction", "err", err)
 	}
 	return &v, nil
+}
+
+// errRelayedTxMismatch: the transaction a relay service named doesn't
+// carry the payment it was given.
+var errRelayedTxMismatch = errors.New("wallet: the relay service's transaction isn't this payment")
+
+// checkRelayedTx checks the transaction a relay service says carries a
+// payment, when this node knows it: sent to the account with the signed
+// intent as its input. Not known yet proves nothing (a relayer may send
+// straight to a pool); a known one that is something else is a definite
+// failure of that service (§8.5 step 3).
+func (w *Wallet) checkRelayedTx(sc *pqSendContext, account util.Address, hash util.Hash, data []byte) error {
+	tx, _, err := sc.ec.TransactionByHash(sc.ctx, hash)
+	if err != nil || tx == nil {
+		return nil
+	}
+	if to := tx.To(); to == nil || *to != account || !bytes.Equal(tx.Data(), data) {
+		return fmt.Errorf("%w: %s", errRelayedTxMismatch, hash.Hex())
+	}
+	return nil
 }
 
 // userCalls are a variant's payments as calls, its fee-reserve top-up
@@ -220,7 +252,12 @@ func (w *Wallet) handOff(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, 
 		failed = v.QuoteValidUntil != 0 && uint64(time.Now().Unix()) > v.QuoteValidUntil
 	default:
 		hash := util.HexToHash(v.TxHash)
-		if st, err := w.relayerClient(v.Relayer).Status(sc.ctx, hash); err == nil && st.State == pq.RelayDropped {
+		if err := w.checkRelayedTx(sc, util.HexToAddress(a.Address), hash, v.Raw); err != nil {
+			// A transaction, but not this payment's: the service's answer
+			// was false, and nothing it says of it can be trusted
+			logging.Warn("A relay service named a transaction that isn't the payment's", "relayer", relayerHost(v.Relayer), "err", err)
+			failed = true
+		} else if st, err := w.relayerClient(v.Relayer).Status(sc.ctx, hash); err == nil && st.State == pq.RelayDropped {
 			failed = true
 		} else if sc.head >= v.SubmittedHead+pq.HandoffBlocks {
 			if _, _, err := sc.ec.TransactionByHash(sc.ctx, hash); err != nil {
@@ -257,6 +294,9 @@ func (w *Wallet) offerSigned(sc *pqSendContext, a *pqAccount, v intentVariant, u
 	account := util.HexToAddress(a.Address)
 	hash, err := w.relayerClient(u).Submit(sc.ctx, pq.SubmitRequest{ChainID: hexutil.Uint64(sc.chainID.Uint64()), To: account, Data: v.Raw})
 	if err != nil {
+		return nil, err
+	}
+	if err := w.checkRelayedTx(sc, account, hash, v.Raw); err != nil {
 		return nil, err
 	}
 	si, err := pq.UnpackExecute(v.Raw)

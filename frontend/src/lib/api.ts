@@ -641,6 +641,7 @@ export type PQIntent = {
   confirmations: number;
   maxFeeWei?: string;
   canSpeedUp: boolean;
+  bumpReserve: boolean;
   txHash?: string;
   reorged: boolean;
   signed: number;
@@ -836,6 +837,8 @@ export type SeedCandidate = {
   nonce: number;
   used: boolean;
   inWallet: boolean;
+  /** At a quantum-safe account's ECDSA leg path (Ledger Live 98 to 100): it can't be picked. */
+  reserved?: boolean;
 };
 
 /** An account picked from a scan of a phrase, and the name it takes (none if absent). */

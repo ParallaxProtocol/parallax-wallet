@@ -81,6 +81,8 @@ const fr: Dict = {
   "pq.err.noFunds": "Le compte ne détient pas assez pour ce paiement et ses frais.",
   "pq.err.notWaiting": "Ce paiement n'attend plus de bloc.",
   "pq.err.bumpTooHigh": "Des frais plus élevés dépasseraient la limite avec laquelle ce paiement a été signé.",
+  "pq.err.bumpReserve":
+    "La réserve de frais du compte ne suffit pas pour payer des frais plus élevés pour ce paiement.",
   "pq.err.simulation": "Ce paiement échouerait, il n'a donc pas été envoyé. Rien n'a été dépensé.",
   "pq.err.unknownQueue": "Aucun paiement de ce type dans la file.",
   "pq.title": "Comptes résistants au quantique",
@@ -167,6 +169,7 @@ const fr: Dict = {
     "Un paiement de ce compte n'est pas encore dans un bloc. Attendez-le, ou annulez-le, puis retirez le compte.",
   "pq.err.notDeployed": "Ce compte résistant au quantique n'est pas encore activé.",
   "pq.err.activation": "Une activation paie au moins 0,01 LAX.",
+  "pq.err.alreadyActive": "Ce compte est déjà actif sur la chaîne, donc rien n'a été envoyé. Il a été mis à jour.",
   "pq.err.unknown": "Aucun compte résistant au quantique de ce type dans ce portefeuille.",
   "pq.err.checks":
     "Impossible de confirmer que le nouveau compte fonctionne : rien n'a été créé. Aucun fonds n'a été touché.",
@@ -1221,6 +1224,7 @@ const fr: Dict = {
     "Connectez-vous et laissez le portefeuille se synchroniser pour voir le solde de chaque compte et ceux qui ont déjà servi.",
   "wallet.import.used": "Utilisé",
   "wallet.import.inWallet": "Déjà dans le portefeuille",
+  "wallet.import.reserved": "Réservé aux comptes résistants au quantique",
   "wallet.import.more": "Afficher plus",
   "wallet.import.picked": "Sélectionnés : {n}",
   "wallet.import.keyDesc": "La clé brute du compte : 64 caractères hexadécimaux.",
@@ -1291,6 +1295,8 @@ const fr: Dict = {
   "wallet.find.accountsDesc":
     "Ceux qui ont déjà servi sont présélectionnés ; ceux déjà dans le portefeuille sont marqués comme tels.",
   "wallet.err.accountsInWallet": "Les comptes choisis sont déjà dans le portefeuille.",
+  "wallet.err.pqLegPath":
+    "Les comptes Ledger Live 98 à 100 sont réservés à la seconde clé des comptes résistants au quantique. Choisissez un autre compte.",
   "wallet.accounts.show": "Afficher {name}",
   "wallet.accounts.rename": "Renommer",
   "wallet.accounts.noBackup": "Aucune sauvegarde",

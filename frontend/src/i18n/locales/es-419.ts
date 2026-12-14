@@ -80,6 +80,8 @@ const es: Dict = {
   "pq.err.noFunds": "La cuenta no tiene suficiente para este pago y su comisión.",
   "pq.err.notWaiting": "Ese pago ya no está esperando un bloque.",
   "pq.err.bumpTooHigh": "Una comisión más alta superaría el límite con el que se firmó este pago.",
+  "pq.err.bumpReserve":
+    "La reserva para comisiones de la cuenta no alcanza para pagar una comisión más alta por este pago.",
   "pq.err.simulation": "Este pago fallaría, así que no se envió. No se gastó nada.",
   "pq.err.unknownQueue": "No existe ese pago en cola.",
   "pq.title": "Cuentas a prueba de cuántica",
@@ -163,6 +165,7 @@ const es: Dict = {
     "Un pago de esta cuenta todavía no está en un bloque. Espéralo, o cancélalo, y luego quita la cuenta.",
   "pq.err.notDeployed": "Esta cuenta a prueba de cuántica aún no está activada.",
   "pq.err.activation": "Una activación paga al menos 0,01 LAX.",
+  "pq.err.alreadyActive": "Esta cuenta ya está activa en la cadena, así que no se envió nada. Se actualizó.",
   "pq.err.unknown": "No existe esa cuenta a prueba de cuántica en esta billetera.",
   "pq.err.checks": "No pudimos confirmar que tu nueva cuenta funciona, así que no se creó nada. No se tocaron fondos.",
   "pq.err.signingFault":
@@ -1206,6 +1209,7 @@ const es: Dict = {
     "Conéctate y deja que la billetera se sincronice para ver el saldo de cada cuenta y cuáles se usaron.",
   "wallet.import.used": "Usada",
   "wallet.import.inWallet": "Ya está en la billetera",
+  "wallet.import.reserved": "Reservada para cuentas a prueba de cuántica",
   "wallet.import.more": "Mostrar más",
   "wallet.import.picked": "Seleccionadas: {n}",
   "wallet.import.keyDesc": "La clave sin procesar de la cuenta: 64 caracteres hexadecimales.",
@@ -1280,6 +1284,8 @@ const es: Dict = {
   "wallet.find.accountsDesc":
     "Las que ya se usaron vienen seleccionadas; las que ya están en la billetera aparecen marcadas.",
   "wallet.err.accountsInWallet": "Las cuentas elegidas ya están en la billetera.",
+  "wallet.err.pqLegPath":
+    "Las cuentas 98 a 100 de Ledger Live están reservadas para la segunda clave de las cuentas a prueba de cuántica. Elige otra cuenta.",
   "wallet.accounts.show": "Mostrar {name}",
   "wallet.accounts.rename": "Cambiar nombre",
   "wallet.accounts.noBackup": "Sin respaldo",
