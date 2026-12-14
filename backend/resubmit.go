@@ -39,38 +39,71 @@ const maxPending = 256
 
 func (w *Wallet) pendingPath() string { return filepath.Join(filepath.Dir(w.dir), sealedPending) }
 
-// recordPending keeps tx, just sent from from, until it's in a block; a
-// send it replaces (the same sender and nonce) goes. A failure only costs
-// the resend after a restart, so it is logged.
-func (w *Wallet) recordPending(tx *types.Transaction, from util.Address) {
+// recordPending keeps tx, about to be sent from from, until it's in a
+// block; a send it replaces (the same sender and nonce) goes. It is
+// written ahead of the broadcast (B2): a send the wallet couldn't keep, the
+// wallet locking meanwhile say, is never broadcast, so none is ever out
+// that a restart can't send again. undo puts the list back as it was, for
+// a broadcast the node refused.
+func (w *Wallet) recordPending(tx *types.Transaction, from util.Address) (undo func(), err error) {
 	raw, err := tx.MarshalBinary()
 	if err != nil {
-		return
+		return nil, err
 	}
 	w.pendMu.Lock()
 	defer w.pendMu.Unlock()
-	var list []pendingSend
-	damaged, err := w.readSealedOrRecover(w.pendingPath(), sealedPending, &list)
-	if damaged {
-		w.noteDamaged("pending")
-	}
+	list, err := w.loadPendingLocked()
 	if err != nil {
-		logging.Warn("Failed to read the sends waiting for a block", "err", err)
-		return
+		return nil, err
 	}
+	var replaced *pendingSend
 	kept := list[:0]
 	for _, p := range list {
-		if !(strings.EqualFold(p.From, from.Hex()) && p.Nonce == tx.Nonce()) {
-			kept = append(kept, p)
+		if strings.EqualFold(p.From, from.Hex()) && p.Nonce == tx.Nonce() {
+			replaced = &p
+			continue
 		}
+		kept = append(kept, p)
 	}
 	kept = append(kept, pendingSend{Hash: tx.Hash().Hex(), From: from.Hex(), Nonce: tx.Nonce(), Raw: hex.EncodeToString(raw)})
 	if len(kept) > maxPending {
 		kept = kept[len(kept)-maxPending:]
 	}
 	if err := w.WriteSealed(w.pendingPath(), sealedPending, kept); err != nil {
-		logging.Warn("Failed to keep a send until its block", "err", err)
+		return nil, err
 	}
+	hash := tx.Hash().Hex()
+	return func() {
+		w.pendMu.Lock()
+		defer w.pendMu.Unlock()
+		list, err := w.loadPendingLocked()
+		if err != nil {
+			logging.Warn("Failed to forget a send the node refused", "err", err)
+			return
+		}
+		out := list[:0]
+		for _, p := range list {
+			if p.Hash != hash {
+				out = append(out, p)
+			}
+		}
+		if replaced != nil {
+			out = append(out, *replaced)
+		}
+		if err := w.WriteSealed(w.pendingPath(), sealedPending, out); err != nil {
+			logging.Warn("Failed to forget a send the node refused", "err", err)
+		}
+	}, nil
+}
+
+// loadPendingLocked reads the kept sends; the caller holds w.pendMu.
+func (w *Wallet) loadPendingLocked() ([]pendingSend, error) {
+	var list []pendingSend
+	damaged, err := w.readSealedOrRecover(w.pendingPath(), sealedPending, &list)
+	if damaged {
+		w.noteDamaged("pending")
+	}
+	return list, err
 }
 
 // Resubmit sends again each kept send not yet in a block, and forgets

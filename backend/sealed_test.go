@@ -217,9 +217,37 @@ func TestRecordPendingReplacesBySenderAndNonce(t *testing.T) {
 	if strings.Contains(strings.ToLower(string(raw)), strings.ToLower(aliceAddr[2:])) {
 		t.Fatal("the kept sends are in the clear")
 	}
-	// Locked, nothing is kept: there's no key to seal with
+	// A broadcast the node refused is forgotten, and a replacement's undo
+	// brings back the send it replaced
+	dearer := types.NewTransaction(4, to, big.NewInt(1), 21000, big.NewInt(3), nil)
+	undo, err := w.recordPending(dearer, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undo()
+	fresh := types.NewTransaction(6, to, big.NewInt(1), 21000, big.NewInt(1), nil)
+	undo, err = w.recordPending(fresh, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	undo()
+	list = nil
+	if _, err := w.ReadSealed(w.pendingPath(), sealedPending, &list); err != nil {
+		t.Fatal(err)
+	}
+	hashes := map[string]bool{}
+	for _, p := range list {
+		hashes[p.Hash] = true
+	}
+	if len(list) != 2 || !hashes[faster.Hash().Hex()] || !hashes[other.Hash().Hex()] {
+		t.Fatalf("after undos kept %+v, want nonce 5 and the faster nonce 4", list)
+	}
+	// Locked, nothing is kept, and the send must not go out (B2): there's
+	// no key to seal it with
 	w.Lock()
-	w.recordPending(other, from)
+	if _, err := w.recordPending(other, from); !errors.Is(err, ErrLocked) {
+		t.Fatalf("recordPending while locked = %v, want ErrLocked", err)
+	}
 	if _, err := w.ReadSealed(w.pendingPath(), sealedPending, &list); !errors.Is(err, ErrLocked) {
 		t.Fatalf("read while locked = %v, want ErrLocked", err)
 	}

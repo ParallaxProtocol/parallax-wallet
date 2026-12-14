@@ -878,10 +878,17 @@ func (w *Wallet) Broadcast(data string) (SentTx, error) {
 	defer ec.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	undo, err := w.recordPending(tx, util.HexToAddress(rev.Tx.From))
+	if err != nil {
+		if errors.Is(err, ErrLocked) {
+			return SentTx{}, ErrLocked
+		}
+		return SentTx{}, fmt.Errorf("wallet: the send couldn't be kept for resending, so it wasn't sent: %w", err)
+	}
 	if err := ec.SendTransaction(ctx, tx); err != nil {
+		undo()
 		return SentTx{}, fmt.Errorf("wallet: the node refused the transaction: %w", err)
 	}
-	w.recordPending(tx, util.HexToAddress(rev.Tx.From))
 	if rev.Matched {
 		store := w.requestStore()
 		store.mu.Lock()

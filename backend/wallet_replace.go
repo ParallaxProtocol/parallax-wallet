@@ -240,14 +240,21 @@ func (w *Wallet) Replace(req ReplaceRequest) (SentTx, error) {
 	// were given
 	ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	undo, err := w.recordPending(signed, acc.Address)
+	if err != nil {
+		if errors.Is(err, ErrLocked) {
+			return SentTx{}, ErrLocked
+		}
+		return SentTx{}, fmt.Errorf("wallet: the send couldn't be kept for resending, so it wasn't sent: %w", err)
+	}
 	if err := ec.SendTransaction(ctx, signed); err != nil {
+		undo()
 		// Mined, or replaced elsewhere, between the read above and now
 		if strings.Contains(err.Error(), validation.ErrNonceTooLow.Error()) {
 			return SentTx{}, ErrTxNotWaiting
 		}
 		return SentTx{}, fmt.Errorf("wallet: the node refused the transaction: %w", err)
 	}
-	w.recordPending(signed, acc.Address)
 	logging.Info("Replaced a wallet transaction", "kind", req.Kind, "old", tx.Hash(), "hash", signed.Hash(), "from", acc.Address, "nonce", tx.Nonce())
 	return SentTx{Hash: signed.Hash().Hex(), Nonce: tx.Nonce()}, nil
 }

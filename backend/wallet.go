@@ -1239,10 +1239,17 @@ func (w *Wallet) Send(req SendRequest) (SentTx, error) {
 	// were given
 	ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	undo, err := w.recordPending(signed, acc.Address)
+	if err != nil {
+		if errors.Is(err, ErrLocked) {
+			return SentTx{}, ErrLocked
+		}
+		return SentTx{}, fmt.Errorf("wallet: the send couldn't be kept for resending, so it wasn't sent: %w", err)
+	}
 	if err := ec.SendTransaction(ctx, signed); err != nil {
+		undo()
 		return SentTx{}, fmt.Errorf("wallet: the node refused the transaction: %w", err)
 	}
-	w.recordPending(signed, acc.Address)
 	logging.Info("Sent a wallet transaction", "hash", signed.Hash(), "from", acc.Address, "to", recipient, "nonce", nonce)
 	return SentTx{Hash: signed.Hash().Hex(), Nonce: nonce}, nil
 }
