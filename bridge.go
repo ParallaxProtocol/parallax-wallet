@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -17,6 +18,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/ParallaxProtocol/parallax-wallet/backend"
 )
 
 // The bridge is how the Electron shell talks to the backend: a loopback
@@ -142,6 +145,17 @@ type callRequest struct {
 type callResponse struct {
 	Result interface{} `json:"result"`
 	Error  string      `json:"error,omitempty"`
+	// Code is the error's stable code (backend.ErrorCode), which the
+	// frontend says it by; empty for errors without one
+	Code string `json:"code,omitempty"`
+}
+
+// errorCode is err's code: the backend's, or one of the app's own.
+func errorCode(err error) string {
+	if errors.Is(err, errNoContacts) {
+		return "contacts.err.unavailable"
+	}
+	return backend.ErrorCode(err)
 }
 
 var errorType = reflect.TypeOf((*error)(nil)).Elem()
@@ -245,7 +259,7 @@ func (b *bridge) respond(body []byte) (int, []byte) {
 	if err := json.Unmarshal(body, &req); err != nil {
 		status, resp.Error = http.StatusBadRequest, "bad request: "+err.Error()
 	} else if result, err := b.call(req.Method, req.Args); err != nil {
-		resp.Error = err.Error()
+		resp.Error, resp.Code = err.Error(), errorCode(err)
 	} else {
 		resp.Result = result
 	}

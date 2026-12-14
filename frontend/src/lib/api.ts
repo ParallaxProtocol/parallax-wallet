@@ -6,6 +6,7 @@ declare global {
   interface Window {
     parallax?: {
       call: (method: string, args: unknown[]) => Promise<unknown>;
+      callCoded?: (method: string, args: unknown[]) => Promise<{ result?: unknown; error?: string; code?: string }>;
       on: (event: string, cb: (data: any) => void) => () => void;
       openExternal: (url: string) => Promise<void>;
       setTheme: (pref: "system" | "light" | "dark") => void;
@@ -83,11 +84,29 @@ export function onEvent<T = any>(event: string, cb: (data: T) => void): () => vo
   return window.parallax ? window.parallax.on(event, cb) : () => {};
 }
 
-const call = <T = any>(method: string, ...args: any[]): Promise<T> => {
-  if (!window.parallax) {
-    return Promise.reject(new Error(`backend method ${method} unavailable`));
+/**
+ * BackendError is a backend call's failure: its message, and its stable
+ * code when it has one (backend/errcodes.go), which walletError says it
+ * by.
+ */
+export class BackendError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "BackendError";
   }
-  return window.parallax.call(method, args) as Promise<T>;
+}
+
+const call = async <T = any>(method: string, ...args: any[]): Promise<T> => {
+  if (!window.parallax) {
+    throw new Error(`backend method ${method} unavailable`);
+  }
+  if (!window.parallax.callCoded) return window.parallax.call(method, args) as Promise<T>;
+  const res = await window.parallax.callCoded(method, args);
+  if (res.error) throw new BackendError(res.error, res.code || undefined);
+  return res.result as T;
 };
 
 export type GUIConfig = {
@@ -862,6 +881,9 @@ const WALLET_ERRORS: Record<string, string> = {
 
 /** walletError says a wallet call's failure in the user's language when it is a known one. */
 export function walletError(e: unknown, t: (key: string) => string): string {
+  // By its code first: the English text below is the fallback for errors
+  // the backend gives no code
+  if (e instanceof BackendError && e.code) return t(e.code);
   const msg = e instanceof Error ? e.message : String(e);
   // Some carry what they are about after a colon: the address of a key
   const key = WALLET_ERRORS[msg] ?? WALLET_ERRORS[msg.replace(/: 0x[0-9a-fA-F]{40}$/, "")];

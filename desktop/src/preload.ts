@@ -31,7 +31,7 @@ const toBase64 = (bytes: Uint8Array) => {
 const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 async function invoke(method: string, args: unknown[]) {
-  return (await ipcRenderer.invoke("backend:call", method, args)) as { result?: any; error?: string };
+  return (await ipcRenderer.invoke("backend:call", method, args)) as { result?: any; error?: string; code?: string };
 }
 
 /** Opens a sealed session with the backend. */
@@ -62,7 +62,10 @@ async function openSession(): Promise<Session> {
 let session: Promise<Session> | null = null;
 
 /** A call to the backend, sealed both ways. */
-async function sealedCall(method: string, args: unknown[]): Promise<{ result?: unknown; error?: string }> {
+async function sealedCall(
+  method: string,
+  args: unknown[],
+): Promise<{ result?: unknown; error?: string; code?: string }> {
   for (let attempt = 0; ; attempt++) {
     const current = (session ??= openSession().catch((e) => {
       session = null;
@@ -106,6 +109,15 @@ contextBridge.exposeInMainWorld("parallax", {
     const res = await sealedCall(method, args);
     if (res.error) throw new Error(res.error);
     return res.result;
+  },
+  /**
+   * Calls a backend method and returns its response whole, the error's
+   * stable code included: an Error thrown across the context bridge keeps
+   * its message only, so the page makes its own from this.
+   */
+  async callCoded(method: string, args: unknown[]): Promise<{ result?: unknown; error?: string; code?: string }> {
+    const res = await sealedCall(method, args);
+    return { result: res.result, error: res.error, code: res.code };
   },
   /** Subscribes to a backend event; returns the unsubscribe function. */
   on(name: string, cb: Listener): () => void {
