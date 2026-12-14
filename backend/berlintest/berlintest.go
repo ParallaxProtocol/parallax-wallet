@@ -214,6 +214,7 @@ func StartNode(t testing.TB, chainID uint64, alloc validation.GenesisAlloc) *Nod
 	p2p.NoDiscovery = true
 	p2p.DNSSeeds = nil
 	p2p.MaxPeers = 0
+	p2p.NAT = nil // no port mapping or external-IP lookup from a test
 	stack, err := node.New(&node.Config{DataDir: t.TempDir(), P2P: p2p})
 	if err != nil {
 		t.Fatal(err)
