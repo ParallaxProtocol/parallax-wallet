@@ -2,10 +2,11 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { FileKey2, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
 import { SPRING } from "../../lib/motion";
-import { api, SeedInfo, WalletAccount } from "../../lib/api";
+import { api, walletError, SeedInfo, WalletAccount, type PQRemoval } from "../../lib/api";
+import { formatLax } from "../../lib/format";
 import { backUp, useBusy, useDefaultName } from "./accountActions";
 import { useWallet } from "../../lib/wallet";
-import { useT } from "../../i18n";
+import { useT, useTn } from "../../i18n";
 import { Modal, ModalForm } from "../../components/ui/Modal";
 import { Notice } from "../../components/ui/bits";
 import {
@@ -231,7 +232,12 @@ export function RemoveModal({ open, onClose, account, label }: AccountModalProps
       icon={<Trash2 className="size-4" />}
       tone="danger"
     >
-      {account && <Remove account={account} label={label} onClose={onClose} />}
+      {account &&
+        (account.kind === "pq" ? (
+          <RemoveQuantumSafe account={account} label={label} onClose={onClose} />
+        ) : (
+          <Remove account={account} label={label} onClose={onClose} />
+        ))}
     </Modal>
   );
 }
@@ -287,6 +293,91 @@ function Remove({ account, label, onClose }: { account: WalletAccount; label: st
         onChange={setPassword}
         acknowledge={{ label: t("wallet.remove.confirm"), checked: understood, onChange: setUnderstood }}
       />
+      {error && <Notice tone="critical">{error}</Notice>}
+    </ModalForm>
+  );
+}
+
+/**
+ * RemoveQuantumSafe takes a quantum-safe account from this computer. Its
+ * phrase stays and brings it back, so the password is asked with no
+ * backup to acknowledge; first, what it can't be removed during (a payment
+ * not in a block yet, a move into it) and what goes out of sight with it
+ * (its fee reserve, plain accounts' Retired marks).
+ */
+function RemoveQuantumSafe({
+  account,
+  label,
+  onClose,
+}: {
+  account: WalletAccount;
+  label: string;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const tn = useTn();
+  const wallet = useWallet();
+  const [password, setPassword] = useState("");
+  const [check, setCheck] = useState<PQRemoval | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const { busy, error, run } = useBusy();
+  useEffect(() => () => setPassword(""), []);
+  useEffect(() => {
+    api.pqRemoval(account.id).then(setCheck, (e: unknown) => setCheckError(walletError(e, t)));
+  }, [account.id, t]);
+
+  const blocked = check?.blocked;
+  const remove = async () => {
+    if (busy || !password || !check || blocked) return;
+    const ok = await run(async () => {
+      await api.pqRemove(account.id, password);
+      return true;
+    });
+    if (ok) {
+      await wallet.refresh();
+      onClose();
+    }
+  };
+  const reserve = check?.feeReserveWei ? BigInt(check.feeReserveWei) : 0n;
+
+  return (
+    <ModalForm
+      busy={busy}
+      onSubmit={remove}
+      footer={
+        blocked ? (
+          <button type="button" className="btn btn-primary" data-autofocus onClick={onClose}>
+            {t("common.close")}
+          </button>
+        ) : (
+          <>
+            <button type="button" className="btn btn-secondary" onClick={onClose}>
+              {t("common.cancel")}
+            </button>
+            <button type="submit" className="btn btn-danger" disabled={busy || !password || !check}>
+              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+              {t("wallet.remove.cta")}
+            </button>
+          </>
+        )
+      }
+    >
+      <p>{t("pq.remove.desc")}</p>
+      <div className="flex items-center gap-3 rounded-lg bg-muted/60 px-3 py-2.5">
+        <AddressAvatar address={account.address} size={30} />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-medium">{label}</span>
+          <Address value={account.address} className="text-sm" />
+        </div>
+      </div>
+      {blocked === "pending" && <Notice tone="warn">{t("pq.err.removePending")}</Notice>}
+      {blocked === "moving" && <Notice tone="warn">{t("pq.err.removeMoving")}</Notice>}
+      {!blocked && reserve > 0n && (
+        <Notice tone="info">{t("pq.remove.feeReserve", { amount: formatLax(reserve.toString(), 6) })}</Notice>
+      )}
+      {!blocked && (check?.retired ?? 0) > 0 && <Notice tone="info">{tn("pq.remove.retired", check!.retired)}</Notice>}
+      {checkError && <Notice tone="critical">{checkError}</Notice>}
+      {!blocked && <WalletPasswordPrompt value={password} onChange={setPassword} />}
       {error && <Notice tone="critical">{error}</Notice>}
     </ModalForm>
   );
@@ -376,7 +467,22 @@ export function RemoveSeedModal({
       icon={<Trash2 className="size-4" />}
       tone="danger"
     >
-      {seed && <RemoveSeed seed={seed} onClose={onClose} />}
+      {seed &&
+        (seed.quantumSafe ? (
+          // Its quantum-safe accounts are restored only from it: said before any password is asked
+          <ModalForm
+            onSubmit={onClose}
+            footer={
+              <button type="submit" className="btn btn-primary" autoFocus>
+                {t("common.close")}
+              </button>
+            }
+          >
+            <Notice tone="info">{t("wallet.err.seedOwnsPQ")}</Notice>
+          </ModalForm>
+        ) : (
+          <RemoveSeed seed={seed} onClose={onClose} />
+        ))}
     </Modal>
   );
 }

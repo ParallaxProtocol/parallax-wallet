@@ -28,6 +28,7 @@ import {
   walletError,
   type AddressView,
   type HardwareKind,
+  type WalletAccount,
 } from "../../lib/api";
 import { DEVICE_NAME, HardwareReady } from "../../components/hardware/Device";
 import {
@@ -56,7 +57,7 @@ import { DocCard } from "../../components/offline/parts";
 import { docFileName } from "../../lib/offline";
 import { BroadcastFlow } from "../Offline/Broadcast";
 import { syncProgress, useNode } from "../../lib/live";
-import { accountLabel, useWallet } from "../../lib/wallet";
+import { accountLabel, canReceive, canSend, useWallet } from "../../lib/wallet";
 import { ToolbarAccessory } from "../../lib/toolbar";
 import { useAgo, useT } from "../../i18n";
 import { Panel, Property, Rows } from "../../components/ui/Panel";
@@ -71,8 +72,9 @@ import { Steps } from "./flow";
 import { AccountSelect } from "./AccountSelect";
 import { PAGE_WIDE } from "../../lib/layout";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
-import { GroupedAddress, ShortAddress } from "../../components/ui/AccountParts";
+import { GroupedAddress, QuantumSafeBadge, ShortAddress } from "../../components/ui/AccountParts";
 import { usePopup } from "../../components/ui/popup";
+import { PQReviewStep, PQSentStep, type PQDone, type PQReview } from "./SendQuantumSafe";
 import { Tooltip } from "../../components/ui/Tooltip";
 
 const LAX_DECIMALS = 18;
@@ -92,6 +94,9 @@ export default function SendPage() {
   const { info, account } = useWallet();
   const [quote, setQuote] = useState<SendQuote | null>(null);
   const [sent, setSent] = useState<SentTx | null>(null);
+  // A payment from a quantum-safe account, made in its own way (PQ-ACCOUNT-SPEC.md §8)
+  const [pqReview, setPQReview] = useState<PQReview | null>(null);
+  const [pqDone, setPQDone] = useState<PQDone | null>(null);
   // A watch-only account's send: its signing request, then scanning back
   // the transaction the offline signer made of it
   const [request, setRequest] = useState<SigningRequest | null>(null);
@@ -108,9 +113,11 @@ export default function SendPage() {
   useEffect(() => {
     setQuote(null);
     setSent(null);
+    setPQReview(null);
+    setPQDone(null);
     setRequest(null);
     setScanning(false);
-  }, [account?.address]);
+  }, [account?.id]);
 
   // Sent here again from a contact, while already on this page
   const toParam = params.get("to");
@@ -119,10 +126,14 @@ export default function SendPage() {
     setTo(toParam);
     setQuote(null);
     setSent(null);
+    setPQReview(null);
+    setPQDone(null);
     setParams({}, { replace: true });
   }, [toParam, setParams]);
 
-  const step = sent ? "sent" : scanning ? "scan" : request ? "request" : quote ? "review" : "form";
+  const done = sent || pqDone;
+  const reviewing = quote || pqReview;
+  const step = done ? "sent" : scanning ? "scan" : request ? "request" : reviewing ? "review" : "form";
   const swap = useStepSwap(step);
 
   if (!info) return null;
@@ -152,7 +163,7 @@ export default function SendPage() {
         t("offline.send.step.broadcast"),
       ]
     : [t("wallet.send.step.details"), t("wallet.send.review"), t("wallet.sent.title")];
-  const current = watch ? (scanning ? 3 : request ? 2 : quote ? 1 : 0) : sent ? 3 : quote ? 1 : 0;
+  const current = watch ? (scanning ? 3 : request ? 2 : quote ? 1 : 0) : done ? 3 : reviewing ? 1 : 0;
 
   return (
     <div className={`flex flex-col gap-6 p-5 ${PAGE_WIDE}`}>
@@ -161,8 +172,12 @@ export default function SendPage() {
       </ToolbarAccessory>
       <AnimatePresence mode="wait">
         <motion.div key={step} {...swap}>
-          {sent && quote ? (
+          {pqDone ? (
+            <PQSentStep done={pqDone} />
+          ) : sent && quote ? (
             <Sent tx={sent} quote={quote} />
+          ) : pqReview ? (
+            <PQReviewStep review={pqReview} label={label} onBack={() => setPQReview(null)} onDone={setPQDone} />
           ) : scanning && request ? (
             <BroadcastFlow expect={request.tx.id} onBack={() => setScanning(false)} />
           ) : request ? (
@@ -194,10 +209,11 @@ export default function SendPage() {
             />
           ) : (
             <SendForm
-              from={account.address}
+              account={account}
               state={{ to, amount, feeMode, gwei }}
               set={{ setTo, setAmount, setFeeMode, setGwei }}
               onQuote={setQuote}
+              onPQReview={setPQReview}
             />
           )}
         </motion.div>
@@ -380,12 +396,14 @@ function SendButton({ notReady, ready, busy }: { notReady: NotReady | null; read
 }
 
 function SendForm({
-  from,
+  account,
   state,
   set,
   onQuote,
+  onPQReview,
 }: {
-  from: string;
+  /** The account it sends from. */
+  account: WalletAccount;
   state: { to: string; amount: string; feeMode: FeeMode; gwei: string };
   set: {
     setTo: (v: string) => void;
@@ -394,11 +412,16 @@ function SendForm({
     setGwei: (v: string) => void;
   };
   onQuote: (q: SendQuote) => void;
+  onPQReview: (r: PQReview) => void;
 }) {
   const t = useT();
   const stagger = useStagger();
   const notReady = useNotReady();
-  const { view } = useSummary(from);
+  const { info } = useWallet();
+  const from = account.address;
+  // A quantum-safe account pays in its own way: priced by the backend, its fee no choice to make
+  const pqFrom = account.kind === "pq";
+  const { view } = useSummary(pqFrom ? undefined : from);
   const [busy, setBusy] = useState<"max" | "quote" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { to, amount, feeMode, gwei } = state;
@@ -408,7 +431,7 @@ function SendForm({
   const toOk = isAddress(toTrim) && toTrim.startsWith("0x");
   const valueWei = parseUnits(amount, LAX_DECIMALS);
   const priceWei = feeMode === "custom" ? parseUnits(gwei, GWEI_DECIMALS) : null;
-  const feeOk = feeMode === "suggested" || (priceWei !== null && priceWei > 0n);
+  const feeOk = pqFrom || feeMode === "suggested" || (priceWei !== null && priceWei > 0n);
   const ready = !notReady && toOk && valueWei !== null && valueWei > 0n && feeOk;
 
   const price = () => (feeMode === "custom" && priceWei !== null ? priceWei.toString() : "");
@@ -418,8 +441,10 @@ function SendForm({
     setBusy("max");
     setError(null);
     try {
-      const q = await api.walletQuote(from, toTrim, "0", price());
-      set.setAmount(formatUnits(q.maxValueWei, LAX_DECIMALS));
+      const most = pqFrom
+        ? (await api.pqQuote(account.id, toTrim, "1")).maxValueWei
+        : (await api.walletQuote(from, toTrim, "0", price())).maxValueWei;
+      set.setAmount(formatUnits(most, LAX_DECIMALS));
     } catch (e) {
       setError(walletError(e, t));
     } finally {
@@ -431,8 +456,14 @@ function SendForm({
     if (!ready) return;
     setBusy("quote");
     setError(null);
+    const value = valueWei!.toString();
     try {
-      onQuote(await api.walletQuote(from, toTrim, valueWei!.toString(), price()));
+      if (pqFrom) {
+        const quote = await api.pqQuote(account.id, toTrim, value);
+        onPQReview({ from: account, to: toTrim, valueWei: value, quote });
+      } else {
+        onQuote(await api.walletQuote(from, toTrim, value, price()));
+      }
     } catch (e) {
       setError(walletError(e, t));
     } finally {
@@ -512,7 +543,8 @@ function SendForm({
       <Panel className="flex flex-col divide-y divide-border">
         <div className="p-4">
           <Field label={t("wallet.send.from")}>
-            {(id) => <AccountSelect id={id} balanceWei={view?.balanceWei || undefined} />}
+            {/* Only those that can send: a quantum-safe account once it's activated */}
+            {(id) => <AccountSelect id={id} balanceWei={view?.balanceWei || undefined} only={canSend} />}
           </Field>
         </div>
         <div className="p-4">
@@ -524,18 +556,94 @@ function SendForm({
             {(id) => <RecipientInput id={id} value={to} onChange={set.setTo} from={from} view={view} />}
           </Field>
         </div>
-        <div className="p-4">
-          <Field
-            label={t("wallet.send.fee")}
-            hint={feeMode === "suggested" ? t("wallet.send.feeSuggested") : t("wallet.send.feeCustom")}
-          >
-            {(id) => <FeeSwitch id={id} mode={feeMode} onMode={set.setFeeMode} gwei={gwei} onGwei={set.setGwei} />}
-          </Field>
-        </div>
+        {/* A quantum-safe account's fee is priced for its review */}
+        {!pqFrom && (
+          <div className="p-4">
+            <Field
+              label={t("wallet.send.fee")}
+              hint={feeMode === "suggested" ? t("wallet.send.feeSuggested") : t("wallet.send.feeCustom")}
+            >
+              {(id) => <FeeSwitch id={id} mode={feeMode} onMode={set.setFeeMode} gwei={gwei} onGwei={set.setGwei} />}
+            </Field>
+          </div>
+        )}
       </Panel>
 
       <SendButton notReady={notReady} ready={ready} busy={busy !== null} />
     </form>
+  );
+}
+
+/**
+ * ReviewAmount is what leaves the account, large, at the head of the
+ * review's card.
+ */
+export function ReviewAmount({ valueWei }: { valueWei: string }) {
+  const t = useT();
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <span className="text-sm font-medium text-muted-foreground">{t("wallet.review.title")}</span>
+      <span className="flex items-baseline gap-2.5">
+        <span className="bg-gradient-to-br from-foreground via-foreground to-[var(--app-brand)] bg-clip-text text-6xl font-semibold tracking-tight text-transparent tabular-nums">
+          {formatUnits(valueWei, LAX_DECIMALS)}
+        </span>
+        <span className="text-3xl font-medium text-muted-foreground">LAX</span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * ReviewRecipient is exactly where a send goes, under its amount: one of
+ * the wallet's accounts or a contact by its name, with what it is beside
+ * it and its whole address under it to check; any other address in full,
+ * with the reminder to check it.
+ */
+export function ReviewRecipient({ address }: { address: string }) {
+  const t = useT();
+  const { byAddress } = useContacts();
+  const { info } = useWallet();
+  // Named where the wallet knows it: one of its own accounts first, as Sent names it, else a contact
+  const own = info?.accounts.find((a) => sameAddress(a.address, address));
+  const named =
+    own && info
+      ? { name: accountLabel(own, info.accounts, t), kind: t("wallet.review.ownAccount") }
+      : (() => {
+          const c = byAddress(address);
+          return c ? { name: c.name, kind: t("wallet.review.contact") } : null;
+        })();
+  return (
+    <div className="flex w-full max-w-2xl flex-col items-center gap-2">
+      <span className="flex items-center gap-2 text-sm text-muted-foreground">
+        <ArrowDown className="size-3.5" />
+        {t("wallet.send.to")}
+      </span>
+      {named ? (
+        // One of the wallet's accounts or a contact: its name is what to
+        // recognise, what it is beside it, its whole address under it to check
+        <span className="flex items-center gap-3.5 rounded-2xl bg-muted px-5 py-3.5">
+          <AddressAvatar address={address} size={40} />
+          <span className="flex min-w-0 flex-col items-start gap-0.5">
+            <span className="flex max-w-full items-center gap-2">
+              <span className="truncate text-2xl font-semibold tracking-tight">{named.name}</span>
+              <Pill tone="brand" className="shrink-0">
+                {named.kind}
+              </Pill>
+              {own?.kind === "pq" && <QuantumSafeBadge />}
+            </span>
+            <Address value={address} className="text-left text-sm text-muted-foreground" />
+          </span>
+        </span>
+      ) : (
+        <>
+          <span className="flex items-center gap-3 rounded-2xl bg-muted px-4 py-3">
+            <AddressAvatar address={address} size={28} />
+            <Address value={address} className="text-left text-[15px] leading-relaxed" />
+          </span>
+          <span className="text-sm text-muted-foreground">{t("wallet.review.checkAddress")}</span>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -558,17 +666,6 @@ function Review({
   onRequest: (r: SigningRequest) => void;
 }) {
   const t = useT();
-  const { byAddress } = useContacts();
-  const { info } = useWallet();
-  // Named where the wallet knows it: one of its own accounts first, as Sent names it, else a contact
-  const own = info?.accounts.find((a) => sameAddress(a.address, quote.to));
-  const named =
-    own && info
-      ? { name: accountLabel(own, info.accounts, t), kind: t("wallet.review.ownAccount") }
-      : (() => {
-          const c = byAddress(quote.to);
-          return c ? { name: c.name, kind: t("wallet.review.contact") } : null;
-        })();
   const [memo, setMemo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -623,45 +720,8 @@ function Review({
       {/* What leaves the account, large, and exactly where it goes */}
       <GlowCard>
         <div className="flex flex-col items-center gap-5 py-2 text-center">
-          <div className="flex flex-col items-center gap-1">
-            <span className="text-sm font-medium text-muted-foreground">{t("wallet.review.title")}</span>
-            <span className="flex items-baseline gap-2.5">
-              <span className="bg-gradient-to-br from-foreground via-foreground to-[var(--app-brand)] bg-clip-text text-6xl font-semibold tracking-tight text-transparent tabular-nums">
-                {formatUnits(quote.valueWei, LAX_DECIMALS)}
-              </span>
-              <span className="text-3xl font-medium text-muted-foreground">LAX</span>
-            </span>
-          </div>
-          <div className="flex w-full max-w-2xl flex-col items-center gap-2">
-            <span className="flex items-center gap-2 text-sm text-muted-foreground">
-              <ArrowDown className="size-3.5" />
-              {t("wallet.send.to")}
-            </span>
-            {named ? (
-              // One of the wallet's accounts or a contact: its name is what to
-              // recognise, what it is beside it, its whole address under it to check
-              <span className="flex items-center gap-3.5 rounded-2xl bg-muted px-5 py-3.5">
-                <AddressAvatar address={quote.to} size={40} />
-                <span className="flex min-w-0 flex-col items-start gap-0.5">
-                  <span className="flex max-w-full items-center gap-2">
-                    <span className="truncate text-2xl font-semibold tracking-tight">{named.name}</span>
-                    <Pill tone="brand" className="shrink-0">
-                      {named.kind}
-                    </Pill>
-                  </span>
-                  <Address value={quote.to} className="text-left text-sm text-muted-foreground" />
-                </span>
-              </span>
-            ) : (
-              <>
-                <span className="flex items-center gap-3 rounded-2xl bg-muted px-4 py-3">
-                  <AddressAvatar address={quote.to} size={28} />
-                  <Address value={quote.to} className="text-left text-[15px] leading-relaxed" />
-                </span>
-                <span className="text-sm text-muted-foreground">{t("wallet.review.checkAddress")}</span>
-              </>
-            )}
-          </div>
+          <ReviewAmount valueWei={quote.valueWei} />
+          <ReviewRecipient address={quote.to} />
         </div>
         {/* What to know before it goes, and what went wrong sending it */}
         <CardRows className="mt-4">
@@ -797,11 +857,69 @@ function Review({
  */
 function Sent({ tx, quote }: { tx: SentTx; quote: SendQuote }) {
   const t = useT();
-  const navigate = useNavigate();
+  return (
+    <SentLayout
+      title={t("wallet.sent.title")}
+      desc={t("wallet.sent.desc", { amount: formatUnits(quote.valueWei, LAX_DECIMALS) })}
+      wait={t("wallet.sent.wait")}
+    >
+      <Rows as="dl" className="w-full text-left">
+        <SentTo address={quote.to} />
+        <SentHash hash={tx.hash} />
+      </Rows>
+      <TechnicalDetails className="mt-3">
+        <Rows as="dl" className="w-full text-left">
+          <Property label={t("wallet.sent.nonce")}>{formatInt(tx.nonce)}</Property>
+        </Rows>
+      </TechnicalDetails>
+    </SentLayout>
+  );
+}
+
+/** SentTo is where a send went, in the Sent step's list: the address, named where the wallet knows it. */
+export function SentTo({ address }: { address: string }) {
+  const t = useT();
   const { byAddress } = useContacts();
   const { info } = useWallet();
-  const own = info?.accounts.find((a) => sameAddress(a.address, quote.to));
-  const toName = own && info ? accountLabel(own, info.accounts, t) : byAddress(quote.to)?.name;
+  const own = info?.accounts.find((a) => sameAddress(a.address, address));
+  const toName = own && info ? accountLabel(own, info.accounts, t) : byAddress(address)?.name;
+  return (
+    <Property label={t("wallet.send.to")} mono>
+      <GroupedAddress address={address} className="truncate" />
+      {toName && <span className="shrink-0 font-sans text-muted-foreground">{toName}</span>}
+    </Property>
+  );
+}
+
+/** SentHash is the transaction a send went out in, to copy. */
+export function SentHash({ hash }: { hash: string }) {
+  const t = useT();
+  return (
+    <Property label={t("wallet.sent.hash")} mono>
+      <span className="selectable truncate">{hash}</span>
+      <CopyButton value={hash} className="-my-1 -mr-2" />
+    </Property>
+  );
+}
+
+/**
+ * SentLayout is the Sent step's frame: the check drawing itself in, what
+ * happened and what comes next, the details (children), and Done, back to
+ * the Overview.
+ */
+export function SentLayout({
+  title,
+  desc,
+  wait,
+  children,
+}: {
+  title: string;
+  desc: string;
+  wait: string;
+  children?: ReactNode;
+}) {
+  const t = useT();
+  const navigate = useNavigate();
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-6 pt-10 text-center">
       <span className="scale-150">
@@ -812,30 +930,16 @@ function Sent({ tx, quote }: { tx: SentTx; quote: SendQuote }) {
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0, transition: { ...SPRING, delay: 0.15 } }}
       >
-        <h2 className="text-3xl font-semibold tracking-tight">{t("wallet.sent.title")}</h2>
-        <p className="text-lg">{t("wallet.sent.desc", { amount: formatUnits(quote.valueWei, LAX_DECIMALS) })}</p>
-        <p className="max-w-md text-muted-foreground">{t("wallet.sent.wait")}</p>
+        <h2 className="text-3xl font-semibold tracking-tight">{title}</h2>
+        <p className="text-lg">{desc}</p>
+        <p className="max-w-md text-muted-foreground">{wait}</p>
       </motion.div>
       <motion.div
         className="w-full"
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0, transition: { ...SPRING, delay: 0.25 } }}
       >
-        <Rows as="dl" className="w-full text-left">
-          <Property label={t("wallet.send.to")} mono>
-            <GroupedAddress address={quote.to} className="truncate" />
-            {toName && <span className="shrink-0 font-sans text-muted-foreground">{toName}</span>}
-          </Property>
-          <Property label={t("wallet.sent.hash")} mono>
-            <span className="selectable truncate">{tx.hash}</span>
-            <CopyButton value={tx.hash} className="-my-1 -mr-2" />
-          </Property>
-        </Rows>
-        <TechnicalDetails className="mt-3">
-          <Rows as="dl" className="w-full text-left">
-            <Property label={t("wallet.sent.nonce")}>{formatInt(tx.nonce)}</Property>
-          </Rows>
-        </TechnicalDetails>
+        {children}
       </motion.div>
       <motion.div
         className="flex flex-col items-center gap-3"
@@ -919,7 +1023,11 @@ function RecipientInput({
   const q = value.trim().toLowerCase();
   // The wallet's accounts but the one sending, in Settings' order: whether
   // there are any decides the tab, before what's typed narrows them
-  const others = useMemo(() => (info?.accounts ?? []).filter((a) => !sameAddress(a.address, from)), [info, from]);
+  // A quantum-safe account not yet activated can't receive
+  const others = useMemo(
+    () => (info?.accounts ?? []).filter((a) => canReceive(a) && !sameAddress(a.address, from)),
+    [info, from],
+  );
   const { recent, book, mine } = useMemo(() => {
     // A complete address needs no suggestions
     if (isAddress(q)) return { recent: [], book: [], mine: [] };

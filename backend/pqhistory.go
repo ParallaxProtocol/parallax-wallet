@@ -27,7 +27,8 @@ import (
 // SELFDESTRUCT) shows as "other incoming", from the balance against the
 // sum of what is known.
 
-// PQHistory reads a page of a quantum-safe account's history.
+// PQHistory reads a page of a quantum-safe account's history, by its ID:
+// History's, which reads one by its address as any other account's.
 func (w *Wallet) PQHistory(id string, q HistoryQuery) (HistoryPage, error) {
 	if err := w.requireOpen(); err != nil {
 		return HistoryPage{}, err
@@ -36,16 +37,37 @@ func (w *Wallet) PQHistory(id string, q HistoryQuery) (HistoryPage, error) {
 	if err != nil {
 		return HistoryPage{}, err
 	}
-	if a.Address == "" {
-		return HistoryPage{Transactions: []HistoryTx{}, Complete: true}, nil
-	}
 	q.Address = a.Address
-	page, err := w.node.AccountHistory(q)
-	if err != nil {
-		return HistoryPage{}, err
+	return w.History(q)
+}
+
+// historyAccount is a wallet account whose balance and history the app
+// reads by its address: a standard one, or a quantum-safe one (pq set),
+// whose history the wallet decorates with what only it knows.
+func (w *Wallet) historyAccount(address string) (util.Address, *pqAccount, error) {
+	if addr, _, err := w.known(address); err == nil {
+		return addr, nil, nil
 	}
-	w.decoratePQHistory(a, page.Transactions)
-	return page, nil
+	if a, ok := pqByKey(w.pqListIfOpen(), address); ok {
+		return util.HexToAddress(a.Address), &a, nil
+	}
+	return util.Address{}, nil, ErrUnknownAccount
+}
+
+// pqPending is what of a quantum-safe account's transactions in the pool
+// it shows as its own waiting: LAX coming to it. Its payments are its
+// intents, which the gas key or a relay service submits in calls to it,
+// shown from the wallet's record of them instead (PQIntents).
+func pqPending(a pqAccount, pending []TxView) []TxView {
+	gasKey := util.HexToAddress(a.GasKey)
+	out := pending[:0:0]
+	for _, tx := range pending {
+		if tx.Kind != "transfer" || util.HexToAddress(tx.From) == gasKey {
+			continue
+		}
+		out = append(out, tx)
+	}
+	return out
 }
 
 func (w *Wallet) pqAccountByID(id string) (pqAccount, error) {
@@ -105,18 +127,7 @@ func (w *Wallet) decoratePQHistory(a pqAccount, items []HistoryTx) {
 			for k := range e.Calls {
 				c := &e.Calls[k]
 				to := util.HexToAddress(c.To)
-				outbox := -1
-				for oi, o := range a.Outboxes {
-					if util.HexToAddress(o.Address) == to && o.Exchange != "" {
-						outbox = oi
-					}
-				}
 				switch {
-				case outbox >= 0:
-					// Through an outbox: shown as the payment to the exchange
-					// (its value stays what left the account: the amount and the outbox's gas)
-					c.Role, c.To = "payment", util.HexToAddress(a.Outboxes[outbox].Exchange).Hex()
-					c.Exchange = true
 				case to == gasKey:
 					c.Role = "feeReserve"
 				case own[to]:
@@ -145,7 +156,7 @@ func signedVariant(intents []intentRecord, nonce uint64, digest util.Hash) (inte
 }
 
 // ownAddresses are every address of the wallet's: its plain accounts, its
-// quantum-safe accounts, their gas keys and deposit addresses.
+// quantum-safe accounts and their gas keys.
 func (w *Wallet) ownAddresses() map[util.Address]bool {
 	out := map[util.Address]bool{}
 	for _, a := range w.addresses() {
@@ -157,9 +168,6 @@ func (w *Wallet) ownAddresses() map[util.Address]bool {
 			if s != "" {
 				out[util.HexToAddress(s)] = true
 			}
-		}
-		for _, d := range a.Deposits {
-			out[util.HexToAddress(d.Address)] = true
 		}
 	}
 	return out

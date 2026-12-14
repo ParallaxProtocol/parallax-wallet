@@ -53,7 +53,8 @@ import { usePopup } from "../../components/ui/popup";
 import { Hex, Party, Unfold } from "../Overview/parts";
 import { NODE_ICON } from "../../components/shell/NodeBar";
 import { ReplaceModal } from "./Replace";
-import { confirmationsOf, FINAL_DEPTH } from "../../lib/finality";
+import { TechnicalDetails } from "../../components/ui/TechnicalDetails";
+import { confirmationsOf } from "../../lib/finality";
 
 export type Activity = {
   /** The row's key, and what opens it: the transaction's hash, or a mined block's. */
@@ -74,6 +75,39 @@ export type Activity = {
   mined?: HistoryTx;
   /** A token the transaction moved to or from the account, as shown in place of a LAX amount it didn't move. */
   token?: string;
+  /** A quantum-safe account's: what its own events (or its record of an intent) say of it. */
+  pq?: PQActivity;
+};
+
+/**
+ * PQActivity is what a quantum-safe account's row adds (PQ-ACCOUNT-SPEC.md
+ * §10.2): the payments of the intent it ran, what it paid for it, and how
+ * it went; or that LAX it received activated it. Its transaction is the
+ * submitter's call to the account, so its own details say less.
+ */
+export type PQActivity = {
+  /** The intent's payments, its fee-reserve top-ups left out. */
+  calls: { to: string; valueWei: string; refused?: boolean }[];
+  /** What the account paid its submitter; empty when it paid nothing. */
+  feeWei?: string;
+  /** What moved to the account's own fee reserve, which stays its own. */
+  topUpWei?: string;
+  /** Why its batch failed. */
+  failure?: string;
+  /** A token transfer the token refused, though the call didn't fail. */
+  refused?: boolean;
+  /** LAX it received through the factory: its activation, from whoever paid it. */
+  activated?: boolean;
+  /** Who submitted it: the account's gas key or a relay service. */
+  submitter?: string;
+  /** Its intent's nonce. */
+  nonce?: number;
+  /** Its calls aren't known: the transaction doesn't show them and the wallet has no record (signed elsewhere). */
+  unknown?: boolean;
+  /** Waiting: queued behind the payment waiting for its block, unsigned. */
+  queued?: boolean;
+  /** Waiting: a cancel of it is on its way. */
+  cancelling?: boolean;
 };
 
 /** tokenText is a token transfer as a row shows it: its amount and symbol, or the token's address shortened. */
@@ -94,8 +128,90 @@ function isOlder(a: HistoryTx, b: HistoryTx): boolean {
   return pos(a) < pos(b);
 }
 
+/**
+ * pqActivity is a quantum-safe account's transaction as its row: the intent
+ * it ran (its payments together, the fee-reserve top-up apart), or LAX it
+ * received, its activation among it. Null for one its events don't speak
+ * of (a token's).
+ */
+function pqActivity(tx: HistoryTx): Activity | null {
+  const base = {
+    key: tx.hash,
+    pending: false,
+    block: tx.block,
+    index: tx.index,
+    time: tx.timestamp,
+    hash: tx.hash,
+    cancel: false,
+    failed: false,
+  };
+  const e = tx.pq?.executions?.[0];
+  if (e) {
+    const calls = e.calls.filter((c) => c.role !== "feeReserve");
+    const topUp = e.calls.filter((c) => c.role === "feeReserve").reduce((s, c) => s + BigInt(c.valueWei), 0n);
+    const total = calls.reduce((s, c) => s + BigInt(c.valueWei), 0n);
+    return {
+      ...base,
+      kind: "out",
+      cancel: !!e.cancel && e.success,
+      failed: !e.success,
+      amountWei: total.toString(),
+      other: calls[0]?.to ?? "",
+      pq: {
+        calls: calls.map((c) => ({
+          to: c.to,
+          valueWei: c.valueWei,
+          refused: c.refused,
+        })),
+        feeWei: e.feePaid ? e.feeWei : undefined,
+        topUpWei: topUp > 0n ? topUp.toString() : undefined,
+        failure: e.success ? undefined : e.failure,
+        refused: e.success && e.calls.some((c) => c.refused),
+        submitter: e.submitter,
+        nonce: e.nonce,
+        unknown: !e.known,
+      },
+    };
+  }
+  const received = tx.pq?.received ?? [];
+  if (received.length > 0) {
+    const total = received.reduce((s, r) => s + BigInt(r.valueWei), 0n);
+    return {
+      ...base,
+      kind: "in",
+      amountWei: total.toString(),
+      other: received[0].from,
+      pq: { calls: [], activated: received.some((r) => r.viaFactory) },
+    };
+  }
+  return null;
+}
+
 /** toActivity is a transaction as a row of the account's: waiting in the pool, or one of its history. */
 export function toActivity(tx: TxView | HistoryTx, account: string, pending: boolean): Activity {
+  if ("pq" in tx && tx.pq) {
+    const row = pqActivity(tx);
+    if (row) return row;
+  }
+  if ("paid" in tx && tx.paid?.length) {
+    // Paid by a quantum-safe account from inside its call: received from it,
+    // the transaction its submitter's
+    const total = tx.paid.reduce((s, p) => s + BigInt(p.valueWei), 0n);
+    return {
+      key: tx.hash,
+      kind: "in",
+      cancel: false,
+      pending,
+      failed: false,
+      block: tx.block,
+      index: tx.index,
+      time: tx.timestamp,
+      amountWei: total.toString(),
+      other: tx.paid[0].from,
+      hash: tx.hash,
+      pq: { calls: [], submitter: tx.from },
+    };
+  }
   const failed = "failed" in tx && tx.failed;
   if (tx.kind === "mined") {
     const m = tx as HistoryTx;
@@ -173,7 +289,10 @@ export function useTxDetails(rows: Activity[]) {
   );
   const open = useCallback(
     (a: Activity) =>
-      a.mined ? Promise.resolve(setOpened(a.key)) : load(a.hash, a.block, a.index).then(() => setOpened(a.key)),
+      // A mined block's record is all there is; a payment queued has no transaction yet
+      a.mined || !a.hash
+        ? Promise.resolve(setOpened(a.key))
+        : load(a.hash, a.block, a.index).then(() => setOpened(a.key)),
     [load],
   );
   // Stable, so a memoized row isn't drawn again for another row opening
@@ -184,7 +303,8 @@ export function useTxDetails(rows: Activity[]) {
   const openedRow = rows.find((a) => a.key === opened);
   const openedBlock = openedRow?.block;
   useEffect(() => {
-    if (openedRow && !openedRow.mined && openedBlock) load(openedRow.hash, openedBlock, openedRow.index);
+    if (openedRow && !openedRow.mined && openedRow.hash && openedBlock)
+      load(openedRow.hash, openedBlock, openedRow.index);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened, openedBlock]);
 
@@ -542,13 +662,7 @@ function HistoryList({
                 // spendable, an opened one's confirmations, a recent one's way
                 // to final. Past those it stops moving, so a new block doesn't
                 // draw every row again
-                head={
-                  opened === it.a.key
-                    ? head
-                    : it.a.mined
-                      ? Math.min(head, it.a.mined.maturesAt ?? 0)
-                      : Math.min(head, it.a.block + FINAL_DEPTH - 1)
-                }
+                head={opened === it.a.key ? head : it.a.mined ? Math.min(head, it.a.mined.maturesAt ?? 0) : 0}
                 now={nowFor(it.a.time, now)}
                 arrive={intro}
                 // The panel's corners, which its hover and opened backgrounds keep within; a hairline between rows
@@ -1316,6 +1430,7 @@ export const ActivityRow = memo(function ActivityRow({
   head,
   now,
   onReplace,
+  onRemove,
   id,
   as = "li",
   arrive = true,
@@ -1328,6 +1443,8 @@ export const ActivityRow = memo(function ActivityRow({
   head: number;
   now: number;
   onReplace?: (kind: ReplaceKind) => void;
+  /** Takes it off what waits: a quantum-safe account's payment queued, not yet signed. */
+  onRemove?: () => void;
   id?: string;
   /** A div for a list that isn't a ul, as the virtualized history's. */
   as?: "li" | "div";
@@ -1357,22 +1474,14 @@ export const ActivityRow = memo(function ActivityRow({
         </span>
         <div id={label} className="pointer-events-none relative min-w-0 flex-1">
           <div className="flex items-center gap-2 font-medium">
-            {a.cancel ? t(a.pending ? "wallet.kind.cancelling" : "wallet.kind.cancelled") : t(`wallet.kind.${a.kind}`)}
+            {a.cancel || a.pq?.cancelling
+              ? t(a.pending ? "wallet.kind.cancelling" : "wallet.kind.cancelled")
+              : a.pq?.activated
+                ? t("pq.activity.activated")
+                : t(`wallet.kind.${a.kind}`)}
             {a.failed && <Pill tone="critical">{t("wallet.tx.status.failed")}</Pill>}
-            {/* On its way to final; opened, its details say so instead */}
-            {!opened &&
-              !a.pending &&
-              !a.failed &&
-              a.kind !== "mined" &&
-              confirmationsOf(a.block, head) < FINAL_DEPTH &&
-              head > 0 && (
-                <Pill tone="info" className="tabular-nums">
-                  {t("wallet.tx.finalizing", {
-                    n: formatInt(confirmationsOf(a.block, head)),
-                    total: formatInt(FINAL_DEPTH),
-                  })}
-                </Pill>
-              )}
+            {a.pq?.queued && <Pill>{t("pq.payments.queued")}</Pill>}
+            {a.pq?.refused && <Pill tone="warn">{t("pq.activity.refused")}</Pill>}
           </div>
           <div className="truncate text-sm text-muted-foreground tabular-nums">
             {a.pending ? t("wallet.inPool") : t("wallet.inBlock", { block: formatInt(a.block) })}
@@ -1387,10 +1496,27 @@ export const ActivityRow = memo(function ActivityRow({
               <>
                 {" · "}
                 {a.kind === "out" ? t("wallet.row.to") : t("wallet.row.from")} <Counterparty address={a.other} />
+                {/* Several payments sent together */}
+                {(a.pq?.calls.length ?? 0) > 1 &&
+                  ` ${t("pq.activity.andMore", { n: formatInt(a.pq!.calls.length - 1) })}`}
               </>
             )}
           </div>
         </div>
+        {onRemove && (
+          <span className="relative flex shrink-0">
+            <Tooltip content={t("pq.payments.unqueue")}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm btn-icon"
+                aria-label={t("pq.payments.unqueue")}
+                onClick={onRemove}
+              >
+                <X className="size-3.5" />
+              </button>
+            </Tooltip>
+          </span>
+        )}
         {onReplace && (
           <span className="relative flex shrink-0 gap-2">
             <Tooltip content={t("wallet.replace.speedUp")}>
@@ -1438,6 +1564,8 @@ export const ActivityRow = memo(function ActivityRow({
           <Unfold>
             {a.mined ? (
               <MinedDetails m={a.mined} head={head} />
+            ) : a.pq ? (
+              <PQDetails a={a} pq={a.pq} d={details} head={head} />
             ) : (
               <ActivityDetails d={details} head={head} cancel={a.cancel} />
             )}
@@ -1480,29 +1608,17 @@ function ActivityDetails({
 
   const pending = d.status === "pending";
   const confirmations = pending ? 0 : confirmationsOf(d.block, head);
-  const final = confirmations >= FINAL_DEPTH;
   const used = d.gasLimit > 0 ? Math.round((d.gasUsed / d.gasLimit) * 100) : 0;
   return (
     <div className={`flex flex-col gap-3 ${inset}`}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        {/* In a block, the pill says how close to final it is, then that it
-            is and how deep: green only once a reorg can't undo it */}
-        {d.status === "success" && !final ? (
-          <Tooltip content={t("wallet.tx.finalizingTip")}>
-            <Pill tone={cancel ? "neutral" : "info"} className="tabular-nums">
-              {t("wallet.tx.finalizing", { n: formatInt(confirmations), total: formatInt(FINAL_DEPTH) })}
-            </Pill>
-          </Tooltip>
-        ) : (
-          <Pill
-            tone={pending ? "info" : d.status === "failed" ? "critical" : cancel ? "neutral" : "good"}
-            className="tabular-nums"
-          >
-            {d.status === "success"
-              ? `${t("wallet.tx.final")} · ${tn("wallet.tx.confirmations", confirmations)}`
-              : t(`wallet.tx.status.${d.status}`)}
-          </Pill>
-        )}
+        {/* Confirmed, the pill counts its confirmations */}
+        <Pill
+          tone={pending ? "info" : d.status === "failed" ? "critical" : cancel ? "neutral" : "good"}
+          className="tabular-nums"
+        >
+          {d.status === "success" ? tn("wallet.tx.confirmations", confirmations) : t(`wallet.tx.status.${d.status}`)}
+        </Pill>
         {!pending && (
           <span className="ml-auto text-muted-foreground tabular-nums">
             {new Date(d.timestamp * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "medium" })}
@@ -1555,6 +1671,116 @@ function ActivityDetails({
           </Facts>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * PQDetails is an opened row of a quantum-safe account's: how close to
+ * final it is, the payments its intent made (or who paid it), what the
+ * account paid for it and why a batch failed; the transaction, its
+ * submitter and the intent's nonce under Technical details, as its
+ * transaction is the submitter's call rather than the account's own.
+ */
+function PQDetails({
+  a,
+  pq,
+  d,
+  head,
+}: {
+  a: Activity;
+  pq: PQActivity;
+  d: TxDetails | string | undefined;
+  head: number;
+}) {
+  const t = useT();
+  const tn = useTn();
+  const { lang } = useLang();
+  const confirmations = a.pending ? 0 : confirmationsOf(a.block, head);
+  const tx = typeof d === "object" ? d : null;
+  return (
+    <div className="flex flex-col gap-3 bg-hover pr-4 pb-4 pl-[70px]">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {a.pending ? (
+          <Pill tone="info">
+            {pq.queued
+              ? t("pq.payments.queued")
+              : pq.cancelling
+                ? t("pq.payments.cancelling")
+                : t("pq.payments.waiting")}
+          </Pill>
+        ) : a.failed ? (
+          <Pill tone="critical">{t("pq.payments.failed")}</Pill>
+        ) : (
+          <Pill tone={a.cancel ? "neutral" : "good"} className="tabular-nums">
+            {tn("wallet.tx.confirmations", confirmations)}
+          </Pill>
+        )}
+        {!a.pending && a.time > 0 && (
+          <span className="ml-auto text-muted-foreground tabular-nums">
+            {new Date(a.time * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "medium" })}
+          </span>
+        )}
+      </div>
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+        <Facts>
+          {a.kind === "in" ? (
+            <Fact label={t("mempool.from")}>
+              <Party address={a.other} />
+            </Fact>
+          ) : pq.unknown ? (
+            <Fact label={t("mempool.to")}>{t("pq.activity.unknown")}</Fact>
+          ) : (
+            pq.calls.map((c, i) => (
+              <Fact key={i} label={t("mempool.to")}>
+                <span className="flex min-w-0 items-center gap-2">
+                  <Party address={c.to} />
+                  {pq.calls.length > 1 && (
+                    <span className="shrink-0 text-muted-foreground tabular-nums">{formatLax(c.valueWei, 18)} LAX</span>
+                  )}
+                  {c.refused && <Pill tone="warn">{t("pq.activity.refused")}</Pill>}
+                </span>
+              </Fact>
+            ))
+          )}
+        </Facts>
+        <Facts>
+          <Fact label={t("mempool.value")}>{formatLax(a.amountWei, 18)} LAX</Fact>
+          {a.kind === "out" && (
+            <Fact label={t("wallet.tx.fee")}>{pq.feeWei ? `${formatLax(pq.feeWei, 18)} LAX` : "—"}</Fact>
+          )}
+          {pq.topUpWei && (
+            <Fact label={t("pq.review.reserve")}>
+              {t("pq.review.reserveValue", { amount: formatLax(pq.topUpWei, 18) })}
+            </Fact>
+          )}
+        </Facts>
+      </div>
+      {pq.failure && (
+        <p className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm">{t("pq.activity.failure", { reason: pq.failure })}</p>
+      )}
+      {(a.hash || pq.nonce !== undefined) && (
+        <TechnicalDetails>
+          <Facts>
+            {a.hash && (
+              <Fact label={t("mempool.hash")}>
+                <Hex value={a.hash} />
+              </Fact>
+            )}
+            {!a.pending && (
+              <Fact label={t("wallet.tx.block")}>
+                {`${formatInt(a.block)} · ${t("wallet.tx.position", { n: formatInt(a.index) })}`}
+              </Fact>
+            )}
+            {(pq.submitter || tx?.from) && (
+              <Fact label={t("pq.activity.submitter")}>
+                <Party address={(pq.submitter || tx?.from)!} />
+              </Fact>
+            )}
+            {pq.nonce !== undefined && <Fact label={t("mempool.nonce")}>{formatInt(pq.nonce)}</Fact>}
+          </Facts>
+        </TechnicalDetails>
+      )}
     </div>
   );
 }

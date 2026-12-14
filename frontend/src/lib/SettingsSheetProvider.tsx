@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { SheetContext, type SettingsPage, type SettingsSection } from "./settingsSheet";
 
 /**
@@ -26,18 +26,15 @@ export function SettingsSheetProvider({ children }: { children: ReactNode }) {
   }, []);
   // Opened as it is (its button, its shortcut), it starts at General, not
   // the section it was left at; closing leaves the section be, so the
-  // panel doesn't change as it goes
+  // panel doesn't change as it goes. Closed, it leaves the page drilled
+  // into: here rather than in an effect on open, which, as the provider
+  // mounts, would run after a child's effect had already opened it at a page
   const setOpen = useCallback((o: boolean) => {
-    if (o && !wasOpen.current) {
-      setSectionState("general");
-      setPage(null);
-    }
+    if (o && !wasOpen.current) setSectionState("general");
+    if (!o || !wasOpen.current) setPage(null);
     wasOpen.current = o;
     setOpenState(o);
   }, []);
-  useEffect(() => {
-    if (!open) setPage(null);
-  }, [open]);
   const value = useMemo(
     () => ({ open, setOpen, section, setSection, page, setPage, openAt }),
     [open, section, setSection, page, openAt],

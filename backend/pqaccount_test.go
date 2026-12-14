@@ -132,15 +132,13 @@ func onlyPQ(t *testing.T, w *Wallet) PQAccountView {
 	return list[0]
 }
 
-// TestPQCreateAndActivateByDeposit: a new user's account is made under a
-// new 24-word phrase after its checks, receives at a one-time address, and
-// is activated by that address's first sweep once it holds enough; its
-// address is shown only once the activation is 12 blocks deep (§7.3, §9).
-func TestPQCreateAndActivateByDeposit(t *testing.T) {
+// TestPQCreate: a new user's account is made under a new 24-word phrase
+// after its checks, listed with its address, its phrase marked (§7.3).
+func TestPQCreate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("makes and checks SLH-DSA keys")
 	}
-	w, n := pqWallet(t)
+	w, _ := pqWallet(t)
 	plain := len(w.Info().Accounts)
 	words, err := w.PQNewWords()
 	if err != nil || len(words) != 24 {
@@ -153,87 +151,28 @@ func TestPQCreateAndActivateByDeposit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.State != PQCreated || view.Address != "" || view.Name != "Vault" {
-		t.Fatalf("new account %+v: its address shows before activation", view)
+	if view.State != PQCreated || view.Address == "" || view.Name != "Vault" {
+		t.Fatalf("new account %+v", view)
 	}
-	if len(w.Info().Accounts) != plain {
-		t.Fatal("the owner phrase made a plain account")
+	// Listed as the one new account, quantum-safe, with its address: the
+	// owner phrase made no plain account
+	if accs := w.Info().Accounts; len(accs) != plain+1 ||
+		!slices.ContainsFunc(accs, func(a WalletAccount) bool {
+			return a.ID == view.ID && a.Kind == KindPQ && a.Address == view.Address
+		}) {
+		t.Fatalf("after creating: %+v", accs)
 	}
 	if !slices.ContainsFunc(w.Info().Seeds, func(s SeedInfo) bool { return s.ID == view.SeedID && s.QuantumSafe }) {
 		t.Fatal("the owner phrase isn't marked")
 	}
 
-	dep, err := w.PQDepositAddress(view.ID, DepositOneTime, "", testPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Its activation starts at what it's suggested to bring in: 0.01 LAX at least
 	need, err := w.PQActivationNeeded(view.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	needWei, _ := new(big.Int).SetString(need, 10)
-	t.Logf("a first deposit needs %s wei", need)
-
-	// Too little: it waits, marked as funded, nothing sent
-	fund(t, n, dep.Address, new(big.Int).Div(needWei, big.NewInt(2)))
-	if err := w.PQRefresh(testPassword); err != nil {
-		t.Fatal(err)
-	}
-	v := onlyPQ(t, w)
-	if v.State != PQCreated || !v.Deposits[0].Funded || n.Prl.TxPool().Pending(false) != nil && len(n.Prl.TxPool().Pending(false)) != 0 {
-		t.Fatalf("too small a deposit: %+v", v)
-	}
-
-	// Enough: the first sweep deploys it and funds the fee reserve, in
-	// one broadcast
-	fund(t, n, dep.Address, pqLAX)
-	if err := w.PQRefresh(testPassword); err != nil {
-		t.Fatal(err)
-	}
-	if v := onlyPQ(t, w); v.State != PQDeploying || v.Address != "" {
-		t.Fatalf("after the first sweep: %+v", v)
-	}
-	rs := minePool(t, n)
-	if len(rs) != 2 || rs[0].Status != types.ReceiptStatusSuccessful || rs[1].Status != types.ReceiptStatusSuccessful {
-		t.Fatalf("the activation's transactions: %d, %+v", len(rs), rs)
-	}
-	recs, _ := w.pqAccounts()
-	rec := recs[0]
-	if len(balanceOf(t, n, rec.Address).Bits()) == 0 {
-		t.Fatal("the account holds nothing")
-	}
-	// 11 deep: still not shown
-	n.MineEmpty(10)
-	if err := w.PQRefresh(testPassword); err != nil {
-		t.Fatal(err)
-	}
-	if v := onlyPQ(t, w); v.State != PQDeploying || v.Address != "" {
-		t.Fatalf("11 deep: %+v", v)
-	}
-	n.MineEmpty(1)
-	if err := w.PQRefresh(testPassword); err != nil {
-		t.Fatal(err)
-	}
-	v = onlyPQ(t, w)
-	if v.State != PQDeployed || !strings.EqualFold(v.Address, rec.Address) || v.BalanceWei == "" {
-		t.Fatalf("12 deep: %+v", v)
-	}
-	if balanceOf(t, n, rec.GasKey).Sign() == 0 {
-		t.Fatal("the fee reserve wasn't funded")
-	}
-	if balanceOf(t, n, dep.Address).Sign() != 0 && balanceOf(t, n, dep.Address).Cmp(lax(1, 1000)) > 0 {
-		t.Fatalf("the deposit kept %s", balanceOf(t, n, dep.Address))
-	}
-
-	// Activated, a later deposit is swept to the account itself
-	before := balanceOf(t, n, rec.Address)
-	fund(t, n, dep.Address, lax(1, 2))
-	if err := w.PQRefresh(testPassword); err != nil {
-		t.Fatal(err)
-	}
-	minePool(t, n)
-	if got := new(big.Int).Sub(balanceOf(t, n, rec.Address), before); got.Cmp(lax(49, 100)) < 0 {
-		t.Fatalf("the sweep moved %s", got)
+	if needWei, _ := new(big.Int).SetString(need, 10); needWei == nil || needWei.Cmp(minActivation) < 0 {
+		t.Fatalf("activation needs %s", need)
 	}
 }
 
@@ -267,6 +206,22 @@ func TestPQActivateFromAccount(t *testing.T) {
 	if _, err := w.PQActivateFrom(view.ID, acc.Address, lax(1, 1000).String(), testPassword); !errors.Is(err, ErrPQActivation) {
 		t.Fatalf("0.001 LAX: %v", err)
 	}
+	// Its review's quote: the least, the fee and the reserve, and the total they make
+	q, err := w.PQActivationQuote(view.ID, acc.Address, lax(2, 100).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := new(big.Int)
+	for _, x := range []string{q.ValueWei, q.FeeWei, q.ReserveWei} {
+		v, _ := new(big.Int).SetString(x, 10)
+		sum.Add(sum, v)
+	}
+	if !q.Sufficient || q.MinValueWei != minActivation.String() || q.TotalWei != sum.String() || q.FeeWei == "0" {
+		t.Fatalf("quote %+v", q)
+	}
+	if low, err := w.PQActivationQuote(view.ID, acc.Address, lax(1, 1000).String()); err != nil || low.Sufficient {
+		t.Fatalf("0.001 LAX quoted as enough: %+v, %v", low, err)
+	}
 	sent, err := w.PQActivateFrom(view.ID, acc.Address, lax(2, 100).String(), testPassword)
 	if err != nil {
 		t.Fatal(err)
@@ -278,12 +233,28 @@ func TestPQActivateFromAccount(t *testing.T) {
 	if _, err := w.PQActivateFrom(view.ID, acc.Address, lax(2, 100).String(), testPassword); err == nil {
 		t.Fatal("activated twice")
 	}
-	n.MineEmpty(11)
+	if _, err := w.PQActivationQuote(view.ID, acc.Address, lax(2, 100).String()); err == nil {
+		t.Fatal("quoted an activation of an account activating")
+	}
+	// One block short of the confirmations set: still activating
+	n.MineEmpty(int(w.finalDepth()) - 2)
 	if err := w.PQRefresh(testPassword); err != nil {
 		t.Fatal(err)
 	}
-	if v := onlyPQ(t, w); v.State != PQDeployed || v.Address == "" {
+	if v := onlyPQ(t, w); v.State != PQDeploying {
+		t.Fatalf("one short of final: %+v", v)
+	}
+	n.MineEmpty(1)
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	v := onlyPQ(t, w)
+	if v.State != PQDeployed || v.Address == "" || v.BalanceWei == "" || v.BalanceWei == "0" {
 		t.Fatalf("after activation: %+v", v)
+	}
+	recs, _ := w.pqAccounts()
+	if balanceOf(t, n, recs[0].GasKey).Sign() == 0 {
+		t.Fatal("the fee reserve wasn't funded")
 	}
 	// The phrase's next account takes the next index
 	second, err := w.PQCreate(PQCreateRequest{SeedID: seedID}, testPassword)
@@ -328,8 +299,7 @@ func TestPQCreateFailsCleanly(t *testing.T) {
 	}
 }
 
-// TestPQGapRules: no account while the 20 before it are unused; no
-// one-time deposit address while 20 haven't been funded (§6.2, §9.2).
+// TestPQGapRules: no account while the 20 before it are unused (§6.2).
 func TestPQGapRules(t *testing.T) {
 	w, _ := pqWallet(t)
 	for i := range uint32(pqGap) {
@@ -341,54 +311,5 @@ func TestPQGapRules(t *testing.T) {
 	}
 	if _, err := w.PQCreate(PQCreateRequest{SeedID: "seed-g"}, testPassword); !errors.Is(err, ErrPQAccountGap) {
 		t.Fatalf("21st unused account: %v", err)
-	}
-
-	// Deposit addresses need a real owner phrase to derive from
-	w.pq.mu.Lock()
-	w.keyMu.Lock()
-	seedID, err := w.storeOwnerSeed(ownerPhrase, "", testPassword, true)
-	w.keyMu.Unlock()
-	w.pq.mu.Unlock()
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := testPQAccount(seedID, 0)
-	a.ChainID = 2110
-	a.Address = util.Address{0xab}.Hex()
-	if err := w.addPQAccount(a); err != nil {
-		t.Fatal(err)
-	}
-	id := pqID(a)
-	seen := map[string]bool{}
-	for range pqGap {
-		d, err := w.PQDepositAddress(id, DepositOneTime, "", testPassword)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if seen[d.Address] {
-			t.Fatal("a deposit address repeated")
-		}
-		seen[d.Address] = true
-	}
-	if _, err := w.PQDepositAddress(id, DepositOneTime, "", testPassword); !errors.Is(err, ErrPQDepositGap) {
-		t.Fatalf("21st unfunded: %v", err)
-	}
-	// A pool's address is kept and named, whatever the one-time ones
-	pool, err := w.PQDepositAddress(id, DepositPool, "2Miners", testPassword)
-	if err != nil || pool.Kind != DepositPool || pool.Name != "2Miners" {
-		t.Fatalf("pool address: %+v, %v", pool, err)
-	}
-	// Derived where the spec says: m/44'/60'/2110'/2'/0'/j'
-	seed, _ := pq.SeedFromMnemonic(ownerPhrase, "")
-	p, _ := pq.DepositPath(2110, pq.Own, 0, 0)
-	k, _ := pq.DeriveECDSA(seed, p)
-	if !seen[crypto.PubkeyToAddress(k.PublicKey).Hex()] {
-		t.Fatal("deposit 0 isn't at its path")
-	}
-	if _, err := w.PQDepositAddress(id, "other", "", testPassword); err == nil {
-		t.Fatal("an unknown kind accepted")
-	}
-	if _, err := w.PQDepositAddress("pq:nope", DepositOneTime, "", testPassword); !errors.Is(err, ErrUnknownPQ) {
-		t.Fatalf("unknown account: %v", err)
 	}
 }

@@ -2,19 +2,20 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Loader2, MessageSquareOff, OctagonAlert, ScrollText, ShieldCheck, TriangleAlert, Wallet } from "lucide-react";
 import { api, type PQAccount } from "../../../lib/api";
-import { SPRING, STAGGER, useStagger } from "../../../lib/motion";
+import { SPRING, useStagger } from "../../../lib/motion";
 import { useWallet } from "../../../lib/wallet";
 import { useT } from "../../../i18n";
 import { Notice } from "../../../components/ui/bits";
 import { Panel, Rows } from "../../../components/ui/Panel";
 import { CardRow, CardRows } from "../../../components/ui/CardRow";
 import { DrawnCheck } from "../../Wallet/common";
-import { useBusy } from "../../Wallet/accountActions";
+import { useBusy, useDefaultName } from "../../Wallet/accountActions";
 import { PhraseGrid, PhraseQuiz, PhraseWarning } from "../../Wallet/Phrase";
 import { Group } from "../fields";
 import { Fact, PassphraseRows } from "./Create";
 import { SettingsFlow, Step, StepFooter, ToggleRow } from "./flow";
 import { ChoiceRow } from "./common";
+import { useFinality } from "../../../lib/finality";
 
 type Stage = "intro" | "phrase" | "confirm" | "passphrase" | "check" | "done";
 
@@ -26,9 +27,20 @@ type Stage = "intro" | "phrase" | "confirm" | "passphrase" | "check" | "done";
  * optional passphrase; then the checks against the network, after which
  * the account and its phrase are stored, or nothing is.
  */
-export function CreateQuantumSafe({ lead, onBack, onDone }: { lead: string; onBack: () => void; onDone: () => void }) {
+export function CreateQuantumSafe({
+  lead,
+  onBack,
+  onDone,
+}: {
+  lead: string;
+  onBack: () => void;
+  /** With the account made: its id, for what comes next (its activation). */
+  onDone: (id: string) => void;
+}) {
   const t = useT();
-  const { info } = useWallet();
+  const { time } = useFinality();
+  const { info, select } = useWallet();
+  const defaultName = useDefaultName();
   const stagger = useStagger();
   const [stage, setStage] = useState<Stage>("intro");
   const [source, setSource] = useState<"new" | string>("new");
@@ -69,12 +81,14 @@ export function CreateQuantumSafe({ lead, onBack, onDone }: { lead: string; onBa
     const acc = await run(() =>
       api.pqCreate(
         reuse
-          ? { seedId: source }
-          : { words: words.join(" "), passphrase: advanced ? passphrase : "", confirmed: true },
+          ? { seedId: source, name: defaultName }
+          : { words: words.join(" "), passphrase: advanced ? passphrase : "", confirmed: true, name: defaultName },
       ),
     );
     if (acc) {
       setWords([]);
+      // The new account is the one shown, as a standard account made here is
+      await select(acc.id);
       setMade(acc);
       setStage("done");
     }
@@ -85,7 +99,7 @@ export function CreateQuantumSafe({ lead, onBack, onDone }: { lead: string; onBa
     return (
       <SettingsFlow title={t("pq.create.title")} steps={steps} current={at("intro")}>
         <Step>
-          <Group title={t("pq.create.step.intro")} desc={t("pq.explain")}>
+          <Group title={t("pq.create.step.intro")} desc={t("pq.explain", { time })}>
             <Panel className="px-5 py-6">
               <motion.ol {...stagger} className="flex flex-col gap-6">
                 <Fact icon={ScrollText} title={t("pq.create.fact1")} desc={t("pq.create.fact1Desc")} />
@@ -245,15 +259,15 @@ export function CreateQuantumSafe({ lead, onBack, onDone }: { lead: string; onBa
             <DrawnCheck />
           </span>
           <h2 className="text-xl font-semibold">{t("pq.create.ready", { name: made?.name || t("pq.badge") })}</h2>
-          <p className="max-w-md text-muted-foreground">{t("pq.create.readyDesc")}</p>
+          <p className="max-w-md text-muted-foreground">{t("pq.create.readyDesc", { time })}</p>
           <p className="flex max-w-md items-start gap-2 text-left text-sm text-warn-ink">
             <TriangleAlert className="mt-px size-4 shrink-0" />
             {t("pq.create.oneComputer")}
           </p>
         </div>
         <StepFooter>
-          <button type="button" className="btn btn-primary" onClick={onDone} autoFocus>
-            {t("pq.create.toReceive")}
+          <button type="button" className="btn btn-primary" onClick={() => made && onDone(made.id)} autoFocus>
+            {t("pq.create.toActivate")}
           </button>
         </StepFooter>
       </Step>

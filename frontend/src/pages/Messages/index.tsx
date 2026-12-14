@@ -6,6 +6,7 @@ import {
   FileCheck,
   Info,
   Loader2,
+  MessageSquareOff,
   OctagonAlert,
   PenLine,
   QrCode,
@@ -73,7 +74,7 @@ export function SignMessagePage() {
     setRequest(null);
     setScanning(false);
     setError(null);
-  }, [account?.address]);
+  }, [account?.id]);
 
   const step = result ? "signed" : scanning ? "scan" : request ? "request" : "write";
   const swap = useStepSwap(step);
@@ -111,7 +112,9 @@ export function SignMessagePage() {
     ? [t("message.step.write"), t("offline.send.step.sign"), t("message.step.signed")]
     : [t("message.step.write"), t("message.step.signed")];
   const current = result ? steps.length : watch && request ? 1 : 0;
-  const ready = messageOk(message) && (!watch || !offline) && !busy;
+  // A quantum-safe account can't sign messages yet: another is picked below
+  const quantumSafe = account.kind === "pq";
+  const ready = messageOk(message) && (!watch || !offline) && !quantumSafe && !busy;
 
   return (
     <div className={`flex flex-col gap-6 p-5 ${PAGE_WIDE}`}>
@@ -178,6 +181,14 @@ export function SignMessagePage() {
                 {/* What signing means, the device it's signed on, and what went wrong signing it */}
                 <CardRows className="mt-5">
                   <CardRow tone="info" icon={Info} title={t("message.cautionTitle")} desc={t("message.caution")} />
+                  {quantumSafe && (
+                    <CardRow
+                      tone="info"
+                      icon={MessageSquareOff}
+                      title={t("pq.create.fact3")}
+                      desc={t("pq.create.fact3Desc")}
+                    />
+                  )}
                   {account.hardware && !busy && <HardwareReady kind={account.hardware} active flat />}
                   {account.hardware && busy && (
                     <CardRow

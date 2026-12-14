@@ -20,7 +20,8 @@ export type WalletState = {
   account: WalletAccount | null;
   /** Reads the accounts again, after an action changed them. */
   refresh: () => Promise<void>;
-  select: (address: string) => Promise<void>;
+  /** Selects an account by its id, or by an address of one. */
+  select: (key: string) => Promise<void>;
 };
 
 export const WalletContext = createContext<WalletState>({
@@ -39,9 +40,44 @@ export function accountLabel(
   t: (k: string, v?: Record<string, string | number>) => string,
 ): string {
   if (a.name) return a.name;
-  const i = accounts.findIndex((x) => x.address === a.address);
-  return t("wallet.account.default", { n: i + 1 });
+  return unnamedLabels(accounts, t).get(a.id) ?? t("wallet.account.default", { n: accounts.length + 1 });
 }
+
+type Translate = (k: string, v?: Record<string, string | number>) => string;
+const unnamedCache = new WeakMap<WalletAccount[], { t: Translate; labels: Map<string, string> }>();
+
+/**
+ * unnamedLabels labels the accounts with no name, Account N by their place
+ * in the list, past any number an account's name, or another's label, has
+ * taken already: an account restored unnamed isn't shown as one named.
+ */
+function unnamedLabels(accounts: WalletAccount[], t: Translate): Map<string, string> {
+  const cached = unnamedCache.get(accounts);
+  if (cached && cached.t === t) return cached.labels;
+  const taken = new Set(accounts.flatMap((a) => (a.name ? [a.name] : [])));
+  const labels = new Map<string, string>();
+  accounts.forEach((a, i) => {
+    if (a.name) return;
+    let n = i + 1;
+    while (taken.has(t("wallet.account.default", { n }))) n++;
+    const label = t("wallet.account.default", { n });
+    taken.add(label);
+    labels.set(a.id, label);
+  });
+  unnamedCache.set(accounts, { t, labels });
+  return labels;
+}
+
+/** canSend reports whether an account can send: a quantum-safe one only once it's activated. */
+export const canSend = (a: WalletAccount) => a.kind !== "pq" || a.pq?.state === "deployed";
+
+/**
+ * canReceive reports whether an account can receive: a quantum-safe one
+ * only once it's activated (or found activated elsewhere, watch-only).
+ * Before, LAX sent to it would wait for something to pay its deployment.
+ */
+export const canReceive = (a: WalletAccount) =>
+  a.kind !== "pq" || a.pq?.state === "deployed" || a.pq?.state === "watch";
 
 /**
  * AccountGroup is the wallet's accounts gathered by what keeps their keys:
@@ -67,16 +103,18 @@ export const groupKey = (g: AccountGroup) =>
  * order; or, once the user has dragged them into another (the switcher),
  * the groups and the accounts in each in that order, what it doesn't list
  * after. An account whose phrase is gone from the vault (another tool)
- * counts as a single key, as it is one now.
+ * counts as a single key, as it is one now. A quantum-safe account is in
+ * its phrase's group, with the phrase's standard accounts.
  */
 export function groupAccounts(info: WalletInfo): AccountGroup[] {
   const seedIds = new Set(info.seeds.map((s) => s.id));
-  const ofPhrase = (a: WalletAccount) => a.fromSeed && seedIds.has(a.seedId);
+  const ofSeed = (a: WalletAccount, id: string) => (a.fromSeed || a.kind === "pq") && a.seedId === id;
+  const ofPhrase = (a: WalletAccount) => ofSeed(a, a.seedId) && seedIds.has(a.seedId);
   const groups: AccountGroup[] = [
     ...info.seeds.map((seed) => ({
       kind: "phrase" as const,
       seed,
-      accounts: info.accounts.filter((a) => a.fromSeed && a.seedId === seed.id),
+      accounts: info.accounts.filter((a) => ofSeed(a, seed.id)),
     })),
     { kind: "keys" as const, accounts: info.accounts.filter((a) => !a.watchOnly && !a.hardware && !ofPhrase(a)) },
     ...(info.hardwareWallets ?? []).map((wallet) => ({
@@ -97,7 +135,7 @@ export function groupAccounts(info: WalletInfo): AccountGroup[] {
   ];
   return inOrder(groups, groupKey, info.groupOrder).map((g) => ({
     ...g,
-    accounts: inOrder(g.accounts, (a) => a.address, info.accountOrder),
+    accounts: inOrder(g.accounts, (a) => a.id, info.accountOrder),
   }));
 }
 
@@ -144,9 +182,10 @@ export function hardwarePlace(a: WalletAccount): { scheme: SeedScheme; index: nu
 }
 
 /**
- * useBalances reads every account's balance at the head, again as the head
- * moves (every few hundred blocks while syncing) and as accounts come and
- * go. Empty while the node is stopped or its head state is unavailable.
+ * useBalances reads every account's balance at the head, by its id, again as
+ * the head moves (every few hundred blocks while syncing) and as accounts
+ * come and go. Empty while the node is stopped or its head state is
+ * unavailable.
  */
 export function useBalances(): Record<string, string> {
   const node = useNode();
@@ -154,7 +193,7 @@ export function useBalances(): Record<string, string> {
   const [balances, setBalances] = useState<Record<string, string>>({});
   const running = !!node?.running;
   const head = node?.syncing ? Math.floor(node.currentBlock / 500) : (node?.currentBlock ?? 0);
-  const accounts = info?.accounts.map((a) => a.address).join() ?? "";
+  const accounts = info?.accounts.map((a) => a.id).join() ?? "";
 
   useEffect(() => {
     if (!running || !accounts) return;

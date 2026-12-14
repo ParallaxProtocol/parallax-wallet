@@ -147,6 +147,13 @@ type SignedIntent struct {
 
 var ErrNotExecute = errors.New("pq: not an execute call")
 
+// IsExecute reports whether data calls execute, by its selector alone: a
+// cheap look before UnpackExecute.
+func IsExecute(data []byte) bool {
+	id := AccountABI.Methods["execute"].ID
+	return len(data) >= 4 && string(data[:4]) == string(id)
+}
+
 // UnpackExecute decodes execute calldata. History uses it only when a
 // transaction's input is a direct execute call (spec §10.2).
 func UnpackExecute(data []byte) (*SignedIntent, error) {

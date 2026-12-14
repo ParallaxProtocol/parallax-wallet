@@ -327,12 +327,7 @@ func TestHistoryReorg(t *testing.T) {
 	c.extend(c.bc.Genesis(), 30, 0)
 	idx := openTestHistory(t, c, t.TempDir())
 	defer idx.Close()
-	reorgs := make(chan struct{}, 8)
-	idx.onReorg = func() { reorgs <- struct{}{} }
 	catchUp(t, idx)
-	if len(reorgs) != 0 {
-		t.Fatal("onReorg ran with no reorg")
-	}
 
 	// A heavier fork from block 22
 	c.extend(c.bc.GetBlockByNumber(22), 12, 1)
@@ -342,11 +337,6 @@ func TestHistoryReorg(t *testing.T) {
 	catchUp(t, idx)
 	if tip := idx.Tip(); tip.hash != c.bc.CurrentBlock().Hash() {
 		t.Fatalf("tip %d isn't the fork's head", tip.num)
-	}
-	select {
-	case <-reorgs: // the wallet hears of it, to send again what it took (B3)
-	case <-time.After(5 * time.Second):
-		t.Fatal("onReorg didn't run for the reorg")
 	}
 	c.check(idx, 5)
 	// Nothing of the old branch's is left in the index

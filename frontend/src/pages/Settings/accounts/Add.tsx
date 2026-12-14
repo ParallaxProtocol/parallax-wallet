@@ -10,7 +10,6 @@ import { Panel } from "../../../components/ui/Panel";
 import { Group } from "../fields";
 import { CreateKey, CreateWallet, phraseSteps } from "./Create";
 import { CreateQuantumSafe } from "./CreateQuantumSafe";
-import { RestoreQuantumSafe } from "./RestoreQuantumSafe";
 import { ImportKey, PhraseImport } from "./Import";
 import { AddWatchOnly } from "./WatchOnly";
 import { HardwareImport } from "./Hardware";
@@ -40,12 +39,8 @@ export function AddAccounts({ onLeave, onDone }: { onLeave: () => void; onDone: 
         <CreateQuantumSafe
           lead={lead}
           onBack={back}
-          onDone={() => {
-            onDone();
-            // Its Receive is a page of its own, under Settings: close them first
-            sheet.setOpen(false);
-            navigate("/quantum-safe");
-          }}
+          // On to its activation, which it needs before it can send or receive
+          onDone={(id) => sheet.setPage({ kind: "accounts.activatePQ", id })}
         />
       ) : kind === "phrase" ? (
         <CreateWallet lead={lead} onBack={back} onDone={onDone} />
@@ -96,15 +91,13 @@ export function ImportAccounts({
   onDone,
 }: {
   /** The source to open at, rather than the choice of one (Back still comes to the choice). */
-  initial?: "phrase" | "key" | "hardware" | "watch" | "pq" | null;
+  initial?: "phrase" | "key" | "hardware" | "watch" | null;
   onLeave: () => void;
   onDone: () => void;
 }) {
   const t = useT();
   const offline = useOfflineMode();
-  const [kind, setKind] = useState<"phrase" | "key" | "hardware" | "watch" | "pq" | null>(initial);
-  const navigate = useNavigate();
-  const sheet = useSettingsSheet();
+  const [kind, setKind] = useState<"phrase" | "key" | "hardware" | "watch" | null>(initial);
   const back = () => setKind(null);
 
   const lead = t("wallet.import.step.source");
@@ -117,17 +110,7 @@ export function ImportAccounts({
   ];
   return (
     <Swap kind={kind}>
-      {kind === "pq" ? (
-        <RestoreQuantumSafe
-          lead={lead}
-          onBack={back}
-          onDone={() => {
-            onDone();
-            sheet.setOpen(false);
-            navigate("/quantum-safe");
-          }}
-        />
-      ) : kind === "phrase" ? (
+      {kind === "phrase" ? (
         <PhraseImport lead={lead} onBack={back} onDone={onDone} />
       ) : kind === "key" ? (
         <ImportKey lead={lead} onBack={back} onDone={onDone} />
@@ -148,14 +131,6 @@ export function ImportAccounts({
             desc={t("wallet.import.phraseDesc")}
             onClick={() => setKind("phrase")}
           />
-          {!offline && (
-            <ChoiceRow
-              icon={ShieldCheck}
-              title={t("pq.restore.kind")}
-              desc={t("pq.restore.kindDesc")}
-              onClick={() => setKind("pq")}
-            />
-          )}
           <ChoiceRow
             icon={FileKey2}
             title={t("wallet.add.importKey")}

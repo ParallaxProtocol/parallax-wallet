@@ -133,15 +133,6 @@ func TestIndexBounds(t *testing.T) {
 	if _, err := AccountNumber(MainnetChainID, Branch(2), 0, 0); !errors.Is(err, ErrUnknownBranch) {
 		t.Fatalf("branch 2: %v", err)
 	}
-	if _, err := DepositPath(MainnetChainID, Own, 0, MaxChildIndex); !errors.Is(err, ErrIndexRange) {
-		t.Fatalf("deposit 2^31: %v", err)
-	}
-	if _, err := DepositPath(MainnetChainID, Own, 0, MaxChildIndex-1); err != nil {
-		t.Fatalf("deposit 2^31-1: %v", err)
-	}
-	if _, err := OutboxPath(MainnetChainID, 0, MaxChildIndex); !errors.Is(err, ErrIndexRange) {
-		t.Fatalf("outbox 2^31: %v", err)
-	}
 	if _, err := GasKeyPath(1<<31, Own, 0); !errors.Is(err, ErrChainID) {
 		t.Fatalf("chain 2^31: %v", err)
 	}
@@ -220,10 +211,6 @@ func TestPaths(t *testing.T) {
 		{"leg received", func() (wallet.DerivationPath, error) { return ECDSALegPath(MainnetChainID, Received, 4, 1) }, "m/44'/60'/100'/1/4001"},
 		{"gas", func() (wallet.DerivationPath, error) { return GasKeyPath(MainnetChainID, Own, 7) }, "m/44'/60'/2110'/1'/7'"},
 		{"gas received", func() (wallet.DerivationPath, error) { return GasKeyPath(MainnetChainID, Received, 7) }, "m/44'/60'/2110'/3'/7'"},
-		{"deposit", func() (wallet.DerivationPath, error) { return DepositPath(TestnetChainID, Own, 1, 5) }, "m/44'/60'/2111'/2'/1'/5'"},
-		{"deposit received", func() (wallet.DerivationPath, error) { return DepositPath(TestnetChainID, Received, 1, 5) }, "m/44'/60'/2111'/4'/1'/5'"},
-		{"deposit branch", func() (wallet.DerivationPath, error) { return DepositBranchPath(MainnetChainID, Own, 2) }, "m/44'/60'/2110'/2'/2'"},
-		{"outbox", func() (wallet.DerivationPath, error) { return OutboxPath(MainnetChainID, 0, 9) }, "m/44'/60'/2110'/5'/0'/9'"},
 	}
 	for _, c := range cases {
 		p, err := c.get()
@@ -263,9 +250,6 @@ func TestBranchesDisjoint(t *testing.T) {
 		"leg received":  addr(ECDSALegPath(MainnetChainID, Received, 0, 0)),
 		"gas own":       addr(GasKeyPath(MainnetChainID, Own, 0)),
 		"gas received":  addr(GasKeyPath(MainnetChainID, Received, 0)),
-		"dep own":       addr(DepositPath(MainnetChainID, Own, 0, 0)),
-		"dep received":  addr(DepositPath(MainnetChainID, Received, 0, 0)),
-		"outbox":        addr(OutboxPath(MainnetChainID, 0, 0)),
 		"leg testnet":   addr(ECDSALegPath(TestnetChainID, Own, 0, 0)),
 		"gas testnet":   addr(GasKeyPath(TestnetChainID, Own, 0)),
 		"leg other":     addr(ECDSALegPath(1337, Own, 0, 0)),

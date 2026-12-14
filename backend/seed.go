@@ -129,6 +129,10 @@ type seedMeta struct {
 type seedRef struct {
 	Seed string `json:"seed"`
 	Path string `json:"path"`
+	// Added is when it was added, in unix milliseconds: a phrase's accounts
+	// are listed in that order, its quantum-safe ones among them. 0 for
+	// one added before it was kept, listed first.
+	Added int64 `json:"added,omitempty"`
 }
 
 // schemePath is the path of account index under scheme.
@@ -896,7 +900,11 @@ func (w *Wallet) deriveAccount(entropy []byte, passphrase, seedID string, path w
 	if name != "" {
 		w.meta.Names[addr] = name
 	}
-	w.meta.SeedOf[addr] = seedRef{Seed: seedID, Path: path.String()}
+	ref := seedRef{Seed: seedID, Path: path.String(), Added: nextAdded()}
+	if old, ok := w.meta.SeedOf[addr]; ok && old.Seed == seedID && old.Path == ref.Path {
+		ref.Added = old.Added // recorded again: it keeps its place
+	}
+	w.meta.SeedOf[addr] = ref
 	w.meta.Selected = addr
 	w.mu.Unlock()
 	return addr, nil
@@ -965,6 +973,8 @@ func (w *Wallet) viewLocked(address string) WalletAccount {
 		}
 	}
 	return WalletAccount{
+		ID:             address,
+		Kind:           KindStandard,
 		Address:        address,
 		Name:           w.meta.Names[address],
 		WatchOnly:      watch,

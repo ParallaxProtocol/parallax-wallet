@@ -7,6 +7,7 @@ import { useT } from "../../i18n";
 import { Notice } from "../../components/ui/bits";
 import { PAGE_WIDE } from "../../lib/layout";
 import { useSummary } from "./common";
+import { PQOtherIncoming, PQPendingSection } from "./PendingQuantumSafe";
 import { ActivitySection, PendingSection, paramsFromView, viewFromParams, type HistoryView } from "./Activity";
 
 /**
@@ -67,7 +68,14 @@ export default function HistoryPage() {
   return (
     <div className={`flex flex-col gap-6 p-5 ${PAGE_WIDE}`}>
       {err && <Notice tone="critical">{err}</Notice>}
-      <PendingSection view={summary} refresh={refresh} now={now} focus={focus} />
+      {account.kind === "pq" ? (
+        <>
+          <PQPendingSection account={account} now={now} />
+          <PQOtherIncoming account={account} />
+        </>
+      ) : (
+        <PendingSection view={summary} refresh={refresh} now={now} focus={focus} />
+      )}
       <ActivitySection
         address={account.address}
         head={summary?.headBlock ?? 0}

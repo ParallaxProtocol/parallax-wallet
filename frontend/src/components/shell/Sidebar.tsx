@@ -12,6 +12,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   BookUser,
+  ChevronRight,
   Eye,
   FileCheck,
   FileSignature,
@@ -25,9 +26,19 @@ import {
 } from "lucide-react";
 import { useOfflineMode } from "../../lib/offline";
 import { MAC, SIDEBAR_RAIL, SIDEBAR_RAIL_MAC, SIDEBAR_WIDTH, TRAFFIC_LIGHTS_ROW, useSidebar } from "../../lib/sidebar";
-import { api } from "../../lib/api";
+import { api, type WalletAccount } from "../../lib/api";
+import { formatInt } from "../../lib/format";
 import { FADE_IN, FADE_OUT, GLIDE, ROW_IN, SPRING, useStagger } from "../../lib/motion";
-import { accountLabel, groupAccounts, groupKey, inOrder, useBalances, useWallet } from "../../lib/wallet";
+import {
+  accountLabel,
+  canReceive,
+  canSend,
+  groupAccounts,
+  groupKey,
+  inOrder,
+  useBalances,
+  useWallet,
+} from "../../lib/wallet";
 import { DEVICE_NAME } from "../hardware/Device";
 import { LogoMark } from "../ui/LogoMark";
 import { useT } from "../../i18n";
@@ -35,10 +46,10 @@ import { NODE_BAR_ROOM } from "./NodeBar";
 import { TOP_BAR_HEIGHT } from "./TopBar";
 import { useSettingsSheet } from "../../lib/settingsSheet";
 import { SettingsButton } from "./SettingsSheet";
-import { AddressAvatar } from "../ui/AddressAvatar";
-import { AccountBadge, Balance, GroupedAddress } from "../ui/AccountParts";
+import { AccountBadge, Balance, GroupedAddress, hasBadge } from "../ui/AccountParts";
 import { CopyButton } from "../ui/bits";
 import { Tooltip } from "../ui/Tooltip";
+import { AddressAvatar } from "../ui/AddressAvatar";
 
 const RAIL = MAC ? SIDEBAR_RAIL_MAC : SIDEBAR_RAIL;
 /** An item's width in the rail: its icon and the padding around it. */
@@ -148,7 +159,8 @@ export default function Sidebar() {
                 to="/send"
                 icon={ArrowUpRight}
                 label={t("nav.send")}
-                disabled={noAccount}
+                // A quantum-safe account sends once it's activated
+                disabled={noAccount || (!!account && !canSend(account))}
                 // From a watch-only account, a send is signed on the offline signer
                 trailing={
                   account?.watchOnly && (
@@ -158,9 +170,13 @@ export default function Sidebar() {
                   )
                 }
               />
-              <NavItem to="/receive" icon={ArrowDownLeft} label={t("nav.receive")} disabled={noAccount} />
+              <NavItem
+                to="/receive"
+                icon={ArrowDownLeft}
+                label={t("nav.receive")}
+                disabled={noAccount || (!!account && !canReceive(account))}
+              />
               <NavItem to="/history" icon={History} label={t("nav.history")} disabled={noAccount} />
-              <NavItem to="/quantum-safe" icon={ShieldCheck} label={t("nav.quantumSafe")} />
               <GroupSeparator />
               <NavItem to="/contacts" icon={BookUser} label={t("nav.contacts")} />
               {/* Takes a transaction signed offline for any watch-only account */}
@@ -225,6 +241,8 @@ function AccountSwitcher() {
   // What's being dragged, lifted over the rest; and that the press was a
   // drag, so letting go doesn't choose the account too
   const [dragging, setDragging] = useState<string | null>(null);
+  // The retired accounts unfolded in the list
+  const [showRetired, setShowRetired] = useState(false);
   const dragged = useRef(false);
 
   // Another page closes it, however it was reached
@@ -256,25 +274,33 @@ function AccountSwitcher() {
   }, [open]);
 
   // The check moves to the chosen account before the list closes
-  const choose = (address: string) => {
-    if (address === account?.address) return setOpen(false);
-    select(address);
+  const choose = (id: string) => {
+    if (id === account?.id) return setOpen(false);
+    select(id);
     window.setTimeout(() => setOpen(false), 180);
   };
 
   if (!info || !account) return null;
   const accounts = info.accounts;
+  // Retired accounts, their LAX moved into a quantum-safe account, are folded
+  // away under the groups until asked for; the selected one stays in its place.
+  // Dragged while folded, the order kept leaves them out: they settle after
+  // the rest of their group
+  const folded = (a: WalletAccount) => !showRetired && !!a.retiredInto && a.id !== account.id;
+  const retired = accounts.filter((a) => a.retiredInto && a.id !== account.id).length;
   // Grouped as Settings shows them, the empty groups left out, in the order being dragged into
-  const grouped = groupAccounts(info).filter((g) => g.accounts.length > 0);
+  const grouped = groupAccounts(info)
+    .map((g) => ({ ...g, accounts: g.accounts.filter((a) => !folded(a)) }))
+    .filter((g) => g.accounts.length > 0);
   const shown = order
     ? inOrder(grouped, groupKey, order.groups).map((g) => ({
         ...g,
-        accounts: inOrder(g.accounts, (a) => a.address, order.accounts[groupKey(g)]),
+        accounts: inOrder(g.accounts, (a) => a.id, order.accounts[groupKey(g)]),
       }))
     : grouped;
   const current: Order = order ?? {
     groups: shown.map(groupKey),
-    accounts: Object.fromEntries(shown.map((g) => [groupKey(g), g.accounts.map((a) => a.address)])),
+    accounts: Object.fromEntries(shown.map((g) => [groupKey(g), g.accounts.map((a) => a.id)])),
   };
 
   const startDrag = (key: string) => {
@@ -360,30 +386,30 @@ function AccountSwitcher() {
                     as="div"
                     axis="y"
                     values={current.accounts[key] ?? []}
-                    onReorder={(addresses: string[]) =>
-                      setOrder({ ...current, accounts: { ...current.accounts, [key]: addresses } })
+                    onReorder={(ids: string[]) =>
+                      setOrder({ ...current, accounts: { ...current.accounts, [key]: ids } })
                     }
                     className="flex flex-col gap-px"
                   >
                     {g.accounts.map((a) => {
-                      const here = a.address === account.address;
+                      const here = a.id === account.id;
                       return (
                         <Reorder.Item
-                          key={a.address}
-                          value={a.address}
+                          key={a.id}
+                          value={a.id}
                           as="button"
                           type="button"
                           role="option"
                           aria-selected={here}
                           variants={ROW_IN}
                           onPointerDownCapture={() => (dragged.current = false)}
-                          onDragStart={() => startDrag(a.address)}
+                          onDragStart={() => startDrag(a.id)}
                           onDragEnd={endDrag}
                           onClick={() => {
-                            if (!dragged.current) choose(a.address);
+                            if (!dragged.current) choose(a.id);
                           }}
                           className={`menu-item relative touch-none gap-2.5 py-1.5 ${
-                            dragging === a.address ? "bg-popover shadow-[0_8px_24px_-8px_rgb(0_0_0/45%)]" : ""
+                            dragging === a.id ? "bg-popover shadow-[0_8px_24px_-8px_rgb(0_0_0/45%)]" : ""
                           }`}
                         >
                           {/* The chosen account is lit as the sidebar's page is, and the light glides to a new choice */}
@@ -404,7 +430,7 @@ function AccountSwitcher() {
                               </span>
                               {!offline && (
                                 <span className="shrink-0 text-muted-foreground tabular-nums">
-                                  <Balance wei={balances[a.address]} />
+                                  <Balance wei={balances[a.id]} />
                                 </span>
                               )}
                             </span>
@@ -418,6 +444,23 @@ function AccountSwitcher() {
               );
             })}
           </Reorder.Group>
+          {/* The retired accounts, folded away until asked for, as a group's name is set */}
+          {retired > 0 && (
+            <motion.button
+              type="button"
+              variants={ROW_IN}
+              aria-expanded={showRetired}
+              onClick={() => setShowRetired((v) => !v)}
+              className="mt-1.5 flex shrink-0 items-center gap-1.5 border-t border-border px-2.5 pt-2 pb-1.5 text-left font-semibold text-foreground/75 hover:text-foreground"
+            >
+              <ChevronRight
+                aria-hidden
+                className={`size-3.5 transition-transform duration-200 ${showRetired ? "rotate-90" : ""}`}
+              />
+              {t("pq.retired")}
+              <span className="font-normal text-muted-foreground tabular-nums">{formatInt(retired)}</span>
+            </motion.button>
+          )}
         </motion.div>
         {/* With accounts still below, the list's foot frosts over, thinning
             upward to nothing, as the page does under its toolbar; edge to
@@ -512,7 +555,7 @@ function AccountSwitcher() {
           >
             <AnimatePresence initial={false}>
               <motion.div
-                key={account.address}
+                key={account.id}
                 className="absolute inset-0"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1, transition: FADE_IN }}
@@ -537,7 +580,7 @@ function AccountSwitcher() {
               <div className="grid min-w-0 flex-1">
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.div
-                    key={account.address}
+                    key={account.id}
                     className="col-start-1 row-start-1 min-w-0"
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0, transition: SPRING }}
@@ -545,7 +588,7 @@ function AccountSwitcher() {
                   >
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate text-[15px] font-semibold">{name}</span>
-                      {(account.watchOnly || account.hardware) && (
+                      {hasBadge(account) && (
                         <span className={collapsed ? "" : "pointer-events-auto"}>
                           <AccountBadge account={account} className="h-4 px-1.5 text-[10px]" />
                         </span>
@@ -588,13 +631,13 @@ function AccountSwitcher() {
               <span className="relative truncate tabular-nums">
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.span
-                    key={account.address}
+                    key={account.id}
                     className="inline-block"
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0, transition: FADE_IN }}
                     exit={{ opacity: 0, y: -6, transition: FADE_OUT }}
                   >
-                    <Balance wei={balances[account.address]} counted />
+                    <Balance wei={balances[account.id]} counted />
                   </motion.span>
                 </AnimatePresence>
               </span>
@@ -655,7 +698,7 @@ function AccountSwitcher() {
                       <span className="flex h-9 min-w-0 flex-1 flex-col justify-center">
                         <span className="flex min-w-0 items-center gap-1.5">
                           <span className="truncate text-[15px] font-semibold">{name}</span>
-                          {(account.watchOnly || account.hardware) && (
+                          {hasBadge(account) && (
                             <span className="pointer-events-auto">
                               <AccountBadge account={account} className="h-4 px-1.5 text-[10px]" />
                             </span>
@@ -676,7 +719,7 @@ function AccountSwitcher() {
                             pixel and doesn't shift as the card takes its place */}
                         <span className="relative truncate tabular-nums">
                           <span className="inline-block">
-                            <Balance wei={balances[account.address]} counted />
+                            <Balance wei={balances[account.id]} counted />
                           </span>
                         </span>
                       </div>

@@ -264,7 +264,7 @@ func TestPQAccountOnBerlin(t *testing.T) {
 		t.Fatal("bad setup: the deadline must be above the median time past")
 	}
 	late, lateData := f.intent(1, deadline, nil) // a cancel
-	checkAt, _ := ExpiryCheckHeight(head.NumberU64())
+	checkAt, _ := ExpiryCheckHeight(head.NumberU64(), 12)
 	if IntentExpired(deadline, MedianTimePast(f.c.Times(f.c.BC.GetBlockByNumber(checkAt), MTPWindow))) {
 		t.Fatal("declared expired while a block can still run it")
 	}
@@ -282,7 +282,7 @@ func TestPQAccountOnBerlin(t *testing.T) {
 	expiring, expData := f.intent(2, f.c.Head().Time()+600, nil)
 	for {
 		head, _ = f.c.Mine()
-		at, ok := ExpiryCheckHeight(head.NumberU64())
+		at, ok := ExpiryCheckHeight(head.NumberU64(), 12)
 		if ok && IntentExpired(expiring.Deadline.Uint64(), MedianTimePast(f.c.Times(f.c.BC.GetBlockByNumber(at), MTPWindow))) {
 			break
 		}

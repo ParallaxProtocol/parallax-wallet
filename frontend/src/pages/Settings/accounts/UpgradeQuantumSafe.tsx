@@ -11,12 +11,13 @@ import { Panel } from "../../../components/ui/Panel";
 import { Pill } from "../../../components/ui/Pill";
 import { AddressAvatar } from "../../../components/ui/AddressAvatar";
 import { Checkbox } from "../../Wallet/common";
-import { MoveProgress, useMove } from "../../QuantumSafe/Move";
+import { MoveProgress, useMove } from "../../Wallet/Move";
 import { Group } from "../fields";
 import { Fact } from "./Create";
 import { CreateQuantumSafe } from "./CreateQuantumSafe";
 import { SettingsFlow, Step, StepFooter } from "./flow";
 import { ChoiceRow } from "./common";
+import { useFinality } from "../../../lib/finality";
 
 type Stage = "intro" | "target" | "create" | "sources" | "behind" | "review" | "progress";
 
@@ -28,9 +29,19 @@ type Stage = "intro" | "target" | "create" | "sources" | "behind" | "review" | "
  * backend's, resumed after a restart; the old accounts are retired once
  * it's final.
  */
-export function UpgradeQuantumSafe({ lead, onBack, onDone }: { lead: string; onBack: () => void; onDone: () => void }) {
+export function UpgradeQuantumSafe({
+  lead,
+  onBack,
+  onDone,
+}: {
+  lead: string;
+  onBack: () => void;
+  /** With the account the funds move into, to show it. */
+  onDone: (into: string) => void;
+}) {
   const t = useT();
-  const { info } = useWallet();
+  const { time } = useFinality();
+  const { info, refresh } = useWallet();
   const stagger = useStagger();
   const running = useMove();
   const [stage, setStage] = useState<Stage>("intro");
@@ -88,8 +99,8 @@ export function UpgradeQuantumSafe({ lead, onBack, onDone }: { lead: string; onB
         <Step>
           <MoveProgress move={running} />
           <StepFooter onBack={onBack}>
-            <button type="button" className="btn btn-primary" onClick={onDone}>
-              {t("pq.restore.toAccounts")}
+            <button type="button" className="btn btn-primary" onClick={() => onDone(running.into)}>
+              {t("common.done")}
             </button>
           </StepFooter>
         </Step>
@@ -101,10 +112,10 @@ export function UpgradeQuantumSafe({ lead, onBack, onDone }: { lead: string; onB
     return (
       <SettingsFlow title={t("pq.upgrade.title")} steps={steps} current={at}>
         <Step>
-          <Group title={t("pq.upgrade.step.intro")} desc={t("pq.explain")}>
+          <Group title={t("pq.upgrade.step.intro")} desc={t("pq.explain", { time })}>
             <Panel className="px-5 py-6">
               <motion.ol {...stagger} className="flex flex-col gap-6">
-                <Fact icon={ShieldPlus} title={t("pq.upgrade.fact1")} desc={t("pq.upgrade.fact1Desc")} />
+                <Fact icon={ShieldPlus} title={t("pq.upgrade.fact1")} desc={t("pq.upgrade.fact1Desc", { time })} />
                 <Fact icon={Wallet} title={t("pq.upgrade.fact2")} desc={t("pq.upgrade.fact2Desc")} />
               </motion.ol>
             </Panel>
@@ -130,9 +141,10 @@ export function UpgradeQuantumSafe({ lead, onBack, onDone }: { lead: string; onB
       <CreateQuantumSafe
         lead={lead}
         onBack={() => setStage(targets.length > 0 ? "target" : "intro")}
-        onDone={async () => {
+        // The move activates it: on to what to move into it
+        onDone={async (id) => {
           const list = await api.pqAccounts().catch(() => []);
-          const made = list.filter((a) => a.state !== "watch").at(-1);
+          const made = list.find((a) => a.id === id);
           if (made) loadPlan(made);
         }}
       />
@@ -297,7 +309,7 @@ export function UpgradeQuantumSafe({ lead, onBack, onDone }: { lead: string; onB
             <span className="text-muted-foreground tabular-nums">
               {t("pq.upgrade.reviewFee", { fee: formatLax(plan.feeWei, 6), max: formatLax(plan.feeMaxWei, 6) })}
             </span>
-            <span className="text-muted-foreground">{t("pq.upgrade.reviewTime")}</span>
+            <span className="text-muted-foreground">{t("pq.upgrade.reviewTime", { time })}</span>
           </Panel>
           {error && <Notice tone="critical">{error}</Notice>}
           <StepFooter onBack={() => setStage("behind")}>
@@ -315,6 +327,7 @@ export function UpgradeQuantumSafe({ lead, onBack, onDone }: { lead: string; onB
                       chosen.map((s) => s.address),
                     ),
                   );
+                  await refresh();
                   setStage("progress");
                 } catch (e) {
                   setError(walletError(e, t));
@@ -338,8 +351,8 @@ export function UpgradeQuantumSafe({ lead, onBack, onDone }: { lead: string; onB
       <Step>
         {shown && <MoveProgress move={shown} />}
         <StepFooter>
-          <button type="button" className="btn btn-primary" onClick={onDone} autoFocus>
-            {t("pq.restore.toAccounts")}
+          <button type="button" className="btn btn-primary" onClick={() => onDone(shown?.into ?? "")} autoFocus>
+            {t("common.done")}
           </button>
         </StepFooter>
       </Step>

@@ -72,6 +72,19 @@ export function useNamePicks(): (picks: SeedPick[], typed: string) => SeedPick[]
 }
 
 /**
+ * usePhraseNames names what a phrase brings in at once: its standard
+ * accounts picked, then the quantum-safe ones its restore adds, Account N
+ * on through all of them, so none takes a number another has.
+ */
+export function usePhraseNames(): (picks: SeedPick[], quantumSafe: number) => { picks: SeedPick[]; pq: string[] } {
+  const newNames = useNewNames();
+  return (picks, quantumSafe) => {
+    const names = newNames(picks.length + quantumSafe);
+    return { picks: picks.map((p, i) => ({ ...p, name: names[i] })), pq: names.slice(picks.length) };
+  };
+}
+
+/**
  * backUp saves an account's keystore file where the user picks, and
  * records it as backed up. False if they cancelled.
  */

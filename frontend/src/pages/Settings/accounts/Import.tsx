@@ -9,12 +9,13 @@ import { Panel, Row, Rows } from "../../../components/ui/Panel";
 import { Segmented } from "../../../components/ui/Segmented";
 import { Swapping } from "../../../components/ui/Swapping";
 import { PasswordInput } from "../../Wallet/common";
-import { useBusy, useDefaultName, useNamePicks } from "../../Wallet/accountActions";
+import { useBusy, useDefaultName, usePhraseNames } from "../../Wallet/accountActions";
 import { PhraseInput } from "../../Wallet/Phrase";
 import { type Found, PHRASE_LENGTHS, pickKey, picksOf } from "../../Wallet/PhraseImport";
 import { Group, Reveal } from "../fields";
 import { FieldRow, SettingsFlow, Step, StepFooter, ToggleRow } from "./flow";
 import { BATCH, PhrasePicker } from "./Picker";
+import { QuantumSafeFound, type QuantumSafeLook } from "./QuantumSafeFound";
 
 /**
  * Bringing accounts into Settings' Accounts section, chosen on its Import
@@ -173,12 +174,12 @@ export function ImportKey({ lead, onBack, onDone }: { lead: string; onBack: () =
  * wallet's companion app does: the words, then the accounts the phrase
  * holds, found along the paths wallets use (MetaMask's standard one,
  * Ledger Live's, the legacy one) with what each holds on chain, for the
- * user to pick, then the password that will protect them. Nothing is
- * stored until the last step.
+ * user to pick, and the quantum-safe accounts it made, which come in with
+ * it (QuantumSafeFound). Nothing is stored until the last step.
  */
 export function PhraseImport({ lead, onBack, onDone }: { lead: string; onBack: () => void; onDone: () => void }) {
   const t = useT();
-  const namePicks = useNamePicks();
+  const phraseNames = usePhraseNames();
   const wallet = useWallet();
   const phraseId = useId();
   const [stage, setStage] = useState<"phrase" | "accounts">("phrase");
@@ -187,6 +188,7 @@ export function PhraseImport({ lead, onBack, onDone }: { lead: string; onBack: (
   const [passphrase, setPassphrase] = useState("");
   const [found, setFound] = useState<Found>({ standard: [], ledgerlive: [], legacy: [] });
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [pqLook, setPQLook] = useState<QuantumSafeLook>({ done: false });
   const { busy, error, setError, run } = useBusy();
 
   // Nothing typed here outlives the page
@@ -275,6 +277,9 @@ export function PhraseImport({ lead, onBack, onDone }: { lead: string; onBack: (
   }
 
   const picks = picksOf(found, picked);
+  // Quantum-safe accounts come in too, once found: the import doesn't wait
+  // on the search (a phrase's Find accounts finds them later)
+  const pqNew = pqLook.done && pqLook.fresh > 0;
 
   return (
     <SettingsFlow title={t("wallet.import.chooseTitle")} steps={steps} current={2}>
@@ -300,13 +305,21 @@ export function PhraseImport({ lead, onBack, onDone }: { lead: string; onBack: (
           }}
           error={error}
         />
+        <QuantumSafeFound req={{ words, passphrase: pass }} onLook={setPQLook} />
         <StepFooter onBack={() => setStage("phrase")} hint={t("wallet.import.picked", { n: picks.length })}>
           <button
             type="button"
             className="btn btn-primary"
-            disabled={busy || picks.length === 0}
+            disabled={busy || (picks.length === 0 && !pqNew)}
             onClick={async () => {
-              const acc = await run(() => api.walletImportSeed("", words, pass, namePicks(picks, "")));
+              const acc = await run(async () => {
+                // The standard accounts picked, with the phrase; then its quantum-safe
+                // ones, which find the phrase there (or keep it, if none was picked)
+                const named = phraseNames(picks, pqNew ? pqLook.fresh : 0);
+                if (picks.length > 0) await api.walletImportSeed("", words, pass, named.picks);
+                if (pqNew) await api.pqRestore({ words, passphrase: pass, names: named.pq });
+                return true;
+              });
               if (acc) {
                 forgetPasted(words, pass);
                 setWords("");

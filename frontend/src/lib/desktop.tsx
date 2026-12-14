@@ -124,31 +124,28 @@ export function DesktopBehaviors({
     [t, push],
   );
 
-  // Quantum-safe deposits the background signer moved while locked, and
-  // what waits for an unlock (backend/pqbackground.go). Locked, the
+  // What waits for an unlock while locked (backend/pqbackground.go). Locked, the
   // accounts' names can't be read: the notification says "your account"
   useEffect(
     () =>
       onEvent<BackgroundEvent>("pq-background", (e) => {
         const amount = `${formatLax(e?.valueWei ?? "0", 6)} LAX`;
         const [kind, title, body] =
-          e?.kind === "swept"
-            ? (["received", t("notify.pq.swept", { amount }), t("notify.pq.swept.body")] as const)
-            : e?.kind === "unlockToMove"
-              ? (["received", t("notify.pq.unlockToMove", { amount }), t("notify.pq.unlockToMove.body")] as const)
-              : e?.kind === "unlockToSend"
-                ? (["sent", t("notify.pq.unlockToSend"), t("notify.pq.unlockToSend.body")] as const)
-                : e?.kind === "unlockToFinishMove"
-                  ? (["sent", t("notify.pq.unlockToFinishMove"), t("notify.pq.unlockToFinishMove.body")] as const)
-                  : e?.kind === "retired"
-                    ? (["received", t("notify.pq.retired", { amount }), t("notify.pq.retired.body")] as const)
-                    : ([] as const);
+          e?.kind === "unlockToMove"
+            ? (["received", t("notify.pq.unlockToMove", { amount }), t("notify.pq.unlockToMove.body")] as const)
+            : e?.kind === "unlockToSend"
+              ? (["sent", t("notify.pq.unlockToSend"), t("notify.pq.unlockToSend.body")] as const)
+              : e?.kind === "unlockToFinishMove"
+                ? (["sent", t("notify.pq.unlockToFinishMove"), t("notify.pq.unlockToFinishMove.body")] as const)
+                : e?.kind === "retired"
+                  ? (["received", t("notify.pq.retired", { amount }), t("notify.pq.retired.body")] as const)
+                  : ([] as const);
         if (!kind) return;
-        // A retired account's LAX moves from its own card
-        const link =
-          e?.kind === "retired" && e.address
-            ? `/history?${new URLSearchParams({ account: e.address })}`
-            : "/quantum-safe";
+        // To the account's history: a retired account's, whose LAX moves
+        // from its card, or the quantum-safe account's (its address known
+        // once unlocked); while locked, the Overview
+        const address = e?.kind === "retired" ? e.address : accounts.current.find((a) => a.id === e?.account)?.address;
+        const link = address ? `/history?${new URLSearchParams({ account: address })}` : "/";
         push(kind, title, body, link);
         if (on.current) notify(title, body, () => go.current(link));
       }),
@@ -214,8 +211,12 @@ export function DesktopBehaviors({
         }
         // Quantum-safe accounts, by what their own events say
         if (pq && pq.length > 0) {
-          const named = await api.pqAccounts().catch(() => []);
-          const name = (id: string) => named.find((a) => a.id === id)?.name || t("pq.badge");
+          // Wallet accounts like any other, named and linked to as they are
+          const byId = (id: string) => mine.find((a) => a.id === id);
+          const name = (id: string) => {
+            const a = byId(id);
+            return a ? accountLabel(a, mine, t) : t("pq.badge");
+          };
           const who = (a: string) => {
             const own = find(a);
             if (own) return accountLabel(own, mine, t);
@@ -246,8 +247,13 @@ export function DesktopBehaviors({
                         t("notify.pq.failed", { amount }),
                         t("notify.pq.failed.body", { account, block }),
                       ] as const);
-            push(kind, title, body, "/quantum-safe");
-            if (on.current) notify(title, body, () => go.current("/quantum-safe"));
+            // To the transaction in the account's history, as a standard account's
+            const address = byId(e.account)?.address;
+            const link = address
+              ? `/history?${new URLSearchParams(e.hash ? { account: address, tx: e.hash } : { account: address })}`
+              : "/history";
+            push(kind, title, body, link);
+            if (on.current) notify(title, body, () => go.current(link));
           }
         }
       })

@@ -88,7 +88,13 @@ var walletScryptN, walletScryptP = keystore.StandardScryptN, keystore.StandardSc
 
 // WalletAccount is one account of the wallet.
 type WalletAccount struct {
-	Address string `json:"address"` // EIP-55 checksummed
+	// ID is what the app knows the account by: its address for a standard
+	// account, its pqID for a quantum-safe one, whose address isn't shown
+	// until its activation is final (pqinfo.go)
+	ID string `json:"id"`
+	// Kind is KindStandard or KindPQ
+	Kind    string `json:"kind"`
+	Address string `json:"address"` // EIP-55 checksummed; empty for a quantum-safe account not yet activated
 	Name    string `json:"name"`
 	// WatchOnly marks an account whose key is on an offline signer: the
 	// wallet follows its balance and activity, and sends from it by
@@ -119,13 +125,15 @@ type WalletAccount struct {
 	// HardwareWallet is the hardware wallet it is on (HardwareWalletInfo's
 	// ID), empty until a device that holds it has said which
 	HardwareWallet string `json:"hardwareWallet"`
+	// PQ is set on a quantum-safe account (pqinfo.go)
+	PQ *WalletPQ `json:"pq,omitempty"`
 }
 
 // WalletInfo is the wallet as a whole: its accounts in creation order, the
 // one the app shows, and where the keystore lives.
 type WalletInfo struct {
 	Accounts    []WalletAccount `json:"accounts"`
-	Selected    string          `json:"selected"` // empty when there are no accounts
+	Selected    string          `json:"selected"` // the selected account's ID; empty when there are no accounts
 	KeystoreDir string          `json:"keystoreDir"`
 	// HasPassword is set once the wallet password is; NeedsSetup when the
 	// keystore has keys but the wallet no password yet.
@@ -205,7 +213,8 @@ type Wallet struct {
 	reqOnce  sync.Once
 	requests *requestStore
 	signedMu sync.Mutex
-	// pendMu guards the sends kept until their block (resubmit.go)
+	// pendMu guards the small sealed stores written as things happen: the
+	// cancels it sent (cancels.go) and the notices it keeps (notices.go)
 	pendMu sync.Mutex
 
 	// The quantum-safe accounts' lock and state (pqstore.go), and the
@@ -415,6 +424,8 @@ func (w *Wallet) saveMeta() error {
 // and the watch-only ones.
 func (w *Wallet) Info() WalletInfo {
 	accs := w.keys().Accounts()
+	// Read before w.mu, which the store's lock comes before
+	pqList := w.pqListIfOpen()
 	v, err := w.loadVault()
 	if err != nil {
 		logging.Warn("Failed to read the wallet's vault", "err", err)
@@ -446,10 +457,19 @@ func (w *Wallet) Info() WalletInfo {
 			selected = true
 		}
 	}
-	for _, addr := range w.phraseAccountsLocked(v) {
-		info.Accounts = append(info.Accounts, w.viewLocked(addr))
-		if addr == w.meta.Selected {
-			selected = true
+	sel := w.meta.Selected
+	for _, e := range w.phraseListLocked(v, pqList) {
+		if e.pq == nil {
+			info.Accounts = append(info.Accounts, w.viewLocked(e.addr))
+			if e.addr == w.meta.Selected {
+				selected = true
+			}
+			continue
+		}
+		info.Accounts = append(info.Accounts, w.pqWalletAccountLocked(*e.pq))
+		// Selected by its ID; by its address too, chosen as one elsewhere
+		if pqID(*e.pq) == sel || strings.EqualFold(e.pq.Address, sel) {
+			selected, sel = true, pqID(*e.pq)
 		}
 	}
 	for _, ref := range w.meta.Hardware {
@@ -466,11 +486,11 @@ func (w *Wallet) Info() WalletInfo {
 	}
 	switch {
 	case selected:
-		info.Selected = w.meta.Selected
+		info.Selected = sel
 	case len(info.Accounts) > 0:
 		// The selected key was removed (here or by another tool): fall
 		// back to the first
-		info.Selected = info.Accounts[0].Address
+		info.Selected = info.Accounts[0].ID
 	}
 	return info
 }
@@ -526,18 +546,23 @@ func (w *Wallet) addresses() []util.Address {
 	return out
 }
 
-// Select makes address the account the app shows.
+// Select makes an account the one the app shows: by its address, or a
+// quantum-safe account's by its ID (WalletAccount.ID).
 func (w *Wallet) Select(address string) error {
 	if err := w.requireOpen(); err != nil {
 		return err
 	}
-	addr, _, err := w.known(address)
-	if err != nil {
+	key := ""
+	if addr, _, err := w.known(address); err == nil {
+		key = addr.Hex()
+	} else if a, ok := pqByKey(w.pqListIfOpen(), address); ok {
+		key = pqID(a)
+	} else {
 		return err
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.meta.Selected = addr.Hex()
+	w.meta.Selected = key
 	return w.saveMeta()
 }
 
@@ -548,7 +573,15 @@ func (w *Wallet) Rename(address, name string) error {
 	}
 	addr, _, err := w.known(address)
 	if err != nil {
-		return err
+		// A quantum-safe account's name is kept with it (pq.sealed)
+		a, ok := pqByKey(w.pqListIfOpen(), address)
+		if !ok {
+			return err
+		}
+		if name, err = cleanName(name); err != nil {
+			return err
+		}
+		return w.renamePQ(pqID(a), name)
 	}
 	name, err = cleanName(name)
 	if err != nil {
@@ -571,7 +604,8 @@ const maxOrder = 10000
 // accounts in, dragging them in the account switcher: groups by the app's
 // keys for them (a phrase's id, "keys", "hardware:<wallet or device>",
 // "watch"), accounts by address. Only the order is kept: what is in each
-// group stays as it is. Addresses not in the wallet are left out.
+// group stays as it is. Addresses not in the wallet are left out; a
+// quantum-safe account is kept by its ID.
 func (w *Wallet) SetOrder(groups, accounts []string) error {
 	if err := w.requireOpen(); err != nil {
 		return err
@@ -587,12 +621,14 @@ func (w *Wallet) SetOrder(groups, accounts []string) error {
 		gs = append(gs, g)
 	}
 	as := make([]string, 0, len(accounts))
+	pqList := w.pqListIfOpen()
 	for _, a := range accounts {
-		addr, _, err := w.known(a)
-		if err != nil {
-			continue
+		if addr, _, err := w.known(a); err == nil {
+			as = append(as, addr.Hex())
+		} else if p, ok := pqByKey(pqList, a); ok {
+			// By its ID, which outlasts its address being shown
+			as = append(as, pqID(p))
 		}
-		as = append(as, addr.Hex())
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -929,15 +965,20 @@ func (w *Wallet) Summary(address string) (AddressView, error) {
 	if err := w.requireOpen(); err != nil {
 		return AddressView{}, err
 	}
-	addr, _, err := w.known(address)
+	addr, pqa, err := w.historyAccount(address)
 	if err != nil {
 		return AddressView{}, err
 	}
 	view, err := w.node.AddressSummary(addr.Hex())
-	if err == nil {
-		flagCancels(w.cancels(), &view)
+	if err != nil {
+		return view, err
 	}
-	return view, err
+	flagCancels(w.cancels(), &view)
+	if pqa != nil {
+		w.decoratePQHistory(*pqa, view.Transactions)
+		view.Pending = pqPending(*pqa, view.Pending)
+	}
+	return view, nil
 }
 
 // History reads a page of one wallet account's history, as q asks.
@@ -945,7 +986,7 @@ func (w *Wallet) History(q HistoryQuery) (HistoryPage, error) {
 	if err := w.requireOpen(); err != nil {
 		return HistoryPage{}, err
 	}
-	addr, _, err := w.known(q.Address)
+	addr, pqa, err := w.historyAccount(q.Address)
 	if err != nil {
 		return HistoryPage{}, err
 	}
@@ -953,8 +994,12 @@ func (w *Wallet) History(q HistoryQuery) (HistoryPage, error) {
 	page, err := w.node.AccountHistory(q)
 	if err == nil {
 		flagHistory(w.cancels(), page.Transactions)
-		for i := range page.Transactions {
-			w.nameTokens(page.Transactions[i].Tokens)
+		if pqa != nil {
+			w.decoratePQHistory(*pqa, page.Transactions)
+		} else {
+			for i := range page.Transactions {
+				w.nameTokens(page.Transactions[i].Tokens)
+			}
 		}
 	}
 	return page, err
@@ -965,7 +1010,7 @@ func (w *Wallet) FindTx(address, hash string) (HistoryFind, error) {
 	if err := w.requireOpen(); err != nil {
 		return HistoryFind{}, err
 	}
-	addr, _, err := w.known(address)
+	addr, pqa, err := w.historyAccount(address)
 	if err != nil {
 		return HistoryFind{}, err
 	}
@@ -973,6 +1018,9 @@ func (w *Wallet) FindTx(address, hash string) (HistoryFind, error) {
 	if err == nil && found.Found {
 		item := []HistoryTx{found.Item}
 		flagHistory(w.cancels(), item)
+		if pqa != nil {
+			w.decoratePQHistory(*pqa, item)
+		}
 		found.Item = item[0]
 	}
 	return found, err
@@ -984,7 +1032,7 @@ func (w *Wallet) ExportHistory(q HistoryQuery, path string, names map[string]str
 	if err := w.requireOpen(); err != nil {
 		return 0, err
 	}
-	addr, _, err := w.known(q.Address)
+	addr, _, err := w.historyAccount(q.Address)
 	if err != nil {
 		return 0, err
 	}
@@ -1208,9 +1256,11 @@ func (w *Wallet) Quote(from, to, valueWei, gasPriceWei string) (SendQuote, error
 		BalanceWei:        balance.String(),
 		MaxValueWei:       maxValue.String(),
 		Sufficient:        balance.Cmp(total) >= 0,
-		ToContract:        len(code) > 0 || ownPQ,
-		ToSelf:            recipient == acc.Address,
-		ChainID:           chainID.Uint64(),
+		// One of its own quantum-safe accounts is the user's own, named as
+		// such in the review, not a contract to be warned of
+		ToContract: len(code) > 0 && !ownPQ,
+		ToSelf:     recipient == acc.Address,
+		ChainID:    chainID.Uint64(),
 	}, nil
 }
 
@@ -1310,15 +1360,7 @@ func (w *Wallet) Send(req SendRequest) (SentTx, error) {
 	// were given
 	ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	undo, err := w.recordPending(signed, acc.Address)
-	if err != nil {
-		if errors.Is(err, ErrLocked) {
-			return SentTx{}, ErrLocked
-		}
-		return SentTx{}, fmt.Errorf("wallet: the send couldn't be kept for resending, so it wasn't sent: %w", err)
-	}
 	if err := ec.SendTransaction(ctx, signed); err != nil {
-		undo()
 		return SentTx{}, fmt.Errorf("wallet: the node refused the transaction: %w", err)
 	}
 	logging.Info("Sent a wallet transaction", "hash", signed.Hash(), "from", acc.Address, "to", recipient, "nonce", nonce)

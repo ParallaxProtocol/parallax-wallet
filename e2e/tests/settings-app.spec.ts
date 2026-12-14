@@ -107,6 +107,21 @@ test("General's switches save at once, without the save bar, and are kept", asyn
   await expect(autoStart).toHaveAttribute("aria-checked", "false");
 });
 
+test("the confirmations needed save once typed, without the save bar, and are kept", async ({ page }) => {
+  await openSettings(page, "General");
+  // Empty for the default, 3
+  const field = sheet(page).getByPlaceholder("3", { exact: true });
+  await expect(field).toHaveValue("");
+  await field.fill("6");
+  await expect(saveBar.unsaved(page)).toBeHidden();
+  await savedAs(page, "confirmations", 6);
+
+  await closeSettings(page);
+  await page.reload();
+  await openSettings(page, "General");
+  await expect(field).toHaveValue("6");
+});
+
 test("the offline signer waits for Save, its fee cap unfolding beneath it, and Discard takes it back", async ({
   page,
 }) => {

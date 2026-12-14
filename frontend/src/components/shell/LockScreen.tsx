@@ -15,6 +15,7 @@ import { api, walletError } from "../../lib/api";
 import { useWallet } from "../../lib/wallet";
 import { useAnimationsOff } from "../../lib/prefs";
 import { setSetupPending, setupPending } from "../../lib/walletSetup";
+import { useSettingsSheet } from "../../lib/settingsSheet";
 import { Arrival } from "./Arrival";
 import { useT } from "../../i18n";
 import { EASE, Glow } from "../ui/Glow";
@@ -76,6 +77,7 @@ const ACTIVITY = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
  * account yet, goes on from its recovery phrase once unlocked.
  */
 export function LockGate({ children }: { children: ReactNode }) {
+  const { openAt } = useSettingsSheet();
   const { info, refresh } = useWallet();
   const locked = !!info?.locked;
   const unlocked = !!info?.hasPassword && !locked;
@@ -124,10 +126,12 @@ export function LockGate({ children }: { children: ReactNode }) {
           node={false}
           wallet
           resume
-          onDone={() => {
+          onDone={(_created, quantumSafe) => {
             arrive.current = true;
             setSetup("off");
             refresh();
+            // Chosen there, a quantum-safe account is made next, in Settings
+            if (quantumSafe) openAt("accounts", { kind: "accounts.createPQ" });
           }}
         />
       </Suspense>

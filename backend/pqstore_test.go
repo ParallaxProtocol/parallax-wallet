@@ -36,7 +36,6 @@ func TestPQStore(t *testing.T) {
 		t.Fatalf("before any: %v, %v", got, err)
 	}
 	a := testPQAccount("seed-1", 0)
-	a.Deposits = []pqDeposit{{J: 0, Address: "0xd0", Kind: DepositPool, Name: "Pool X", Issued: 5}}
 	if err := w.addPQAccount(a); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +68,7 @@ func TestPQStore(t *testing.T) {
 	}
 	// Sealed: nothing of it in the clear
 	raw, _ := os.ReadFile(w.pqPath())
-	if strings.Contains(string(raw), "Pool X") || strings.Contains(string(raw), "seed-1") {
+	if strings.Contains(string(raw), "onetime") || strings.Contains(string(raw), "seed-1") {
 		t.Fatal("pq.sealed is in the clear")
 	}
 	// Damaged, it falls back on its previous version

@@ -134,17 +134,22 @@ func TestFinality(t *testing.T) {
 	if Confirmations(10, 10) != 1 || Confirmations(11, 10) != 0 || Confirmations(10, 21) != 12 {
 		t.Fatal("confirmations")
 	}
-	if IsFinal(10, 20) || !IsFinal(10, 21) {
+	if IsFinal(10, 20, 12) || !IsFinal(10, 21, 12) {
 		t.Fatal("N = 12")
 	}
-	if _, ok := ExpiryCheckHeight(10); ok {
+	if IsFinal(10, 11, 3) || !IsFinal(10, 12, 3) {
+		t.Fatal("N = 3")
+	}
+	if _, ok := ExpiryCheckHeight(10, 12); ok {
 		t.Fatal("check height on a chain shorter than N")
 	}
-	if h, ok := ExpiryCheckHeight(11); !ok || h != 0 {
+	if h, ok := ExpiryCheckHeight(11, 12); !ok || h != 0 {
 		t.Fatalf("head 11 → %d %v", h, ok)
 	}
-	if h, _ := ExpiryCheckHeight(100); !IsFinal(h, 100) || IsFinal(h+1, 100) {
-		t.Fatal("check height isn't the newest final block")
+	for _, n := range []uint64{1, DefaultConfirmations, 12} {
+		if h, _ := ExpiryCheckHeight(100, n); !IsFinal(h, 100, n) || IsFinal(h+1, 100, n) {
+			t.Fatalf("N = %d: check height isn't the newest final block", n)
+		}
 	}
 	if IntentExpired(1000, 1000) || !IntentExpired(1000, 1001) {
 		t.Fatal("expiry needs MTP strictly past the deadline")

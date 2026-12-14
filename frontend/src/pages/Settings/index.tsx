@@ -28,6 +28,7 @@ import {
   type TorStatus,
 } from "../../lib/api";
 import { formatUnits, parseUnits } from "../../lib/format";
+import { DEFAULT_CONFIRMATIONS, MAX_CONFIRMATIONS, MIN_CONFIRMATIONS } from "../../lib/finality";
 import { applyTheme } from "../../lib/theme";
 import { FADE_IN, FADE_OUT, GLIDE, SPRING, usePageSwap } from "../../lib/motion";
 import { useLang, useT, Lang } from "../../i18n";
@@ -89,6 +90,8 @@ const LIVE_FIELDS = new Set<keyof GUIConfig>([
   "offlineFeeCapWei",
   // Read on each quantum-safe payment that goes through them
   "pqRelayers",
+  // Read each time the wallet asks whether something is final
+  "confirmations",
   // The shell hides the window on close instead of quitting
   "keepRunning",
   // The backend starts, stops or moves the assistant server on save
@@ -101,7 +104,14 @@ const LIVE_FIELDS = new Set<keyof GUIConfig>([
 // Of the fields above, those typed: saved once the typing pauses, so a
 // half-typed value (a port's first digits) is never applied. The node's
 // own, saved at once only while it's stopped, all wait for the pause
-const TYPED_FIELDS = new Set<keyof GUIConfig>(["mcpPort", "offlineFeeCapWei", "staticPeers", "trustedPeers"]);
+const TYPED_FIELDS = new Set<keyof GUIConfig>([
+  "mcpPort",
+  "offlineFeeCapWei",
+  "staticPeers",
+  "trustedPeers",
+  "pqRelayers",
+  "confirmations",
+]);
 const TYPING_PAUSE_MS = 800;
 
 // Fields the daemon reads only as its process starts, from its argv:
@@ -660,6 +670,35 @@ export default function Settings() {
                           label={t("settings.updateCheck")}
                         />
                       </Setting>
+                    </Rows>
+                  </Group>
+                )}
+                {/* When the wallet counts a transaction final: a signer has no chain to count on */}
+                {!offline && (
+                  <Group title={t("settings.group.transactions")}>
+                    <Rows>
+                      <Setting title={t("settings.confirmations")} desc={t("settings.confirmations.desc")}>
+                        <NumberInput
+                          optional
+                          min={MIN_CONFIRMATIONS}
+                          value={cfg.confirmations || null}
+                          placeholder={DEFAULT_CONFIRMATIONS}
+                          onChange={(v) =>
+                            update({
+                              confirmations:
+                                v === null ? 0 : Math.min(MAX_CONFIRMATIONS, Math.max(MIN_CONFIRMATIONS, v)),
+                            })
+                          }
+                        />
+                      </Setting>
+                    </Rows>
+                  </Group>
+                )}
+                {/* Payments from quantum-safe accounts: none from a signer */}
+                {!offline && (
+                  <Group title={t("pq.title")}>
+                    <Rows>
+                      <RelaysSetting value={cfg.pqRelayers} onChange={(v) => update({ pqRelayers: v })} />
                     </Rows>
                   </Group>
                 )}
@@ -2292,6 +2331,53 @@ function DevHold() {
             .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
         }
         label={t("settings.devHold")}
+      />
+    </Setting>
+  );
+}
+
+/** relayURL checks a relay service's address as the backend does: https, or http to an onion service (or this computer). */
+function relayURL(raw: string): boolean {
+  try {
+    const u = new URL(raw.trim());
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+    return u.protocol === "https:" || (u.protocol === "http:" && (u.hostname.endsWith(".onion") || local));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * RelaysSetting is the relay services quantum-safe accounts' payments go
+ * through when an account's own fee reserve can't send them
+ * (PQ-ACCOUNT-SPEC.md §8.5), tried in order, one to a line. A relay
+ * service is trusted with nothing: it can delay a payment, never change it
+ * or take more than it signed. A list with an address that isn't one isn't
+ * saved, and says why.
+ */
+function RelaysSetting({ value, onChange }: { value: string[] | null; onChange: (v: string[] | null) => void }) {
+  const t = useT();
+  const [bad, setBad] = useState(false);
+  return (
+    <Setting
+      title={t("pq.relays.title")}
+      desc={
+        <>
+          {t("pq.relays.desc")}
+          {bad && <span className="mt-1 block text-critical-ink">{t("pq.relays.invalid")}</span>}
+        </>
+      }
+    >
+      <ListInput
+        multiline
+        width="w-72"
+        value={value}
+        placeholder="https://"
+        onChange={(v) => {
+          const ok = (v ?? []).every(relayURL);
+          setBad(!ok);
+          if (ok) onChange(v);
+        }}
       />
     </Setting>
   );

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,9 +27,8 @@ import (
 // quantum-safe account it made, on every deployment-list entry, with no
 // state kept anywhere else. Accounts are found by index with a gap of 20
 // over all entries at once; a deployed one's keys are found from its
-// signer(); an undeployed one counts as used when its address, its gas key
-// or one of its first 20 deposit addresses shows any activity, tokens
-// included. The received branch is found through Rotated events. A
+// signer(); an undeployed one counts as used when its address or its gas
+// key shows any activity, tokens included. The received branch is found through Rotated events. A
 // restored account may have intents signed elsewhere still waiting, so it
 // sends nothing until "cancel anything pending" is final.
 
@@ -49,7 +49,7 @@ const (
 var (
 	ErrPQNothingFound    = errors.New("wallet: no quantum-safe accounts were found for this recovery phrase on this network")
 	ErrPQRestorePending  = errors.New("wallet: this account was restored: cancel anything it may have pending first")
-	ErrPQRestoreWaiting  = errors.New("wallet: this account can't send until its cancel is final, in about 2 hours")
+	ErrPQRestoreWaiting  = errors.New("wallet: this account can't send until its cancel is final")
 	ErrPQRestoreNotAsked = errors.New("wallet: this account has nothing to cancel")
 )
 
@@ -59,6 +59,14 @@ type PQRestoreRequest struct {
 	SeedID     string `json:"seedId"`
 	Words      string `json:"words"`
 	Passphrase string `json:"passphrase"`
+	// DryRun only looks: what the phrase's accounts are, and what they
+	// hold, with nothing stored, for a phrase import to show before its
+	// last step (the restore proper follows it)
+	DryRun bool `json:"dryRun"`
+	// Names are the names the accounts it adds take, in the order found
+	// (the dry run's): "Account N" as the app numbers new accounts. One
+	// past them is added unnamed.
+	Names []string `json:"names"`
 }
 
 // PQRestoreResult is what a restore found: the phrase's ERC-8499
@@ -88,8 +96,6 @@ type found struct {
 	entry    pq.Deployment
 	address  util.Address
 	deployed bool
-	deposits []pqDeposit
-	outboxes []pqOutbox
 }
 
 // PQRestore finds a phrase's quantum-safe accounts on this chain and adds
@@ -166,6 +172,10 @@ func (w *Wallet) PQRestore(req PQRestoreRequest, password string) (PQRestoreResu
 		recs = append(recs, rec)
 	}
 
+	if req.DryRun {
+		return w.restorePreview(s, fp, recs)
+	}
+
 	// Found: a typed phrase is kept now
 	if seedID == "" {
 		w.keyMu.Lock()
@@ -175,7 +185,7 @@ func (w *Wallet) PQRestore(req PQRestoreRequest, password string) (PQRestoreResu
 			return PQRestoreResult{}, err
 		}
 	}
-	return w.mergeRestored(seedID, fp, recs)
+	return w.mergeRestored(seedID, fp, recs, req.Names)
 }
 
 // restoreFingerprint is the phrase's ERC-8499 fingerprint: of the mainnet
@@ -282,7 +292,7 @@ func (s *restoreScan) scan(seed []byte) ([]found, error) {
 }
 
 // ownAt checks own account i: its generation-0 address under each entry,
-// its gas key and its deposit addresses.
+// and its gas key.
 func (s *restoreScan) ownAt(seed []byte, i uint32) (found, bool, error) {
 	k, err := derivePQKeys(seed, s.chainID, pq.Own, i, 0)
 	if err != nil {
@@ -317,13 +327,6 @@ func (s *restoreScan) ownAt(seed []byte, i uint32) (found, bool, error) {
 	} else if gasActive {
 		used = true
 	}
-	if f.deposits, err = s.deposits(seed, pq.Own, i); err != nil {
-		return found{}, false, err
-	}
-	if f.outboxes, err = s.outboxes(seed, i); err != nil {
-		return found{}, false, err
-	}
-	used = used || len(f.deposits) > 0 || len(f.outboxes) > 0
 	if !used || f.deployed {
 		return f, used, nil
 	}
@@ -348,71 +351,6 @@ func (s *restoreScan) newest() pq.Deployment {
 		}
 	}
 	return s.entries[len(s.entries)-1]
-}
-
-// deposits scans an account's deposit addresses, gap 20, and keeps each
-// up to the last that had activity; nil when none had.
-func (s *restoreScan) deposits(seed []byte, b pq.Branch, i uint32) ([]pqDeposit, error) {
-	var out []pqDeposit
-	last, gap := -1, 0
-	for j := uint32(0); gap < pqGap; j++ {
-		p, err := pq.DepositPath(s.chainID, b, i, j)
-		if err != nil {
-			return nil, err
-		}
-		key, err := pq.DeriveECDSA(seed, p)
-		if err != nil {
-			return nil, err
-		}
-		addr := crypto.PubkeyToAddress(key.PublicKey)
-		zeroPrivateKey(key)
-		ok, err := s.active(addr)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, pqDeposit{J: j, Address: addr.Hex(), Kind: DepositOneTime, Issued: time.Now().Unix(), Funded: ok})
-		if ok {
-			last, gap = int(j), 0
-		} else {
-			gap++
-		}
-	}
-	return out[:last+1], nil
-}
-
-// outboxes scans an account's exchange outboxes (spec §8.10: gap 20, as
-// deposits): each up to the last that had activity is kept, one still
-// holding LAX with no exchange recorded, to go back to the account.
-func (s *restoreScan) outboxes(seed []byte, i uint32) ([]pqOutbox, error) {
-	var out []pqOutbox
-	last, gap := -1, 0
-	for k := uint32(0); gap < pqGap; k++ {
-		p, err := pq.OutboxPath(s.chainID, i, k)
-		if err != nil {
-			return nil, err
-		}
-		key, err := pq.DeriveECDSA(seed, p)
-		if err != nil {
-			return nil, err
-		}
-		addr := crypto.PubkeyToAddress(key.PublicKey)
-		zeroPrivateKey(key)
-		ok, err := s.active(addr)
-		if err != nil {
-			return nil, err
-		}
-		bal, err := s.ec.BalanceAt(s.ctx, addr, nil)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, pqOutbox{K: k, Address: addr.Hex(), Amount: "0", Created: time.Now().Unix(), Done: bal.Sign() == 0})
-		if ok {
-			last, gap = int(k), 0
-		} else {
-			gap++
-		}
-	}
-	return out[:last+1], nil
 }
 
 // receivedAt looks for received account r: a Rotated event naming its
@@ -443,11 +381,7 @@ func (s *restoreScan) receivedAt(seed []byte, r uint32) (found, bool, error) {
 		}
 		for _, e := range s.entries {
 			if e.IsAccountCode(code) {
-				f := found{branch: pq.Received, index: r, entry: e, address: l.Address, deployed: true}
-				if f.deposits, err = s.deposits(seed, pq.Received, r); err != nil {
-					return found{}, false, err
-				}
-				return f, true, nil
+				return found{branch: pq.Received, index: r, entry: e, address: l.Address, deployed: true}, true, nil
 			}
 		}
 	}
@@ -470,7 +404,7 @@ func (s *restoreScan) resolve(seed []byte, f found) (pqAccount, error) {
 	rec := pqAccount{
 		Address: f.address.Hex(), ChainID: s.chainID, Branch: uint8(f.branch), Index: f.index,
 		Factory: f.entry.Factory.Hex(), Verifier: f.entry.Verifier.Hex(), GasKey: gasAddr.Hex(),
-		State: PQCreated, Deposits: f.deposits, Outboxes: f.outboxes, Created: time.Now().Unix(), Settings: pqSettings{FeeReserve: true},
+		State: PQCreated, Created: time.Now().Unix(), Settings: pqSettings{FeeReserve: true},
 	}
 	if !f.deployed {
 		k, err := derivePQKeys(seed, s.chainID, f.branch, f.index, 0)
@@ -571,7 +505,7 @@ func (s *restoreScan) deployedBlock(f found) uint64 {
 
 // mergeRestored adds what a restore found, or brings an account already
 // in the wallet up to date with the chain.
-func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount) (PQRestoreResult, error) {
+func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount, names []string) (PQRestoreResult, error) {
 	w.pq.mu.Lock()
 	defer w.pq.mu.Unlock()
 	store, err := w.loadPQLocked()
@@ -593,7 +527,16 @@ func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount) (PQRestoreRe
 					return PQRestoreResult{}, fmt.Errorf("%w: %s", ErrAccountExists, rec.Address)
 				}
 			}
+			if len(names) > 0 {
+				rec.Name, _ = cleanName(names[0])
+				names = names[1:]
+			}
+			rec.Added = nextAdded()
 			store.Accounts = append(store.Accounts, rec)
+			// Brought back: no longer a removed one
+			store.Removed = slices.DeleteFunc(store.Removed, func(r pqRemoved) bool {
+				return r.SeedID == rec.SeedID && r.ChainID == rec.ChainID && r.Branch == rec.Branch && r.Index == rec.Index
+			})
 			res.Accounts = append(res.Accounts, w.pqView(rec, nil))
 			continue
 		}
@@ -609,16 +552,6 @@ func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount) (PQRestoreRe
 		if rec.State == PQDeployed && rec.Generation != a.Generation {
 			a.Generation, a.PQKey, a.ECDSASigner, a.Verifier = rec.Generation, rec.PQKey, rec.ECDSASigner, rec.Verifier
 		}
-		for _, d := range rec.Deposits {
-			if !containsDeposit(a.Deposits, d.J) {
-				a.Deposits = append(a.Deposits, d)
-			}
-		}
-		for _, o := range rec.Outboxes {
-			if uint32(len(a.Outboxes)) == o.K {
-				a.Outboxes = append(a.Outboxes, o)
-			}
-		}
 		res.Accounts = append(res.Accounts, w.pqView(*a, nil))
 	}
 	if err := w.savePQLocked(store); err != nil {
@@ -628,13 +561,25 @@ func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount) (PQRestoreRe
 	return res, nil
 }
 
-func containsDeposit(ds []pqDeposit, j uint32) bool {
-	for _, d := range ds {
-		if d.J == j {
-			return true
-		}
+// restorePreview is what a restore would bring in, stored nowhere: each
+// account found, with what it holds, and how many the wallet has already.
+func (w *Wallet) restorePreview(s *restoreScan, fp string, recs []pqAccount) (PQRestoreResult, error) {
+	have, err := w.pqAccounts()
+	if err != nil {
+		return PQRestoreResult{}, err
 	}
-	return false
+	res := PQRestoreResult{Fingerprint: fp, Accounts: []PQAccountView{}}
+	balances := map[string]*big.Int{}
+	for _, rec := range recs {
+		if b, err := s.ec.BalanceAt(s.ctx, util.HexToAddress(rec.Address), nil); err == nil {
+			balances[strings.ToLower(rec.Address)] = b
+		}
+		if slices.ContainsFunc(have, func(a pqAccount) bool { return strings.EqualFold(a.Address, rec.Address) }) {
+			res.Known++
+		}
+		res.Accounts = append(res.Accounts, w.pqView(rec, balances))
+	}
+	return res, nil
 }
 
 // PQCancelPending cancels anything a restored account may have signed

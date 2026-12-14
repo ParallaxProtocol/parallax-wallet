@@ -111,7 +111,7 @@ func parseHistQuery(q HistoryQuery) (histQuery, error) {
 func (q *histQuery) keep(pos uint32, roles byte, withRoles byte, withHere bool) bool {
 	// What the roles can't tell (an account's own events, the tokens
 	// moved) keepItem checks on the item itself
-	const events = roleEmitter | roleTokenIn | roleTokenOut
+	const events = roleEmitter | roleTokenIn | roleTokenOut | rolePaid
 	switch q.filter {
 	case "in":
 		if roles&(roleTo|events) == 0 || (roles&roleFrom != 0 && roles&events == 0) {
@@ -409,8 +409,9 @@ func historyItem(bc *validation.BlockChain, block *types.Block, pos uint32, addr
 		logs := receipts[pos].Logs
 		item.Tokens = historyTokens(logs, addr)
 		item.PQ = historyPQ(tx, bc.Config().ChainID, from, logs, addr)
+		item.Paid = historyPaid(tx, logs, addr)
 	}
-	if !party && len(item.Tokens) == 0 && item.PQ == nil {
+	if !party && len(item.Tokens) == 0 && item.PQ == nil && len(item.Paid) == 0 {
 		return HistoryTx{}, false
 	}
 	item.Hash = tx.Hash().Hex()
@@ -622,6 +623,17 @@ func historyCSVRow(it HistoryTx, addr util.Address, names map[string]string) []s
 		net.SetInt64(0)
 	}
 	failed := it.Failed
+	if len(it.Paid) > 0 && it.PQ == nil {
+		// LAX a quantum-safe account's payment paid it, from inside its call
+		value = new(big.Int)
+		for _, p := range it.Paid {
+			if v, ok := new(big.Int).SetString(p.ValueWei, 10); ok {
+				value.Add(value, v)
+			}
+		}
+		kind, other, fee, failed = "Received", it.Paid[0].From, new(big.Int), false
+		net = new(big.Int).Set(value)
+	}
 	if it.PQ != nil {
 		kind, other, value, fee, net, failed = pqCSV(it.PQ, addr)
 	}

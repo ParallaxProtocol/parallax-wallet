@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ChevronRight, Loader2, type LucideIcon } from "lucide-react";
+import { Pill } from "./Pill";
 
 /**
  * LinkRows is a card of ways on, as a Mac's settings group of rows that
@@ -21,6 +22,7 @@ export function LinkRow({
   icon: Icon,
   title,
   desc,
+  badge,
   busy,
   disabled,
   onClick,
@@ -29,6 +31,8 @@ export function LinkRow({
   icon: LucideIcon;
   title: string;
   desc: string;
+  /** A word beside its name: the way on that's recommended. */
+  badge?: string;
   busy?: boolean;
   disabled?: boolean;
   onClick: () => void;
@@ -44,7 +48,10 @@ export function LinkRow({
     >
       <Icon className="size-5 shrink-0 text-brand" strokeWidth={1.75} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="font-medium">{title}</span>
+        <span className="flex items-center gap-2">
+          <span className="font-medium">{title}</span>
+          {badge && <Pill tone="brand">{badge}</Pill>}
+        </span>
         <span className="text-sm text-muted-foreground">{desc}</span>
       </span>
       {busy ? (

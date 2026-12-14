@@ -116,6 +116,10 @@ func TestPQSendThroughGasKey(t *testing.T) {
 		t.Fatalf("intents %+v", in)
 	}
 	minePool(t, n)
+	// In a block, it leaves Pending at once, before the engine records it
+	if in, _ := intentsOf(t, w, v.ID); len(in) != 1 || in[0].State != IntentMined || in[0].CanSpeedUp {
+		t.Fatalf("intents once mined %+v", in)
+	}
 	if balanceOf(t, n, bob.Hex()).Cmp(lax(1, 10)) != 0 {
 		t.Fatal("bob wasn't paid")
 	}
@@ -216,7 +220,8 @@ func TestPQCancel(t *testing.T) {
 	if !in[0].Cancel || in[0].State != IntentMined || len(queue) != 1 {
 		t.Fatalf("after the cancel's block: %+v, queue %d", in[0], len(queue))
 	}
-	n.MineEmpty(10)
+	// One block short of the confirmations set: the queue still waits
+	n.MineEmpty(int(w.finalDepth()) - 2)
 	if err := w.PQRefresh(testPassword); err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +435,8 @@ func TestPQSigningFaultSendsNothing(t *testing.T) {
 }
 
 // TestQuoteToOwnPQAccount: a plain send to one of the wallet's own
-// quantum-safe accounts gets a contract's gas, deployed or not (§9.1).
+// quantum-safe accounts gets a contract's gas, deployed or not (§9.1),
+// without the review's warning of a contract: it's the user's own.
 func TestQuoteToOwnPQAccount(t *testing.T) {
 	w, _ := pqWallet(t)
 	acc, err := w.ImportPrivateKey("", hex.EncodeToString(crypto.FromECDSA(pqFunder)), testPassword)
@@ -446,7 +452,7 @@ func TestQuoteToOwnPQAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q.GasLimit < pqReceiveGas || !q.ToContract {
+	if q.GasLimit < pqReceiveGas || q.ToContract {
 		t.Fatalf("quote to an undeployed own account: %d gas, contract %v", q.GasLimit, q.ToContract)
 	}
 	if q, _ := w.Quote(acc.Address, util.Address{0x9e, 0x02}.Hex(), "1", ""); q.GasLimit != 21_000 {

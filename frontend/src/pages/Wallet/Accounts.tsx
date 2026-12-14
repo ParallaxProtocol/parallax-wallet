@@ -38,13 +38,13 @@ import { RadioMark } from "../../components/ui/Choice";
 import { CopyButton, Notice } from "../../components/ui/bits";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { BackupModal, DeriveModal, PasswordModal, RemoveModal, RemoveSeedModal } from "./AccountForms";
-import { AddressAvatar } from "../../components/ui/AddressAvatar";
-import { GroupedAddress, HardwareBadge } from "../../components/ui/AccountParts";
+import { GroupedAddress, HardwareBadge, QuantumSafeBadge } from "../../components/ui/AccountParts";
 import { RevealPhraseModal } from "./Phrase";
 import { useSettingsSheet, type SettingsPage } from "../../lib/settingsSheet";
 import { AccountPage } from "../Settings/accounts";
 import { RemoveWatchOnlyModal } from "./WatchOnly";
 import { Select } from "../../components/ui/Select";
+import { AddressAvatar } from "../../components/ui/AddressAvatar";
 
 type Action = "backup" | "remove";
 type SeedAction = "reveal" | "derive" | "remove";
@@ -88,8 +88,8 @@ export function AccountsSettings() {
     <AccountRow
       account={a}
       label={label(a)}
-      selected={a.address === wallet.account?.address}
-      onSelect={() => wallet.select(a.address)}
+      selected={a.id === wallet.account?.id}
+      onSelect={() => wallet.select(a.id)}
       onAction={(kind) => setAction({ kind, account: a })}
     />
   );
@@ -115,7 +115,7 @@ export function AccountsSettings() {
           />
         </div>
         {/* Moving plain accounts' LAX into a quantum-safe account (implementation plan §4.2) */}
-        {info.accounts.some((a) => !a.watchOnly && !a.hardware && !a.retiredInto) && (
+        {info.accounts.some((a) => a.kind === "standard" && !a.watchOnly && !a.hardware && !a.retiredInto) && (
           <div className="border-t border-border">
             <AddRow
               icon={ShieldCheck}
@@ -133,6 +133,7 @@ export function AccountsSettings() {
             <Panel key={seed.id} className="overflow-hidden">
               <SeedRow
                 seed={seed}
+                count={ofSeed(seed.id).length}
                 onAction={(kind) =>
                   kind === "find" ? drill({ kind: "accounts.find", seedId: seed.id }) : setSeedAction({ kind, seed })
                 }
@@ -252,7 +253,7 @@ function Rows({ accounts, row }: { accounts: WalletAccount[]; row: (a: WalletAcc
   return (
     <motion.ul {...stagger} className="divide-y divide-border border-b border-border last:border-b-0">
       {accounts.map((a) => (
-        <motion.li variants={STAGGER.item} key={a.address}>
+        <motion.li variants={STAGGER.item} key={a.id}>
           {row(a)}
         </motion.li>
       ))}
@@ -283,12 +284,14 @@ function AccountRow({
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(account.name);
   const [error, setError] = useState<string | null>(null);
-  const single = !account.watchOnly && !account.fromSeed && !account.hardware;
+  // A key of its own, backed up by its keystore file: not a phrase's
+  // account, quantum-safe ones included, whose backup is the phrase
+  const single = !account.watchOnly && !account.fromSeed && !account.hardware && account.kind !== "pq";
   const place = account.hardware ? hardwarePlace(account) : null;
 
   const rename = async () => {
     try {
-      await api.walletRename(account.address, name);
+      await api.walletRename(account.id, name);
       setEditing(false);
       setError(null);
       await wallet.refresh();
@@ -328,6 +331,8 @@ function AccountRow({
           ) : (
             <div className="flex items-center gap-2">
               <span className="truncate">{label}</span>
+              {/* Beside its phrase's standard accounts, it says what it is */}
+              {account.kind === "pq" && <QuantumSafeBadge />}
               {single && !account.backedUp && <Pill tone="warn">{t("wallet.accounts.noBackup")}</Pill>}
             </div>
           )}
@@ -384,7 +389,16 @@ function AccountRow({
  * state, and what can be done with it: showing it (and confirming it was
  * written down), finding more of its accounts, renaming and removing it.
  */
-function SeedRow({ seed, onAction }: { seed: SeedInfo; onAction: (a: SeedAction | "find") => void }) {
+function SeedRow({
+  seed,
+  count,
+  onAction,
+}: {
+  seed: SeedInfo;
+  /** Its accounts, its quantum-safe ones among them. */
+  count: number;
+  onAction: (a: SeedAction | "find") => void;
+}) {
   const t = useT();
   const tn = useTn();
   const wallet = useWallet();
@@ -434,7 +448,7 @@ function SeedRow({ seed, onAction }: { seed: SeedInfo; onAction: (a: SeedAction 
               {seed.confirmed ? t("wallet.phrase.statusConfirmed") : t("wallet.phrase.statusUnconfirmed")}
             </span>
             {" · "}
-            {tn("wallet.phrase.accounts", seed.accounts)}
+            {tn("wallet.phrase.accounts", count)}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -623,7 +637,8 @@ function RowActions({
   removeLabel,
 }: {
   onRename: () => void;
-  onRemove: () => void;
+  /** None for an account that isn't removed by itself. */
+  onRemove?: () => void;
   removeLabel: string;
 }) {
   const t = useT();
@@ -641,16 +656,18 @@ function RowActions({
           <Pencil className="size-3.5" />
         </button>
       </Tooltip>
-      <Tooltip content={removeLabel}>
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm btn-icon text-critical-ink"
-          onClick={onRemove}
-          aria-label={removeLabel}
-        >
-          <Trash2 className="size-3.5" />
-        </button>
-      </Tooltip>
+      {onRemove && (
+        <Tooltip content={removeLabel}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-icon text-critical-ink"
+            onClick={onRemove}
+            aria-label={removeLabel}
+          >
+            <Trash2 className="size-3.5" />
+          </button>
+        </Tooltip>
+      )}
     </span>
   );
 }

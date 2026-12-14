@@ -30,11 +30,11 @@ import (
 // the account pays back. One intent is in flight at a time (§8.8): what is
 // asked for while one waits for its block is queued, unsigned, and goes
 // out together in the next. The chain is the source of truth: PQRefresh
-// follows each nonce to final, 12 blocks deep, through reorganisations
+// follows each nonce to final, finalDepth deep, through reorganisations
 // and expiry by median time past (§8.7).
 
 var (
-	ErrPQBlocked      = errors.New("wallet: this account can't send until its cancel is final, in about 2 hours")
+	ErrPQBlocked      = errors.New("wallet: this account can't send until its cancel is final")
 	ErrPQFeeReserve   = errors.New("wallet: the account's fee reserve is too low to send through it, and no relay service is set up")
 	ErrPQNoFunds      = errors.New("wallet: the account doesn't hold enough to pay this and its fee")
 	ErrPQNotWaiting   = errors.New("wallet: that payment isn't waiting for a block any more")
@@ -96,6 +96,25 @@ func (w *Wallet) newPQSendContext(ctx context.Context) (*pqSendContext, func(), 
 	}
 	sc.head, sc.headAt = h.Number.Uint64(), h.Time
 	return sc, done, nil
+}
+
+// pqNonceAtHead is a deployed account's nonce() at the head, and whether
+// it could be read: not for an account not deployed, nor without the node.
+func (w *Wallet) pqNonceAtHead(id string) (uint64, bool) {
+	a, err := w.pqAccountByID(id)
+	if err != nil || a.State != PQDeployed {
+		return 0, false
+	}
+	ec, _, _, done, err := w.pqNode()
+	if err != nil {
+		return 0, false
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sc := &pqSendContext{ctx: ctx, ec: ec}
+	n, err := sc.accountNonce(util.HexToAddress(a.Address), nil)
+	return n, err == nil
 }
 
 // accountNonce is the account's nonce() at a block (nil for the latest).
@@ -313,7 +332,7 @@ func errorDetail(err error) string {
 }
 
 // submitA keeps a signed intent, then sends it from the gas key at
-// gasNonce and gasPrice: kept first, so it is never out unrecorded (B2).
+// gasNonce and gasPrice: kept first, so it is never out unrecorded.
 func (w *Wallet) submitA(sc *pqSendContext, a *pqAccount, b *built, data []byte, gasNonce uint64, gasPrice *big.Int, cancel bool, password string) (*types.Transaction, error) {
 	account := util.HexToAddress(a.Address)
 	var signed *types.Transaction
@@ -397,10 +416,6 @@ type PQQuoteView struct {
 	Sufficient    bool   `json:"sufficient"`
 	Queued        bool   `json:"queued"`
 	Blocked       bool   `json:"blocked"`
-	// Through an outbox (§8.10): its transfer's gas, and the exchange's
-	// name when the shipped list knows the recipient
-	ForwardFeeWei string `json:"forwardFeeWei,omitempty"`
-	Exchange      string `json:"exchange,omitempty"`
 }
 
 // routeAPossible reports whether the gas key can submit an intent
@@ -483,12 +498,6 @@ func parseCall(to, valueWei string) (pq.Call, error) {
 
 // PQQuote prices a payment of valueWei to to from a quantum-safe account.
 func (w *Wallet) PQQuote(id, to, valueWei string) (PQQuoteView, error) {
-	return w.PQQuoteTo(id, to, valueWei, false)
-}
-
-// PQQuoteTo is PQQuote for a payment to an exchange when exchange is set,
-// or the recipient is a known exchange's: through an outbox (§8.10).
-func (w *Wallet) PQQuoteTo(id, to, valueWei string, exchange bool) (PQQuoteView, error) {
 	if err := w.requireOpen(); err != nil {
 		return PQQuoteView{}, err
 	}
@@ -534,11 +543,6 @@ func (w *Wallet) PQQuoteTo(id, to, valueWei string, exchange bool) (PQQuoteView,
 	// for an amount above the balance
 	probe := call
 	probe.Value = new(big.Int)
-	known := pq.KnownExchange(call.Target)
-	var fwd *big.Int
-	if exchange || known != "" {
-		probe.Target, fwd = outboxProbe, forwardFee(sc.price)
-	}
 	b, err := w.build(sc, a, &entry, nonce, []pq.Call{probe}, gasBal, time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned), routeA(a))
 	if err != nil {
 		return PQQuoteView{}, err
@@ -549,11 +553,6 @@ func (w *Wallet) PQQuoteTo(id, to, valueWei string, exchange bool) (PQQuoteView,
 		Queued: waiting, Blocked: blocked,
 	}
 	spend := new(big.Int).Set(b.in.Reserve())
-	q.Exchange = known
-	if fwd != nil {
-		q.ForwardFeeWei = fwd.String()
-		spend.Add(spend, fwd)
-	}
 	if b.topUp != nil {
 		q.TopUpWei = b.topUp.String()
 		spend.Add(spend, b.topUp)
@@ -579,13 +578,6 @@ type PQSendResult struct {
 // nothing of it waits for a block, with whatever is queued; queued
 // otherwise, to go out with the next intent (§8.8).
 func (w *Wallet) PQSend(id, to, valueWei, password string) (PQSendResult, error) {
-	return w.PQSendTo(id, to, valueWei, false, password)
-}
-
-// PQSendTo is PQSend that, for an exchange (exchange set, or a known
-// exchange's address), pays a new outbox the amount and its transfer's
-// gas, for it to pay the exchange with a plain transaction (§8.10).
-func (w *Wallet) PQSendTo(id, to, valueWei string, exchange bool, password string) (PQSendResult, error) {
 	if err := w.requireOpen(); err != nil {
 		return PQSendResult{}, err
 	}
@@ -612,13 +604,6 @@ func (w *Wallet) PQSendTo(id, to, valueWei string, exchange bool, password strin
 	intents, err := w.intentsOfLocked(a.Address)
 	if err != nil {
 		return PQSendResult{}, err
-	}
-	if exchange || pq.KnownExchange(call.Target) != "" {
-		o, err := w.newOutbox(a, call.Target, call.Value, password)
-		if err != nil {
-			return PQSendResult{}, err
-		}
-		call = pq.Call{Target: util.HexToAddress(o.Address), Value: new(big.Int).Add(call.Value, forwardFee(sc.price))}
 	}
 	var qid [8]byte
 	_, _ = rand.Read(qid[:])
@@ -917,9 +902,6 @@ type PQIntentView struct {
 type PQCallView struct {
 	To       string `json:"to"`
 	ValueWei string `json:"valueWei"`
-	// Exchange: paid through an outbox, Forwarded once it paid the exchange
-	Exchange  bool `json:"exchange,omitempty"`
-	Forwarded bool `json:"forwarded,omitempty"`
 }
 
 // PQIntents lists a quantum-safe account's payments, newest first, and
@@ -932,6 +914,10 @@ func (w *Wallet) PQIntents(id string) ([]PQIntentView, []PQQueuedView, error) {
 	if prl := w.node.Parallax(); prl != nil {
 		head = prl.BlockChain().CurrentBlock().NumberU64()
 	}
+	// The account's nonce at the head: a payment below it is in a block
+	// already, though the accounts' engine, every 15 seconds, hasn't said so
+	// yet. It leaves Pending with its block, as a standard account's does.
+	used, haveUsed := w.pqNonceAtHead(id)
 	w.pq.mu.Lock()
 	defer w.pq.mu.Unlock()
 	store, err := w.loadPQLocked()
@@ -978,21 +964,17 @@ func (w *Wallet) PQIntents(id string) ([]PQIntentView, []PQQueuedView, error) {
 				}
 			}
 		}
-		iv.Cancelling = r.State == IntentPending && newest.Cancel
+		if r.State == IntentPending && haveUsed && r.Nonce < used {
+			iv.State = IntentMined
+		}
+		iv.Cancelling = iv.State == IntentPending && newest.Cancel
 		for _, c := range show.Calls {
 			if strings.EqualFold(c.Target, a.GasKey) {
 				continue // the fee reserve's top-up isn't a payment
 			}
-			cv := PQCallView{To: c.Target, ValueWei: c.Value}
-			// Through an outbox: the exchange, and the amount it gets
-			for _, o := range a.Outboxes {
-				if strings.EqualFold(o.Address, c.Target) && o.Exchange != "" {
-					cv = PQCallView{To: o.Exchange, ValueWei: o.Amount, Exchange: true, Forwarded: o.Done}
-				}
-			}
-			iv.Calls = append(iv.Calls, cv)
+			iv.Calls = append(iv.Calls, PQCallView{To: c.Target, ValueWei: c.Value})
 		}
-		if r.State == IntentMined || r.State == IntentFinal {
+		if r.Block > 0 && (r.State == IntentMined || r.State == IntentFinal) {
 			iv.Confirmations = pq.Confirmations(r.Block, head)
 		}
 		if newest.Raw != nil {
@@ -1000,7 +982,7 @@ func (w *Wallet) PQIntents(id string) ([]PQIntentView, []PQQueuedView, error) {
 			if tx.UnmarshalBinary(newest.Raw) == nil {
 				if si, err := pq.UnpackExecute(tx.Data()); err == nil {
 					iv.MaxFeeWei = si.Intent.MaxRefund.String()
-					iv.CanSpeedUp = r.State == IntentPending && bumpedPrice(tx.GasPrice(), pqPriceBump).Cmp(si.Intent.MaxGasPrice) <= 0
+					iv.CanSpeedUp = iv.State == IntentPending && bumpedPrice(tx.GasPrice(), pqPriceBump).Cmp(si.Intent.MaxGasPrice) <= 0
 				}
 			}
 		}
@@ -1035,7 +1017,7 @@ func (w *Wallet) trackIntents(sc *pqSendContext, a *pqAccount, entry *pq.Deploym
 		return err
 	}
 	var deep uint64
-	checkAt, haveDeep := pq.ExpiryCheckHeight(sc.head)
+	checkAt, haveDeep := pq.ExpiryCheckHeight(sc.head, w.finalDepth())
 	if haveDeep {
 		if deep, err = sc.accountNonce(account, new(big.Int).SetUint64(checkAt)); err != nil {
 			// The account may not have existed that far back

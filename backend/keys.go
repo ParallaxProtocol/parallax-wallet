@@ -9,6 +9,8 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
 	"github.com/ParallaxProtocol/parallax/v2/logging"
@@ -109,6 +111,82 @@ func (w *Wallet) phraseAccountsLocked(v *vaultFile) []string {
 		return a.Path < b.Path
 	})
 	return out
+}
+
+// phraseEntry is one of a phrase's accounts in the account list: a
+// standard one by its address, or a quantum-safe one.
+type phraseEntry struct {
+	addr string
+	pq   *pqAccount
+}
+
+// phraseListLocked lists the phrases' standard accounts (phraseAccountsLocked)
+// and the quantum-safe accounts together: phrase by phrase, each phrase's
+// in the order they were added, so a new one comes last whatever its
+// kind. Those added before that was kept come first, as they were listed
+// (standard by index, then quantum-safe ones as made). The caller holds w.mu.
+func (w *Wallet) phraseListLocked(v *vaultFile, pqList []pqAccount) []phraseEntry {
+	order := map[string]int{}
+	if v != nil {
+		for i, s := range v.Seeds {
+			order[s.ID] = i
+		}
+	}
+	seedAt := func(id string) int {
+		if i, ok := order[id]; ok {
+			return i
+		}
+		return len(order) // a phrase the vault doesn't hold: after the rest
+	}
+	type keyed struct {
+		e     phraseEntry
+		seed  int
+		added int64
+		pos   int // its place in the list it came from
+	}
+	var all []keyed
+	for i, addr := range w.phraseAccountsLocked(v) {
+		ref := w.meta.SeedOf[addr]
+		all = append(all, keyed{e: phraseEntry{addr: addr}, seed: seedAt(ref.Seed), added: ref.Added, pos: i})
+	}
+	for i := range pqList {
+		a := &pqList[i]
+		all = append(all, keyed{e: phraseEntry{pq: a}, seed: seedAt(a.SeedID), added: a.Added, pos: len(all) + i})
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		a, b := all[i], all[j]
+		if a.seed != b.seed {
+			return a.seed < b.seed
+		}
+		if a.added != b.added {
+			return a.added < b.added
+		}
+		return a.pos < b.pos
+	})
+	out := make([]phraseEntry, len(all))
+	for i, k := range all {
+		out[i] = k.e
+	}
+	return out
+}
+
+var (
+	addedMu   sync.Mutex
+	lastAdded int64
+)
+
+// nextAdded is the time an account is added, in unix milliseconds, and
+// later than any given before: accounts added in the same millisecond
+// keep their order.
+func nextAdded() int64 {
+	addedMu.Lock()
+	defer addedMu.Unlock()
+	now := time.Now().UnixMilli()
+	if now <= lastAdded {
+		now = lastAdded + 1
+	}
+	lastAdded = now
+	return now
 }
 
 // signingKey decrypts acc's private key for one signature: a key file's

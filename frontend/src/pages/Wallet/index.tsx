@@ -1,42 +1,24 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { motion } from "motion/react";
-import {
-  ArrowDownLeft,
-  ArrowRight,
-  ArrowUpRight,
-  Clock,
-  Download,
-  Eye,
-  HardDrive,
-  KeyRound,
-  Lock,
-  Plus,
-  OctagonAlert,
-  ShieldAlert,
-  ShieldCheck,
-  TriangleAlert,
-} from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Clock, OctagonAlert, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
 import { api, walletError, type WalletAccount } from "../../lib/api";
-import { formatBalanceAmount, formatInt, formatLax, sameAddress, shortHex } from "../../lib/format";
+import { formatInt, formatLax, sameAddress } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
-import { STAGGER, useStagger } from "../../lib/motion";
+import { useStagger } from "../../lib/motion";
 import { accountLabel, useWallet } from "../../lib/wallet";
 import { useT } from "../../i18n";
-import { Counter } from "../../components/ui/Counter";
 import { Pill } from "../../components/ui/Pill";
-import { CopyButton } from "../../components/ui/bits";
 import { CardRow, CardRows } from "../../components/ui/CardRow";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { BackupModal } from "./AccountForms";
 import { NodeOffRow, useSummary } from "./common";
 import { GlowCard } from "../../components/ui/GlowCard";
 import { PAGE_WIDE } from "../../lib/layout";
-import { AddressAvatar } from "../../components/ui/AddressAvatar";
-import { AccountBadge, GroupedAddress } from "../../components/ui/AccountParts";
 import { RevealPhraseModal } from "./Phrase";
 import { PendingRequests } from "../Offline/Requests";
 import { PendingSection, RecentActivity } from "./Activity";
+import { MoveRow, QuantumSafeOverview } from "./QuantumSafeOverview";
+import { AccountHead, BalanceFigure, CardActions, DamagedRow } from "./AccountCard";
 
 /**
  * WalletPage is the app's home: the selected account's balance, the way
@@ -154,39 +136,14 @@ function QuantumRow({
   );
 }
 
-/**
- * DamagedRow is the account card's row telling what of the wallet's was
- * found damaged as it opened (backend/sealed.go): set aside, or taken from
- * its last good copy. The keys and the recovery phrases aren't among it.
- */
-function DamagedRow({ damaged }: { damaged: string[] }) {
-  const t = useT();
-  const { refresh } = useWallet();
-  return (
-    <CardRow
-      tone="warn"
-      icon={TriangleAlert}
-      title={t("wallet.damaged.title")}
-      desc={t("wallet.damaged.desc", { what: damaged.map((d) => t(`wallet.damaged.${d}`)).join(", ") })}
-      action={
-        <button
-          type="button"
-          className="btn btn-tinted shrink-0"
-          onClick={() =>
-            api
-              .walletDismissDamaged()
-              .then(refresh)
-              .catch(() => {})
-          }
-        >
-          {t("common.done")}
-        </button>
-      }
-    />
-  );
+/** Overview is the selected account's page: a standard account's, or a quantum-safe one's. */
+function Overview() {
+  const { account } = useWallet();
+  if (!account) return null;
+  return account.kind === "pq" ? <QuantumSafeOverview account={account} /> : <StandardOverview />;
 }
 
-function Overview() {
+function StandardOverview() {
   const t = useT();
   const stagger = useStagger();
   const now = useNow(5000);
@@ -205,67 +162,36 @@ function Overview() {
       {/* The account's card: who it is, what it holds, and the two things to do with it */}
       <GlowCard {...stagger} aria-label={label}>
         <div className="relative flex flex-col gap-6">
-          <motion.div variants={STAGGER.item} className="flex items-center gap-3">
-            <AddressAvatar address={account.address} size={36} />
-            {/* The full address where the card has room for it, shortened where it hasn't */}
-            <div className="@container flex min-w-0 flex-1 flex-col">
-              <span className="flex items-center gap-2">
-                <span className="truncate font-semibold">{label}</span>
-                <AccountBadge account={account} />
-              </span>
-              <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                <span className="hidden @md:inline">
-                  <GroupedAddress address={account.address} />
-                </span>
-                <Tooltip content={account.address} mono>
-                  <span className="font-mono @md:hidden">{shortHex(account.address, 8, 6)}</span>
+          <AccountHead
+            account={account}
+            label={label}
+            aside={
+              view &&
+              view.pending.length > 0 && (
+                <Tooltip content={outgoing > 0 ? t("wallet.waitingOut", { n: outgoing }) : t("wallet.waitingDesc")}>
+                  <Pill tone="info" className="h-7 gap-1.5 px-3 text-sm tabular-nums">
+                    <Clock className="size-3.5" />
+                    {t("wallet.waiting")} · {formatInt(view.pending.length)}
+                  </Pill>
                 </Tooltip>
-                <CopyButton value={account.address} className="-my-1" />
-              </span>
-            </div>
-            {view && view.pending.length > 0 && (
-              <Tooltip content={outgoing > 0 ? t("wallet.waitingOut", { n: outgoing }) : t("wallet.waitingDesc")}>
-                <Pill tone="info" className="h-7 gap-1.5 px-3 text-sm tabular-nums">
-                  <Clock className="size-3.5" />
-                  {t("wallet.waiting")} · {formatInt(view.pending.length)}
-                </Pill>
-              </Tooltip>
-            )}
-          </motion.div>
+              )
+            }
+          />
 
-          <motion.div variants={STAGGER.item} className="flex flex-col gap-1">
-            <span className="text-sm font-medium text-muted-foreground">{t("wallet.balance")}</span>
-            <span className="flex items-baseline gap-2.5">
-              <span className="bg-gradient-to-br from-foreground via-foreground to-[var(--app-brand)] bg-clip-text text-6xl font-semibold tracking-tight text-transparent tabular-nums">
-                {balanceKnown ? (
-                  <Counter value={Number(formatLax(view!.balanceWei, 4))} format={formatBalanceAmount} />
-                ) : (
-                  "—"
-                )}
-              </span>
-              <span className="text-2xl font-medium text-muted-foreground">LAX</span>
-            </span>
-            <span className="text-sm text-muted-foreground tabular-nums">
-              {!running
+          <BalanceFigure
+            balanceWei={balanceKnown ? view!.balanceWei : undefined}
+            status={
+              !running
                 ? t("wallet.balanceOffline")
                 : !view
                   ? "…"
                   : balanceKnown
                     ? t("wallet.balanceAt", { block: formatInt(view.headBlock) })
-                    : t("wallet.balanceSyncing")}
-            </span>
-          </motion.div>
+                    : t("wallet.balanceSyncing")
+            }
+          />
 
-          <motion.div variants={STAGGER.item} className="flex flex-wrap gap-3">
-            <Link to="/send" className="btn btn-primary btn-lg min-w-40">
-              <ArrowUpRight className="size-4" />
-              {t("wallet.send")}
-            </Link>
-            <Link to="/receive" className="btn btn-flat btn-lg min-w-40">
-              <ArrowDownLeft className="size-4" />
-              {t("wallet.receive")}
-            </Link>
-          </motion.div>
+          <CardActions account={account} />
 
           {/* What needs attention, the wallet first, then the node and the balance read from it, then the account: rows across the card's foot, under a hairline each */}
           <CardRows>
@@ -280,6 +206,7 @@ function Overview() {
                 detail={err}
               />
             )}
+            <MoveRow account={account} />
             <QuantumRow
               account={account}
               balanceWei={view?.balanceWei ?? ""}

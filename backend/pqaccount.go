@@ -30,11 +30,9 @@ import (
 //
 // An account is made by keys from its owner phrase, checked against the
 // deployed verifier and dry-run through the real factory before anything
-// is stored. It isn't deployed then: it is deployed by the transaction
-// that first funds it, a deposit address's first sweep or a payment from
-// another of the user's accounts, and its own address is shown only once
-// that deployment is final (§9.1). Until then it receives at deposit
-// addresses, which also serve senders that send exactly 21,000 gas (§9.2).
+// is stored. It isn't deployed then: it is deployed by a payment from
+// another of the user's accounts (§9.2), and receives only once that
+// deployment is final.
 //
 // Lock order: w.pq.mu → w.keyMu → w.mu → the session. Keys are derived
 // under keyMu; the node's checks and sends run with only w.pq.mu held.
@@ -42,22 +40,17 @@ import (
 var (
 	ErrPQNoDeployment = errors.New("wallet: quantum-safe accounts aren't available on this network yet")
 	ErrPQAccountGap   = errors.New("wallet: the last 20 quantum-safe accounts of this recovery phrase are unused: use one of them first")
-	ErrPQDepositGap   = errors.New("wallet: 20 exchange addresses of this account haven't received anything yet: use one of them first")
 	ErrPQNotDeployed  = errors.New("wallet: the quantum-safe account isn't activated yet")
 	ErrPQActivation   = errors.New("wallet: an activation pays at least 0.01 LAX")
 )
 
-// How many unused accounts, or never-funded one-time deposit addresses,
-// may come in a row: restore's gap (spec §6.2, §6.3, §9.2).
+// How many unused accounts may come in a row: restore's gap (spec §6.2,
+// §6.3).
 const pqGap = 20
 
-// Sweep thresholds (spec §9.2): a deposit is swept once it holds 50 times
-// its sweep's fee; the first sweep, which deploys the account, waits for 5
-// times the deployment's cost.
-const (
-	sweepFeeMultiple   = 50
-	deployCostMultiple = 5
-)
+// deployCostMultiple is how many times its deployment's cost an
+// activation is suggested to bring in (spec §9.2's first-funds threshold).
+const deployCostMultiple = 5
 
 // minActivation is the least a payment from another account activates an
 // account with.
@@ -259,12 +252,15 @@ func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, 
 	}
 
 	// The next index for this phrase on this chain, across every entry
-	// (spec §6.2), and the gap rule
+	// (spec §6.2), and the gap rule; a removed account's number stays taken
 	var mine []pqAccount
 	for _, a := range store.Accounts {
 		if a.SeedID == req.SeedID && req.SeedID != "" && a.ChainID == chainID.Uint64() && a.Branch == uint8(pq.Own) {
 			mine = append(mine, a)
 		}
+	}
+	if req.SeedID != "" {
+		mine = append(mine, removedFor(&store, req.SeedID, chainID.Uint64(), uint8(pq.Own))...)
 	}
 	slices.SortFunc(mine, func(a, b pqAccount) int { return int(a.Index) - int(b.Index) })
 	index := uint32(0)
@@ -333,7 +329,7 @@ func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, 
 		Address: account.Hex(), Name: name, SeedID: seedID, ChainID: chainID.Uint64(), Branch: uint8(pq.Own),
 		Index: index, Generation: 0, Factory: entry.Factory.Hex(), Verifier: entry.Verifier.Hex(),
 		PQKey: keys.SLH.Public(), ECDSASigner: keys.LegAddress().Hex(), GasKey: gasAddr.Hex(),
-		State: PQCreated, Created: now.Unix(), Settings: pqSettings{FeeReserve: true},
+		State: PQCreated, Created: now.Unix(), Added: nextAdded(), Settings: pqSettings{FeeReserve: true},
 	}
 	for _, a := range store.Accounts {
 		if strings.EqualFold(a.Address, rec.Address) {
@@ -363,13 +359,10 @@ func (w *Wallet) isOwnPQ(addr util.Address) bool {
 	return slices.ContainsFunc(list, func(a pqAccount) bool { return strings.EqualFold(a.Address, addr.Hex()) })
 }
 
-// pqUsed reports whether an account has had anything: deployed, or a
-// deposit address funded (spec §6.3).
+// pqUsed reports whether an account has had anything: deployed, or on
+// its way (spec §6.3).
 func pqUsed(a pqAccount) bool {
-	if a.State != PQCreated {
-		return true
-	}
-	return slices.ContainsFunc(a.Deposits, func(d pqDeposit) bool { return d.Funded })
+	return a.State != PQCreated
 }
 
 // pqID names an account to the frontend before its address may be shown.
@@ -377,59 +370,30 @@ func pqID(a pqAccount) string {
 	return fmt.Sprintf("pq:%s:%d:%d:%d", a.SeedID, a.ChainID, a.Branch, a.Index)
 }
 
-// PQDepositView is one deposit address as the frontend shows it.
-type PQDepositView struct {
-	J          uint32 `json:"j"`
-	Address    string `json:"address"`
-	Kind       string `json:"kind"`
-	Name       string `json:"name,omitempty"`
-	BalanceWei string `json:"balanceWei"`
-	Funded     bool   `json:"funded"`
-}
-
-// PQAccountView is a quantum-safe account as the frontend shows it. Its
-// address is empty until its deployment is final (spec §9.1).
+// PQAccountView is a quantum-safe account as the frontend shows it.
 type PQAccountView struct {
-	ID         string          `json:"id"`
-	Name       string          `json:"name"`
-	SeedID     string          `json:"seedId"`
-	Index      uint32          `json:"index"`
-	State      string          `json:"state"`
-	Address    string          `json:"address"`
-	BalanceWei string          `json:"balanceWei"`
-	Deposits   []PQDepositView `json:"deposits"`
-	// ActivationWei is what the first deposit needs before it activates
-	// the account (spec §9.2): set while it isn't deployed
-	ActivationWei string `json:"activationWei,omitempty"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	SeedID     string `json:"seedId"`
+	Index      uint32 `json:"index"`
+	State      string `json:"state"`
+	Address    string `json:"address"`
+	BalanceWei string `json:"balanceWei"`
 	// Restore is "cancel" for a restored account that must cancel
 	// anything pending before it sends, "waiting" until that's final
 	Restore string `json:"restore,omitempty"`
-	// Background: its deposits move into it while the wallet is locked
-	Background bool `json:"background"`
 }
 
 func (w *Wallet) pqView(a pqAccount, balances map[string]*big.Int) PQAccountView {
-	v := PQAccountView{ID: pqID(a), Name: a.Name, SeedID: a.SeedID, Index: a.Index, State: a.State, Deposits: []PQDepositView{}}
-	v.Restore = a.Restore
-	v.Background = a.Settings.SweepWhileLocked
-	if a.State == PQDeployed || a.State == PQWatch {
-		v.Address = a.Address
-		if b := balances[strings.ToLower(a.Address)]; b != nil {
-			v.BalanceWei = b.String()
-		}
-	}
-	for _, d := range a.Deposits {
-		dv := PQDepositView{J: d.J, Address: d.Address, Kind: d.Kind, Name: d.Name, Funded: d.Funded}
-		if b := balances[strings.ToLower(d.Address)]; b != nil {
-			dv.BalanceWei = b.String()
-		}
-		v.Deposits = append(v.Deposits, dv)
+	v := PQAccountView{ID: pqID(a), Name: a.Name, SeedID: a.SeedID, Index: a.Index, State: a.State, Address: a.Address, Restore: a.Restore}
+	if b := balances[strings.ToLower(a.Address)]; b != nil {
+		v.BalanceWei = b.String()
 	}
 	return v
 }
 
-// PQAccounts lists the quantum-safe accounts, with their balances and
-// their deposit addresses' when the node can tell.
+// PQAccounts lists the quantum-safe accounts, with their balances when
+// the node can tell.
 func (w *Wallet) PQAccounts() ([]PQAccountView, error) {
 	if err := w.requireOpen(); err != nil {
 		return nil, err
@@ -442,10 +406,8 @@ func (w *Wallet) PQAccounts() ([]PQAccountView, error) {
 	if ec, _, _, done, err := w.pqNode(); err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		for _, a := range list {
-			for _, addr := range append([]string{a.Address}, depositAddrs(a)...) {
-				if b, err := ec.BalanceAt(ctx, util.HexToAddress(addr), nil); err == nil {
-					balances[strings.ToLower(addr)] = b
-				}
+			if b, err := ec.BalanceAt(ctx, util.HexToAddress(a.Address), nil); err == nil {
+				balances[strings.ToLower(a.Address)] = b
 			}
 		}
 		cancel()
@@ -458,14 +420,6 @@ func (w *Wallet) PQAccounts() ([]PQAccountView, error) {
 	return out, nil
 }
 
-func depositAddrs(a pqAccount) []string {
-	out := make([]string, len(a.Deposits))
-	for i, d := range a.Deposits {
-		out[i] = d.Address
-	}
-	return out
-}
-
 // findPQ finds an account by its ID in a store.
 func findPQ(s *pqStoreFile, id string) (*pqAccount, error) {
 	for i := range s.Accounts {
@@ -474,78 +428,6 @@ func findPQ(s *pqStoreFile, id string) (*pqAccount, error) {
 		}
 	}
 	return nil, ErrUnknownPQ
-}
-
-// PQDepositAddress gives an account a deposit address: a one-time one for
-// an exchange or a one-off payment, refused while 20 issued ones haven't
-// been funded (spec §9.2); or a named one kept for a mining pool (§9.3).
-func (w *Wallet) PQDepositAddress(id, kind, name, password string) (PQDepositView, error) {
-	if err := w.requireOpen(); err != nil {
-		return PQDepositView{}, err
-	}
-	if kind != DepositOneTime && kind != DepositPool {
-		return PQDepositView{}, fmt.Errorf("wallet: unknown deposit address kind %q", kind)
-	}
-	name, err := cleanName(name)
-	if err != nil {
-		return PQDepositView{}, err
-	}
-	w.pq.mu.Lock()
-	defer w.pq.mu.Unlock()
-	store, err := w.loadPQLocked()
-	if err != nil {
-		return PQDepositView{}, err
-	}
-	a, err := findPQ(&store, id)
-	if err != nil {
-		return PQDepositView{}, err
-	}
-	unfunded := 0
-	for _, d := range a.Deposits {
-		if d.Kind == DepositOneTime && !d.Funded {
-			unfunded++
-		}
-	}
-	if kind == DepositOneTime && unfunded >= pqGap {
-		return PQDepositView{}, ErrPQDepositGap
-	}
-	j := uint32(len(a.Deposits))
-	var addr util.Address
-	err = w.withSeed(a.SeedID, password, func(seed []byte) error {
-		p, err := pq.DepositPath(a.ChainID, pq.Branch(a.Branch), a.Index, j)
-		if err != nil {
-			return err
-		}
-		k, err := pq.DeriveECDSA(seed, p)
-		if err != nil {
-			return err
-		}
-		defer zeroPrivateKey(k)
-		addr = crypto.PubkeyToAddress(k.PublicKey)
-		return nil
-	})
-	if err != nil {
-		return PQDepositView{}, err
-	}
-	d := pqDeposit{J: j, Address: addr.Hex(), Kind: kind, Name: name, Issued: time.Now().Unix()}
-	// A pool pays every few hours, whether the wallet is unlocked or not:
-	// its first address turns on moving deposits while locked, and keeping
-	// the app running in the background (§10.4, D18)
-	firstPool := kind == DepositPool && !slices.ContainsFunc(a.Deposits, func(d pqDeposit) bool { return d.Kind == DepositPool })
-	if firstPool {
-		a.Settings.SweepWhileLocked = true
-	}
-	a.Deposits = append(a.Deposits, d)
-	if err := w.savePQLocked(store); err != nil {
-		return PQDepositView{}, err
-	}
-	if firstPool {
-		w.keepRunningForPool()
-	}
-	// The background signer learns of the new address (it reads the
-	// store, which this holds the lock of)
-	go w.BackgroundRefresh()
-	return PQDepositView{J: d.J, Address: d.Address, Kind: d.Kind, Name: d.Name, BalanceWei: "0"}, nil
 }
 
 // pqPrice is the policy price (spec §8.4, D6): eth_gasPrice, raised only
@@ -593,27 +475,9 @@ func pqFloat(e *pq.Deployment, price *big.Int) (*big.Int, error) {
 	return new(big.Int).Mul(pq.IntentMaxGasPrice(price, nil), new(big.Int).SetUint64(g)), nil
 }
 
-// pqSend signs tx with key and sends it, kept for resending first (B2).
-func (w *Wallet) pqSend(ctx context.Context, ec *client.Client, key *ecdsa.PrivateKey, chainID *big.Int, tx *types.Transaction) (*types.Transaction, error) {
-	signed, err := types.SignTx(tx, types.LatestSignerForChainID(chainID), key)
-	if err != nil {
-		return nil, err
-	}
-	undo, err := w.recordPending(signed, crypto.PubkeyToAddress(key.PublicKey))
-	if err != nil {
-		return nil, err
-	}
-	if err := ec.SendTransaction(ctx, signed); err != nil {
-		undo()
-		return nil, fmt.Errorf("wallet: the node refused the transaction: %w", err)
-	}
-	return signed, nil
-}
-
 // PQRefresh brings the quantum-safe accounts up to date with the chain:
-// deposit addresses that received are marked and swept, the first sweep
-// deploying its account; a deployment is checked and its address shown
-// once final. It needs the wallet unlocked: sweeps sign.
+// a deployment is checked once final, intents are followed, a move goes a
+// step further. It needs the wallet unlocked: these sign.
 func (w *Wallet) PQRefresh(password string) error {
 	if err := w.requireOpen(); err != nil {
 		return err
@@ -678,14 +542,14 @@ func (w *Wallet) refreshAccount(ctx context.Context, ec *client.Client, caller p
 	}
 	account := util.HexToAddress(a.Address)
 
-	// A deployment in flight: final, checked, shown; undone by a reorg, or
-	// failed, back to waiting for its first funds
+	// A deployment in flight: final, checked; undone by a reorg, or failed,
+	// back to waiting for its activation
 	if a.State == PQDeploying {
 		r, err := ec.TransactionReceipt(ctx, util.HexToHash(a.DeployTx))
 		switch {
 		case err == nil && r.Status != types.ReceiptStatusSuccessful:
 			a.State, a.DeployTx = PQCreated, ""
-		case err == nil && pq.IsFinal(r.BlockNumber.Uint64(), head):
+		case err == nil && pq.IsFinal(r.BlockNumber.Uint64(), head, w.finalDepth()):
 			code, err := ec.CodeAt(ctx, account, nil)
 			if err != nil {
 				return err
@@ -711,110 +575,7 @@ func (w *Wallet) refreshAccount(ctx context.Context, ec *client.Client, caller p
 		}
 	}
 
-	// The deposit addresses: marked once they've received, swept
-	for i := range a.Deposits {
-		d := &a.Deposits[i]
-		addr := util.HexToAddress(d.Address)
-		bal, err := ec.BalanceAt(ctx, addr, nil)
-		if err != nil {
-			return err
-		}
-		nonce, err := ec.NonceAt(ctx, addr, nil)
-		if err != nil {
-			return err
-		}
-		if bal.Sign() > 0 || nonce > 0 {
-			d.Funded = true
-		}
-		if bal.Sign() == 0 {
-			continue
-		}
-		// A sweep sent and not yet in a block: wait for it
-		if pn, err := ec.PendingNonceAt(ctx, addr); err != nil || pn != nonce {
-			continue
-		}
-		if err := w.sweep(ctx, ec, caller, chainID, price, a, d, bal, &entry, password); err != nil {
-			return err
-		}
-	}
-	// Outboxes paid by the account: on to their exchanges (§8.10)
-	return w.forwardOutboxes(ctx, ec, chainID, price, a, password)
-}
-
-// sweep moves a deposit into its account: deploying it with the first
-// funds (spec §9.2), the gas key's float sent in the same broadcast
-// (§8.5); a deployed account's, once worth its fee.
-func (w *Wallet) sweep(ctx context.Context, ec *client.Client, caller pq.Caller, chainID, price *big.Int, a *pqAccount, d *pqDeposit, bal *big.Int, entry *pq.Deployment, password string) error {
-	from := util.HexToAddress(d.Address)
-	account := util.HexToAddress(a.Address)
-	if a.State == PQDeploying {
-		return nil // its first funds are on their way
-	}
-	return w.withSeed(a.SeedID, password, func(seed []byte) error {
-		p, err := pq.DepositPath(a.ChainID, pq.Branch(a.Branch), a.Index, d.J)
-		if err != nil {
-			return err
-		}
-		key, err := pq.DeriveECDSA(seed, p)
-		if err != nil {
-			return err
-		}
-		defer zeroPrivateKey(key)
-		nonce, err := ec.PendingNonceAt(ctx, from)
-		if err != nil {
-			return err
-		}
-
-		if a.State == PQDeployed {
-			gas, err := ec.EstimateGas(ctx, parallax.CallMsg{From: from, To: &account, Value: big.NewInt(1)})
-			if err != nil {
-				return err
-			}
-			gas += gas / 10
-			fee := new(big.Int).Mul(price, new(big.Int).SetUint64(gas))
-			if bal.Cmp(new(big.Int).Mul(fee, big.NewInt(sweepFeeMultiple))) < 0 {
-				return nil
-			}
-			_, err = w.pqSend(ctx, ec, key, chainID, types.NewTransaction(nonce, account, new(big.Int).Sub(bal, fee), gas, price, nil))
-			return err
-		}
-
-		// The first funds: deploy with them, if they're enough
-		cost, err := w.activationCost(ctx, ec, entry, a, from, price)
-		if err != nil {
-			return err
-		}
-		if bal.Cmp(cost.needed) < 0 {
-			return nil // waits; the frontend says how much it needs
-		}
-		k, err := derivePQKeys(seed, a.ChainID, pq.Branch(a.Branch), a.Index, a.Generation)
-		if err != nil {
-			return err
-		}
-		defer k.wipe()
-		// The dry run again, against the chain as it is now
-		gasAddr := crypto.PubkeyToAddress(k.Gas.PublicKey)
-		if err := pq.PreDeployDryRun(ctx, caller, entry, k.AccountKeys, chainID, big.NewInt(int64(a.Generation)), gasAddr, price, time.Now()); err != nil {
-			return err
-		}
-		value := new(big.Int).Sub(bal, cost.fees)
-		value.Sub(value, cost.float)
-		deploy := types.NewTransaction(nonce, entry.Factory, value, cost.deployGas, price, cost.deployCall)
-		// One broadcast: both are in the pool before either is mined, so
-		// the deposit's key is out for about a block (spec §9.2)
-		sent, err := w.pqSend(ctx, ec, key, chainID, deploy)
-		if err != nil {
-			return err
-		}
-		if a.Settings.FeeReserve {
-			if _, err := w.pqSend(ctx, ec, key, chainID, types.NewTransaction(nonce+1, gasAddr, cost.float, 21_000, price, nil)); err != nil {
-				logging.Warn("Failed to fund a quantum-safe account's fee reserve", "err", err)
-			}
-		}
-		a.State, a.DeployTx = PQDeploying, sent.Hash().Hex()
-		logging.Info("Activating a quantum-safe account from its first deposit", "index", a.Index)
-		return nil
-	})
+	return nil
 }
 
 // valueForwardGas bounds what deployAndFund's forwarding of its value
@@ -827,7 +588,7 @@ type activation struct {
 	deployGas  uint64
 	fees       *big.Int // the deployment's and the float transfer's
 	float      *big.Int // F, for the gas key
-	needed     *big.Int // the least a first deposit must hold
+	needed     *big.Int // what an activation is suggested to bring in
 }
 
 func (w *Wallet) activationCost(ctx context.Context, ec *client.Client, entry *pq.Deployment, a *pqAccount, from util.Address, price *big.Int) (*activation, error) {
@@ -943,12 +704,7 @@ func (w *Wallet) PQActivateFrom(id, from, amountWei, password string) (SentTx, e
 		if err != nil {
 			return nil, err
 		}
-		undo, err := w.recordPending(signed, acc.Address)
-		if err != nil {
-			return nil, err
-		}
 		if err := ec.SendTransaction(ctx, signed); err != nil {
-			undo()
 			return nil, fmt.Errorf("wallet: the node refused the transaction: %w", err)
 		}
 		return signed, nil
@@ -970,9 +726,100 @@ func (w *Wallet) PQActivateFrom(id, from, amountWei, password string) (SentTx, e
 	return SentTx{Hash: deploy.Hash().Hex(), Nonce: nonce}, nil
 }
 
-// PQActivationNeeded is what a first deposit must hold to activate an
-// account: shown on the Receive page before activation (implementation
-// plan §4.5).
+// PQActivationQuote is what activating an account by a payment from
+// another of the wallet's accounts costs (PQActivateFrom), for its review.
+type PQActivationQuote struct {
+	From     string `json:"from"`
+	ValueWei string `json:"valueWei"`
+	// FeeWei is the network's: the deployment's, and the fee-reserve
+	// transfer's when the account keeps one
+	FeeWei string `json:"feeWei"`
+	// ReserveWei goes to the account's fee reserve: it stays the user's
+	ReserveWei  string `json:"reserveWei"`
+	TotalWei    string `json:"totalWei"` // value + fee + reserve
+	BalanceWei  string `json:"balanceWei"`
+	MaxValueWei string `json:"maxValueWei"` // the most the payment can carry, "0" when not even the least
+	MinValueWei string `json:"minValueWei"` // the least it must carry (0.01 LAX)
+	Sufficient  bool   `json:"sufficient"`  // the balance covers the total, and the value is at least the least
+}
+
+// PQActivationQuote prices activating account id by a payment of
+// amountWei from the wallet's account from, without signing anything.
+func (w *Wallet) PQActivationQuote(id, from, amountWei string) (PQActivationQuote, error) {
+	if err := w.requireOpen(); err != nil {
+		return PQActivationQuote{}, err
+	}
+	amount, err := parseWei(amountWei, ErrBadAmount)
+	if err != nil {
+		return PQActivationQuote{}, err
+	}
+	acc, err := w.find(from)
+	if err != nil {
+		return PQActivationQuote{}, err
+	}
+	ec, _, _, done, err := w.pqNode()
+	if err != nil {
+		return PQActivationQuote{}, err
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	price, err := w.pqPrice(ctx, ec)
+	if err != nil {
+		return PQActivationQuote{}, err
+	}
+	w.pq.mu.Lock()
+	store, err := w.loadPQLocked()
+	if err != nil {
+		w.pq.mu.Unlock()
+		return PQActivationQuote{}, err
+	}
+	a, err := findPQ(&store, id)
+	if err != nil {
+		w.pq.mu.Unlock()
+		return PQActivationQuote{}, err
+	}
+	if a.State != PQCreated {
+		w.pq.mu.Unlock()
+		return PQActivationQuote{}, fmt.Errorf("wallet: this account is %s already", a.State)
+	}
+	acct := *a
+	w.pq.mu.Unlock()
+	entry, err := w.pqEntry(&acct)
+	if err != nil {
+		return PQActivationQuote{}, err
+	}
+	cost, err := w.activationCost(ctx, ec, &entry, &acct, acc.Address, price)
+	if err != nil {
+		return PQActivationQuote{}, err
+	}
+	bal, err := ec.PendingBalanceAt(ctx, acc.Address)
+	if err != nil {
+		return PQActivationQuote{}, err
+	}
+	total := new(big.Int).Add(amount, cost.fees)
+	total.Add(total, cost.float)
+	most := new(big.Int).Sub(bal, cost.fees)
+	most.Sub(most, cost.float)
+	if most.Cmp(minActivation) < 0 {
+		most.SetInt64(0)
+	}
+	return PQActivationQuote{
+		From:        acc.Address.Hex(),
+		ValueWei:    amount.String(),
+		FeeWei:      cost.fees.String(),
+		ReserveWei:  cost.float.String(),
+		TotalWei:    total.String(),
+		BalanceWei:  bal.String(),
+		MaxValueWei: most.String(),
+		MinValueWei: minActivation.String(),
+		Sufficient:  bal.Cmp(total) >= 0 && amount.Cmp(minActivation) >= 0,
+	}, nil
+}
+
+// PQActivationNeeded is what activating an account is suggested to
+// bring in: five times its deployment's cost and the fees, 0.01 LAX at
+// least. The activation flow starts at it.
 func (w *Wallet) PQActivationNeeded(id string) (string, error) {
 	if err := w.requireOpen(); err != nil {
 		return "", err
@@ -1002,7 +849,7 @@ func (w *Wallet) PQActivationNeeded(id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Estimated from the factory itself: no deposit need hold anything yet
+	// Estimated from the factory itself: no payer need hold anything yet
 	cost, err := w.activationCost(ctx, ec, &entry, a, entry.Factory, price)
 	if err != nil {
 		return "", err

@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react";
 import type { HardwareKind, WalletAccount } from "../../lib/api";
 import { formatBalance, formatBalanceAmount, formatLax } from "../../lib/format";
 import { DEVICE_NAME } from "../hardware/Device";
@@ -5,6 +6,7 @@ import { useT } from "../../i18n";
 import { Counter } from "./Counter";
 import { Pill } from "./Pill";
 import { Tooltip } from "./Tooltip";
+import { useFinality } from "../../lib/finality";
 
 /**
  * The parts an account is shown by in the account pickers (the sidebar's
@@ -108,8 +110,28 @@ export function HardwareBadge({ kind, className = "" }: { kind: HardwareKind; cl
   );
 }
 
-/** AccountBadge is the badge an account's kind takes, if any: watch-only, or its hardware wallet. */
+/** QuantumSafeBadge marks a quantum-safe account, the one-line explanation on hover. */
+export function QuantumSafeBadge({ className = "" }: { className?: string }) {
+  const t = useT();
+  const { time } = useFinality();
+  return (
+    <Tooltip content={t("pq.explain", { time })}>
+      <Pill tone="good" className={`shrink-0 gap-1 ${className}`}>
+        <ShieldCheck aria-hidden className="size-[1.1em]" />
+        {t("pq.kind")}
+      </Pill>
+    </Tooltip>
+  );
+}
+
+/** hasBadge reports whether an account's kind takes a badge (AccountBadge). */
+export function hasBadge(account: WalletAccount): boolean {
+  return account.kind === "pq" || !!account.retiredInto || account.watchOnly || !!account.hardware;
+}
+
+/** AccountBadge is the badge an account's kind takes, if any: quantum-safe, retired, watch-only, or its hardware wallet. */
 export function AccountBadge({ account, className }: { account: WalletAccount; className?: string }) {
+  if (account.kind === "pq") return <QuantumSafeBadge className={className} />;
   if (account.retiredInto) return <RetiredBadge className={className} />;
   if (account.watchOnly) return <WatchOnlyBadge className={className} />;
   if (account.hardware) return <HardwareBadge kind={account.hardware} className={className} />;

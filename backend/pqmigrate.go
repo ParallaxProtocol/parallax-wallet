@@ -36,7 +36,7 @@ import (
 //     whole balance, after the dry run, and the others move theirs in the
 //     same round: each key is revealed by one broadcast only.
 //   - Each source then moves its balance, less the fee, in one plain
-//     transaction; once all of that is final (12 deep) the sources are
+//     transaction; once all of that is final (finalDepth deep) the sources are
 //     retired, and LAX that reaches one later is offered to move.
 //
 // The move is kept in pq.sealed and goes on from where it was after a
@@ -48,7 +48,7 @@ import (
 const (
 	MoveActivating = "activating" // the account's activation in flight
 	MoveMoving     = "moving"     // the sources' transfers going out
-	MoveFinalizing = "finalizing" // all sent: waiting for 12 blocks
+	MoveFinalizing = "finalizing" // all sent: waiting for finalDepth blocks
 	MoveDone       = "done"
 
 	SourceWaiting = "waiting" // nothing sent yet (or its remainder after activating)
@@ -530,7 +530,7 @@ func (w *Wallet) moveStep(sc *pqSendContext, store *pqStoreFile, password string
 			s.State, s.TxHash = SourceWaiting, "" // try again
 		case err == nil:
 			s.State, s.Block = SourceMined, r.BlockNumber.Uint64()
-			if pq.IsFinal(s.Block, sc.head) {
+			if pq.IsFinal(s.Block, sc.head, w.finalDepth()) {
 				s.State = SourceFinal
 			}
 			// What its fee's margin left (an activation's mostly): moved too
@@ -760,19 +760,14 @@ func (w *Wallet) moveSourceLocked(sc *pqSendContext, s *pqMoveSource, account ut
 	return nil
 }
 
-// plainSend signs tx with a plain account's key, keeps it to send again
-// and sends it. The caller holds w.keyMu.
+// plainSend signs tx with a plain account's key and sends it. The caller
+// holds w.keyMu.
 func (w *Wallet) plainSend(sc *pqSendContext, acc wallet.Account, password string, tx *types.Transaction) (*types.Transaction, error) {
 	signed, err := w.sign(acc, password, tx, sc.chainID)
 	if err != nil {
 		return nil, err
 	}
-	undo, err := w.recordPending(signed, acc.Address)
-	if err != nil {
-		return nil, err
-	}
 	if err := sc.ec.SendTransaction(sc.ctx, signed); err != nil {
-		undo()
 		return nil, fmt.Errorf("wallet: the node refused the transaction: %w", err)
 	}
 	return signed, nil

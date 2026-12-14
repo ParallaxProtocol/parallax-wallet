@@ -27,7 +27,7 @@ import (
 //     phrase, its deployment, its deposit addresses and its settings.
 //   - intents.sealed: one record per account and nonce, with every
 //     signed variant of it and the calls it makes, written before any of
-//     them is broadcast (as resubmit.go keeps sends), so the finality
+//     them is broadcast, so the finality
 //     rules (spec §8.7) always know every variant that could still run.
 //
 // A phrase is an account's owner phrase exactly when a record here names
@@ -41,40 +41,10 @@ const (
 	PQWatch     = "watch"     // keys changed elsewhere: watch-only (spec §6.3)
 )
 
-// Deposit address kinds (spec §9.2, §9.3).
-const (
-	DepositOneTime = "onetime"
-	DepositPool    = "pool"
-)
-
-// pqDeposit is one deposit address of an account.
-type pqDeposit struct {
-	J       uint32 `json:"j"`
-	Address string `json:"address"`
-	Kind    string `json:"kind"`
-	Name    string `json:"name,omitempty"`
-	Issued  int64  `json:"issued"` // unix seconds
-	Funded  bool   `json:"funded"`
-}
-
-// pqOutbox is one exchange outbox (spec §8.10): a one-time plain address
-// the account's intent pays the amount and one transfer's gas, which then
-// pays the exchange with a plain transaction exchanges credit.
-type pqOutbox struct {
-	K        uint32 `json:"k"`
-	Address  string `json:"address"`
-	Exchange string `json:"exchange"`          // the only address it may pay; "" to return it to the account (found by restore)
-	Amount   string `json:"amount"`            // wei the exchange gets
-	Forward  string `json:"forward,omitempty"` // its forwarding transaction
-	Created  int64  `json:"created"`
-	Done     bool   `json:"done"`
-}
-
 // pqSettings are an account's own settings (implementation plan §4.10).
 type pqSettings struct {
-	FeeReserve       bool `json:"feeReserve"`       // Route A on: the gas key holds a float
-	SweepWhileLocked bool `json:"sweepWhileLocked"` // background signer keys kept (§10.4)
-	RelaysOnly       bool `json:"relaysOnly"`       // set on a gas-key drain (§8.5)
+	FeeReserve bool `json:"feeReserve"` // Route A on: the gas key holds a float
+	RelaysOnly bool `json:"relaysOnly"` // set on a gas-key drain (§8.5)
 }
 
 // pqAccount is one quantum-safe account's record.
@@ -94,10 +64,11 @@ type pqAccount struct {
 	State         string        `json:"state"`
 	DeployTx      string        `json:"deployTx,omitempty"`
 	DeployedBlock uint64        `json:"deployedBlock,omitempty"`
-	Deposits      []pqDeposit   `json:"deposits,omitempty"`
-	Outboxes      []pqOutbox    `json:"outboxes,omitempty"`
 	Settings      pqSettings    `json:"settings"`
 	Created       int64         `json:"created"`
+	// Added orders it among its phrase's accounts (seedRef.Added); 0 for
+	// one made before it was kept, listed first
+	Added int64 `json:"added,omitempty"`
 	// Queue are payments asked for while an intent waits for its block:
 	// unsigned, they go out together in the next one (spec §8.8)
 	Queue []pqQueued `json:"queue,omitempty"`
@@ -131,6 +102,9 @@ type pqStoreFile struct {
 	// Exposed are plain accounts that signed a message here: their public
 	// keys are out though they may never have sent
 	Exposed []string `json:"exposed,omitempty"`
+	// Removed are accounts taken from this computer: their numbers stay
+	// taken (pqremove.go)
+	Removed []pqRemoved `json:"removed,omitempty"`
 }
 
 const pqStoreVersion = 1

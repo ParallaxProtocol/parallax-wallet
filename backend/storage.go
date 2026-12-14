@@ -45,9 +45,10 @@ const (
 // walletFiles are what the wallet keeps in its folder: the keystore, the
 // vault (its wallet key and recovery phrases), and what's sealed under
 // the wallet key (sealed.go): the labels, the signing requests it follows
-// and those it signed (offline.go), and the sends waiting for a block
-// (resubmit.go). The files an earlier version kept in the clear come
-// last: one not yet sealed moves, or goes, with the rest.
+// and those it signed (offline.go). pending.sealed, the sends an earlier
+// build kept to resend, is no longer written: listed so one left behind
+// moves, or goes, with the rest. The files an earlier version kept in the
+// clear come last, for the same reason.
 var walletFiles = []string{
 	"keystore", vaultFileName, sealedMeta, sealedRequests, sealedSigned, sealedPending, sealedCancels, sealedNotices,
 	sealedPQ, sealedIntents,

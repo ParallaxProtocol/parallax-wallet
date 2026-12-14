@@ -159,6 +159,52 @@ func historyPQ(tx *types.Transaction, chainID *big.Int, sender util.Address, log
 	return &out
 }
 
+// executedCalls are the calls of a quantum-safe account's intent that ran
+// in tx, and the account: tx is execute on the account itself (its own
+// fee reserve's submission) and the account says its batch ran. A relay
+// service's submission wraps the call in its own, which isn't read: its
+// payees go unlisted.
+func executedCalls(tx *types.Transaction, logs []*types.Log) (util.Address, []pq.Call) {
+	to := tx.To()
+	if to == nil {
+		return util.Address{}, nil
+	}
+	ran := false
+	for _, l := range logs {
+		if l.Address != *to || len(l.Topics) != 2 || l.Topics[0] != evExecuted.ID {
+			continue
+		}
+		if vals, err := evExecuted.Inputs.NonIndexed().Unpack(l.Data); err == nil && vals[1].(bool) {
+			ran = true
+		}
+	}
+	if !ran {
+		return util.Address{}, nil
+	}
+	si, err := pq.UnpackExecute(tx.Data())
+	if err != nil {
+		return util.Address{}, nil
+	}
+	return *to, si.Intent.Calls
+}
+
+// historyPaid is the LAX a quantum-safe account's payment in tx paid addr
+// from inside its call (executedCalls): received, though addr is neither
+// the transaction's sender nor its recipient.
+func historyPaid(tx *types.Transaction, logs []*types.Log, addr util.Address) []HistoryReceived {
+	acct, calls := executedCalls(tx, logs)
+	if acct == addr {
+		return nil
+	}
+	var out []HistoryReceived
+	for _, c := range calls {
+		if c.Target == addr && c.Value != nil && c.Value.Sign() > 0 {
+			out = append(out, HistoryReceived{From: acct.Hex(), ValueWei: c.Value.String()})
+		}
+	}
+	return out
+}
+
 // historyCalls are an intent's calls as history shows them.
 func historyCalls(calls []pq.Call) []HistoryCall {
 	out := make([]HistoryCall, 0, len(calls))
@@ -247,6 +293,7 @@ func historyDirections(it HistoryTx, addr util.Address) (in, out bool) {
 		// A plain transaction to the account is what makes its Received
 		toMe = false
 	}
+	in = in || len(it.Paid) > 0
 	out = out || fromMe
 	in = in || toMe
 	for _, t := range it.Tokens {

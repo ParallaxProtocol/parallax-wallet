@@ -181,6 +181,21 @@ test("a recovery phrase can be left to back up later, with a passphrase", async 
   expect(info.seeds[0].confirmed).toBe(false);
 });
 
+test("a quantum-safe account is offered first, and chosen, is made in Settings once the app is in", async ({
+  page,
+}) => {
+  await setUpNode(page);
+  await setPassword(page);
+
+  // Recommended, above the recovery phrase made here
+  const choice = page.getByRole("button", { name: /^Create a quantum-safe account/ });
+  await expect(choice).toContainText("Recommended");
+  await choice.click();
+  // The greeting gives way, and Settings opens at making it: its checks need the network
+  await expect(page.getByRole("region", { name: "Settings" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Signing messages isn't supported yet")).toBeVisible();
+});
+
 test("a recovery phrase can be imported, its accounts chosen", async ({ page }) => {
   await setUpNode(page);
   await setPassword(page);

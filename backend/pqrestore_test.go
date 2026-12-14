@@ -140,8 +140,8 @@ func rotateTo(t *testing.T, n *berlintest.Node, e pq.Deployment, account util.Ad
 
 // TestPQRestore: a phrase typed back finds every account it made, across
 // two deployment entries whose gaps are each past 20 but not together;
-// a rotated account at its generation; an undeployed one by its deposit
-// address, and one by a token sent to its address; one whose keys were
+// a rotated account at its generation; an undeployed one by its gas
+// key, and one by a token sent to its address; one whose keys were
 // changed to another phrase's, watch-only; and a received account through
 // its Rotated event. Restoring again adds nothing (§6.3).
 func TestPQRestore(t *testing.T) {
@@ -155,10 +155,8 @@ func TestPQRestore(t *testing.T) {
 	acc36 := deployAt(t, n, a, keysOf(t, seed, pq.Own, 36, 0), lax(1, 1))
 	rotateTo(t, n, a, acc36, 0, keysOf(t, seed, pq.Own, 36, 0), keysOf(t, seed, pq.Own, 36, 1), 1)
 
-	// Account 40: never deployed, its deposit address 3 funded
-	p, _ := pq.DepositPath(2110, pq.Own, 40, 3)
-	dk, _ := pq.DeriveECDSA(seed, p)
-	fund(t, n, crypto.PubkeyToAddress(dk.PublicKey).Hex(), lax(1, 2))
+	// Account 40: never deployed, its gas key funded
+	fund(t, n, crypto.PubkeyToAddress(keysOf(t, seed, pq.Own, 40, 0).Gas.PublicKey).Hex(), lax(1, 2))
 
 	// Account 45: never deployed, a token sent to its address under the newer entry
 	k45 := keysOf(t, seed, pq.Own, 45, 0)
@@ -176,9 +174,38 @@ func TestPQRestore(t *testing.T) {
 	given := deployAt(t, n, a, keysOf(t, other, pq.Own, 3, 0), lax(1, 1))
 	rotateTo(t, n, a, given, 0, keysOf(t, other, pq.Own, 3, 0), keysOf(t, seed, pq.Received, 0, 0), 0)
 
-	res, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase}, testPassword)
+	// A look first, as a phrase import shows it: the same accounts, nothing stored
+	seedsBefore := len(w.Info().Seeds)
+	preview, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase, DryRun: true}, testPassword)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if stored, _ := w.pqAccounts(); len(stored) != 0 || len(w.Info().Seeds) != seedsBefore {
+		t.Fatalf("a dry run stored %d accounts, phrases %d → %d", len(stored), seedsBefore, len(w.Info().Seeds))
+	}
+
+	// Named as the app names new accounts, in the order found; one past the names, unnamed
+	names := make([]string, len(preview.Accounts)-1)
+	for i := range names {
+		names[i] = fmt.Sprintf("Account %d", i+2)
+	}
+	res, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase, Names: names}, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, a := range res.Accounts {
+		if want := append(names, "")[i]; a.Name != want {
+			t.Fatalf("account %d named %q, want %q", i, a.Name, want)
+		}
+	}
+	if len(preview.Accounts) != len(res.Accounts) || preview.Fingerprint != res.Fingerprint {
+		t.Fatalf("the dry run found %d accounts (%s), the restore %d (%s)",
+			len(preview.Accounts), preview.Fingerprint, len(res.Accounts), res.Fingerprint)
+	}
+	for i := range preview.Accounts {
+		if !strings.EqualFold(preview.Accounts[i].Address, res.Accounts[i].Address) {
+			t.Fatalf("account %d: dry run %s, restore %s", i, preview.Accounts[i].Address, res.Accounts[i].Address)
+		}
 	}
 	if want, _ := restoreFingerprint(seed); res.Fingerprint != want || len(res.Fingerprint) != 8 {
 		t.Fatalf("fingerprint %q, want %q", res.Fingerprint, want)
@@ -211,8 +238,8 @@ func TestPQRestore(t *testing.T) {
 	}, "deployed under the newer entry")
 	check(own+"36", func(r pqAccount) bool { return r.State == PQDeployed && r.Address == acc36.Hex() && r.Generation == 1 }, "rotated to generation 1")
 	check(own+"40", func(r pqAccount) bool {
-		return r.State == PQCreated && len(r.Deposits) == 4 && r.Deposits[3].Funded && !r.Deposits[0].Funded
-	}, "its deposits up to the funded one")
+		return r.State == PQCreated && r.GasKey == crypto.PubkeyToAddress(keysOf(t, seed, pq.Own, 40, 0).Gas.PublicKey).Hex()
+	}, "by its gas key")
 	check(own+"45", func(r pqAccount) bool {
 		return r.State == PQCreated && r.Address == addr45.Hex() && r.Factory == b.Factory.Hex()
 	}, "under the entry its token went to")

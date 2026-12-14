@@ -757,6 +757,10 @@ func (a *Assistant) walletAccounts() (any, error) {
 	}
 	accounts := []accountOut{}
 	for _, acc := range info.Accounts {
+		// The assistant can't send from a quantum-safe account yet (M11)
+		if acc.Kind == KindPQ {
+			continue
+		}
 		o := accountOut{
 			Address: acc.Address, Name: acc.Name, WatchOnly: acc.WatchOnly, BackedUp: acc.BackedUp,
 			HardwareWallet: acc.Hardware, HardwareID: acc.HardwareWallet, HardwarePath: acc.HardwarePath,

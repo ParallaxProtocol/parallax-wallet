@@ -180,6 +180,13 @@ type GUIConfig struct {
 	// Sleeping or locking the screen locks it either way
 	AutoLockMinutes int `json:"autoLockMinutes"`
 
+	// Confirmations is how many blocks deep a transaction must be before
+	// the wallet counts it final (PQ-ACCOUNT-SPEC.md §8.7): the
+	// "Confirmations · n of N" badges, a quantum-safe account's payments,
+	// activation, moves and expiry, and how long sends are kept to resend
+	// after a reorg. 0 for the default, pq.DefaultConfirmations
+	Confirmations int `json:"confirmations"`
+
 	// MCPEnabled serves the node's chain data to AI assistants (Claude Code
 	// and other MCP clients) on 127.0.0.1:MCPPort (mcp.go). Applied at once,
 	// with no restart; off by default
@@ -203,8 +210,8 @@ type GUIConfig struct {
 	// onion service. Each is reached over Tor when Tor is on
 	PQRelayers []string `json:"pqRelayers"`
 	// KeepRunning keeps the app running in the tray when its window
-	// closes, so quantum-safe deposits keep moving: nil until the user
-	// chooses, and turned on with an account's first pool address (D18)
+	// closes, so quantum-safe deposits and payments keep moving: nil
+	// until the user chooses
 	KeepRunning *bool `json:"keepRunning"`
 
 	// Development builds only (make dev, devchain.go): run a private
@@ -419,6 +426,9 @@ type HistoryTx struct {
 	// Tokens are the token transfers to or from the account in the
 	// transaction, read from its events (shown, not sent: W1)
 	Tokens []HistoryToken `json:"tokens,omitempty"`
+	// Paid is LAX a quantum-safe account's payment paid the account from
+	// inside the account's call (historyPaid)
+	Paid []HistoryReceived `json:"paid,omitempty"`
 	// PQ is what a quantum-safe account's events say of the transaction
 	// (PQ-ACCOUNT-SPEC.md §10.2): set when the account emitted any
 	PQ *HistoryPQ `json:"pq,omitempty"`
@@ -478,8 +488,6 @@ type HistoryCall struct {
 	// Refused: a token transfer the token didn't make (no matching
 	// Transfer event), though the call didn't revert
 	Refused bool `json:"refused,omitempty"`
-	// Exchange: paid through an outbox (§8.10); To is the exchange
-	Exchange bool `json:"exchange,omitempty"`
 }
 
 // HistoryReceived is LAX the account received (its Received event). A

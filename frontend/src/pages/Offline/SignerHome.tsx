@@ -27,7 +27,8 @@ export default function SignerHome() {
   const { info } = useWallet();
   const [shown, setShown] = useState<WalletAccount | null>(null);
   if (!info) return null;
-  const accounts = info.accounts.filter((a) => !a.watchOnly);
+  // Quantum-safe accounts don't sign offline yet (M10)
+  const accounts = info.accounts.filter((a) => !a.watchOnly && a.kind === "standard");
 
   return (
     <div className={`flex flex-col gap-6 p-5 ${PAGE_WIDE}`}>

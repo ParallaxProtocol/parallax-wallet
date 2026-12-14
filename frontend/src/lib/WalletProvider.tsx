@@ -1,6 +1,7 @@
 import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { api, onEvent, WalletInfo } from "./api";
 import { WalletContext, type WalletState } from "./wallet";
+import { sameAddress } from "./format";
 
 /**
  * WalletProvider holds the wallet's accounts and the selected one for the
@@ -43,17 +44,22 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
+  // By an account's id, or an address of one (a link's)
   const select = useCallback(
-    async (address: string) => {
-      setInfo((prev) => (prev ? { ...prev, selected: address } : prev));
-      await api.walletSelect(address).catch(() => {});
+    async (key: string) => {
+      setInfo((prev) => {
+        if (!prev) return prev;
+        const a = prev.accounts.find((x) => x.id === key || sameAddress(x.address, key));
+        return { ...prev, selected: a?.id ?? key };
+      });
+      await api.walletSelect(key).catch(() => {});
       await refresh();
     },
     [refresh],
   );
 
   const value = useMemo<WalletState>(() => {
-    const account = info?.accounts.find((a) => a.address === info.selected) ?? info?.accounts[0] ?? null;
+    const account = info?.accounts.find((a) => a.id === info.selected) ?? info?.accounts[0] ?? null;
     return { info, account, refresh, select };
   }, [info, refresh, select]);
 

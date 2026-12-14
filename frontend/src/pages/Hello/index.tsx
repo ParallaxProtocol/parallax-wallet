@@ -144,7 +144,12 @@ export default function Hello({
   existing?: boolean;
   /** Whether this is a setup left after its password, picked up again at the recovery phrase. */
   resume?: boolean;
-  onDone: (created: boolean) => void;
+  /**
+   * created: whether an account was made here. quantumSafe: a quantum-safe
+   * account was chosen, which the app makes next (it checks it against
+   * the network, so it isn't made here, before the node may have synced).
+   */
+  onDone: (created: boolean, quantumSafe?: boolean) => void;
 }) {
   const t = useT();
   const off = useAnimationsOff();
@@ -197,7 +202,15 @@ export default function Hello({
 
   // Leaving, as a Mac's setup assistant gives way to the desktop: the screen eases forward and away, then the app arrives (Arrival)
   const [leaving, setLeaving] = useState<boolean | null>(null);
-  const leave = (created: boolean) => (off ? onDone(created) : setLeaving(created));
+  // A quantum-safe account chosen: made by the app once it's in
+  const [quantumSafe, setQuantumSafe] = useState(false);
+  const leave = (created: boolean, pq = false) => {
+    setQuantumSafe(pq);
+    // Through: the app makes the account, so the greeting isn't picked up again at the phrase
+    if (pq) setSetupPending(false);
+    if (off) onDone(created, pq);
+    else setLeaving(created);
+  };
 
   const createPassword = (
     <button type="button" className="btn btn-primary btn-lg min-w-64" onClick={() => setStage("password")} autoFocus>
@@ -216,7 +229,7 @@ export default function Hello({
       }
       transition={{ duration: 0.45, ease: "easeIn" }}
       onAnimationComplete={() => {
-        if (leaving !== null) onDone(leaving);
+        if (leaving !== null) onDone(leaving, quantumSafe);
       }}
     >
       <Glow />
@@ -339,6 +352,7 @@ export default function Hello({
               }}
               onImport={() => setStage("import")}
               onHardware={() => setStage("hardware")}
+              onQuantumSafe={() => leave(false, true)}
             />
           ) : stage === "import" ? (
             <ImportPhrase
@@ -810,10 +824,13 @@ function Offer({
   onMade,
   onImport,
   onHardware,
+  onQuantumSafe,
 }: {
   onMade: (words: string[]) => void;
   onImport: () => void;
   onHardware: () => void;
+  /** A quantum-safe account, recommended: the app makes it, once the greeting is through. */
+  onQuantumSafe: () => void;
 }) {
   const t = useT();
   const offline = useOfflineMode();
@@ -836,6 +853,18 @@ function Offer({
       {/* As a Mac's setup assistant: the ways on as rows of one card, each opening its own step */}
       <div className="flex w-full flex-col gap-2">
         <LinkRows>
+          {/* Recommended from launch (implementation plan W6); an offline signer holds standard keys only */}
+          {!offline && (
+            <LinkRow
+              icon={ShieldCheck}
+              title={t("pq.create.title")}
+              desc={t("pq.create.kindDesc")}
+              badge={t("wallet.create.recommended")}
+              disabled={busy}
+              onClick={onQuantumSafe}
+              autoFocus
+            />
+          )}
           <LinkRow
             icon={Plus}
             title={t("wallet.offer.cta")}
@@ -843,7 +872,7 @@ function Offer({
             busy={busy}
             disabled={busy}
             onClick={create}
-            autoFocus
+            autoFocus={offline}
           />
           <LinkRow
             icon={Download}

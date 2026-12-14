@@ -231,6 +231,12 @@ export type GUIConfig = {
   offlineSigner: boolean;
   /** The most fee a signed request may pay, decimal wei; empty is 1 LAX. */
   offlineFeeCapWei: string;
+  /**
+   * How many blocks deep a transaction must be before the wallet counts it
+   * final (backend pq.DefaultConfirmations when 0): badges, quantum-safe
+   * payments, activations, moves and expiry.
+   */
+  confirmations: number;
   /** Relay services for quantum-safe accounts' payments, in order (backend/pqrelay.go). */
   pqRelayers: string[] | null;
   /** Closing the window keeps the app running in the tray; unset until chosen (on with a pool address). */
@@ -531,6 +537,8 @@ export type HistoryTx = {
   /** A cancel the wallet sent in place of a waiting transaction (backend/cancels.go). */
   cancel?: boolean /** Token transfers to or from the account, from the transaction's events: shown, not sent. */;
   tokens?: HistoryToken[];
+  /** LAX a quantum-safe account's payment paid the account from inside its call (backend/history_events.go). */
+  paid?: HistoryReceived[];
   /** What a quantum-safe account's own events say of the transaction (backend/history_events.go). */
   pq?: HistoryPQ;
 };
@@ -544,23 +552,7 @@ export type PQCreateRequest = {
   name?: string;
 };
 
-export type PQDepositKind = "onetime" | "pool";
-
-/** A quantum-safe account's deposit address. */
-export type PQDeposit = {
-  j: number;
-  address: string;
-  kind: PQDepositKind;
-  name?: string;
-  /** Empty when the node can't tell. */
-  balanceWei: string;
-  funded: boolean;
-};
-
-/**
- * A quantum-safe account. Its address is empty until its activation is
- * final: until then it receives at deposit addresses (PQ-ACCOUNT-SPEC.md §9.1).
- */
+/** A quantum-safe account (backend/pqaccount.go). */
 export type PQAccount = {
   id: string;
   name: string;
@@ -568,17 +560,25 @@ export type PQAccount = {
   index: number;
   state: "created" | "deploying" | "deployed" | "watch";
   address: string;
+  /** Empty when the node can't tell. */
   balanceWei: string;
-  deposits: PQDeposit[];
   /** A restored account: "cancel" until anything pending is cancelled, "waiting" until that's final. */
   restore?: "cancel" | "waiting";
-  /** Its deposits move into it while the wallet is locked (backend/pqbackground.go). */
-  background: boolean;
+};
+
+/** Whether a quantum-safe account can be removed now, and what goes out of sight with it (backend/pqremove.go). */
+export type PQRemoval = {
+  /** Why it can't be removed now: a payment not in a block yet, or a move into it. */
+  blocked?: "pending" | "moving";
+  /** What its fee reserve holds; empty when the node can't tell. */
+  feeReserveWei: string;
+  /** How many plain accounts were upgraded into it: they lose their Retired mark. */
+  retired: number;
 };
 
 /** What the background signer did, or what waits for an unlock (backend/pqbackground.go). */
 export type BackgroundEvent = {
-  kind: "swept" | "unlockToMove" | "unlockToSend" | "unlockToFinishMove" | "retired";
+  kind: "unlockToMove" | "unlockToSend" | "unlockToFinishMove" | "retired";
   account: string;
   valueWei?: string;
   /** The retired account LAX reached ("retired"). */
@@ -608,7 +608,15 @@ export type PQMove = {
 };
 
 /** Restoring a phrase's quantum-safe accounts: one in the wallet, or typed back (backend/pqrestore.go). */
-export type PQRestoreRequest = { seedId?: string; words?: string; passphrase?: string };
+export type PQRestoreRequest = {
+  seedId?: string;
+  words?: string;
+  passphrase?: string;
+  /** Only look: what it would bring in, nothing stored. */
+  dryRun?: boolean;
+  /** The names the accounts it adds take, in the order the dry run found them. */
+  names?: string[];
+};
 
 /** What a restore found: the phrase's ERC-8499 fingerprint, and the accounts added or brought up to date. */
 export type PQRestoreResult = { fingerprint: string; accounts: PQAccount[]; known: number };
@@ -625,19 +633,31 @@ export type PQQuote = {
   queued: boolean;
   /** A cancel isn't final yet: nothing new goes out until it is. */
   blocked: boolean;
-  /** Through an outbox (an exchange): its transfer's gas, and the exchange's name when the list knows it. */
-  forwardFeeWei?: string;
-  exchange?: string;
 };
 
 export type PQSendResult = { queued: boolean; nonce: number; hash?: string };
+
+/** What activating a quantum-safe account by a payment from a standard account costs (backend/pqaccount.go). */
+export type PQActivationQuote = {
+  from: string;
+  valueWei: string;
+  /** The network's, the fee reserve's transfer among it. */
+  feeWei: string;
+  /** Goes to the account's fee reserve: stays the user's. */
+  reserveWei: string;
+  totalWei: string;
+  balanceWei: string;
+  /** "0" when the balance can't carry even the least. */
+  maxValueWei: string;
+  minValueWei: string;
+  sufficient: boolean;
+};
 
 /** One nonce's payment, as sent from a quantum-safe account. */
 export type PQIntent = {
   nonce: number;
   state: "pending" | "mined" | "final" | "expired";
-  /** exchange: paid through an outbox, forwarded once it paid the exchange. */
-  calls: { to: string; valueWei: string; exchange?: boolean; forwarded?: boolean }[];
+  calls: { to: string; valueWei: string }[];
   cancel: boolean;
   cancelling: boolean;
   success: boolean;
@@ -713,7 +733,14 @@ export type AddressView = HistoryPage & {
 // ---------------------------------------------------------------------------
 
 export type WalletAccount = {
-  /** EIP-55 checksummed. */
+  /**
+   * What the app knows the account by (selection, order, balances, keys):
+   * its address for a standard account, a quantum-safe one's own ID, since
+   * its address isn't shown until its activation is final (backend/pqinfo.go).
+   */
+  id: string;
+  kind: "standard" | "pq";
+  /** EIP-55 checksummed; empty for a quantum-safe account not yet activated. */
   address: string;
   name: string;
   /** Its key is on an offline signer: sends from it are signing requests. */
@@ -735,6 +762,17 @@ export type WalletAccount = {
   retiredInto?: string;
   /** It signed a message here: its public key is out though it may never have sent. */
   signedMessage?: boolean;
+  /** Set on a quantum-safe account: what the list tells of it; the rest is read with the pq* methods. */
+  pq?: WalletPQ;
+};
+
+/** A quantum-safe account as the account list tells of it (backend/pqinfo.go). */
+export type WalletPQ = {
+  state: PQAccount["state"];
+  /** Its place under its phrase. */
+  index: number;
+  /** A restored account that can't send yet: "cancel" until anything pending is cancelled, "waiting" until that's final. */
+  restore?: "cancel" | "waiting";
 };
 
 /** A hardware wallet the wallet has accounts of: the wallet a device holds, told apart by the address it derives first. */
@@ -775,7 +813,7 @@ export type HardwareDevice = {
 
 export type WalletInfo = {
   accounts: WalletAccount[];
-  /** Empty when there are no accounts. */
+  /** The selected account's id; empty when there are no accounts. */
   selected: string;
   keystoreDir: string;
   /** The wallet password is set; needsSetup when the keystore has keys but no password yet. */
@@ -1383,23 +1421,19 @@ export const api = {
   pqRestore: (req: PQRestoreRequest) =>
     call<PQRestoreResult>("PQRestore", { seedId: "", words: "", passphrase: "", ...req }),
   pqCancelPending: (id: string) => call<SentTx>("PQCancelPending", id),
-  pqSetBackground: (id: string, on: boolean) => call<void>("PQSetBackground", id, on),
+  pqRemoval: (id: string) => call<PQRemoval>("PQRemoval", id),
+  pqRemove: (id: string, password: string) => call<void>("PQRemove", id, password),
   pqMovePlan: (id: string) => call<PQMovePlan>("PQMovePlan", id),
   pqMove: (id: string, sources: string[]) => call<PQMove>("PQMove", id, sources),
   pqMoveStatus: () => call<PQMove>("PQMoveStatus"),
   pqMoveRetired: (address: string) => call<SentTx>("PQMoveRetired", address),
   pqAccounts: () => call<PQAccount[]>("PQAccounts"),
-  pqDepositAddress: (id: string, kind: PQDepositKind, name: string) =>
-    call<PQDeposit>("PQDepositAddress", id, kind, name),
-  pqRefresh: () => call<void>("PQRefresh"),
   pqActivationNeeded: (id: string) => call<string>("PQActivationNeeded", id),
+  pqActivationQuote: (id: string, from: string, amountWei: string) =>
+    call<PQActivationQuote>("PQActivationQuote", id, from, amountWei),
   pqActivateFrom: (id: string, from: string, amountWei: string) => call<SentTx>("PQActivateFrom", id, from, amountWei),
-  pqQuote: (id: string, to: string, valueWei: string, exchange = false) =>
-    call<PQQuote>("PQQuoteTo", id, to, valueWei, exchange),
-  pqSend: (id: string, to: string, valueWei: string, exchange = false) =>
-    call<PQSendResult>("PQSendTo", id, to, valueWei, exchange),
-  pqHistory: (id: string, q: Partial<Omit<HistoryQuery, "address">>) =>
-    call<HistoryPage>("PQHistory", id, { address: "", cursor: "", filter: "", with: "", atBlock: 0, ...q }),
+  pqQuote: (id: string, to: string, valueWei: string) => call<PQQuote>("PQQuote", id, to, valueWei),
+  pqSend: (id: string, to: string, valueWei: string) => call<PQSendResult>("PQSend", id, to, valueWei),
   pqReconcile: (id: string) => call<PQReconcile>("PQReconcile", id),
   pqIntents: (id: string) => call<{ intents: PQIntent[]; queue: PQQueued[] }>("PQIntents", id),
   pqUnqueue: (id: string, queueId: string) => call<void>("PQUnqueue", id, queueId),

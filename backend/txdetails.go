@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
+
 	"github.com/ParallaxProtocol/parallax/v2/dbstore"
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
 	"github.com/ParallaxProtocol/parallax/v2/util"
@@ -200,6 +201,33 @@ func (w *Wallet) WalletActivity(after uint64) ([]WalletTx, uint64, error) {
 			from, err := types.Sender(signer, tx)
 			to := tx.To()
 			if !(err == nil && mine[from]) && !(to != nil && mine[*to]) {
+				// LAX a quantum-safe account's payment paid one of them from
+				// inside its call: told as a transfer from the account
+				if !pq.IsExecute(tx.Data()) {
+					continue
+				}
+				if receipts == nil {
+					receipts = bc.GetReceiptsByHash(block.Hash())
+				}
+				if i >= len(receipts) {
+					continue
+				}
+				acct, calls := executedCalls(tx, receipts[i].Logs)
+				for _, c := range calls {
+					if c.Value == nil || c.Value.Sign() <= 0 || !mine[c.Target] || c.Target == acct {
+						continue
+					}
+					out = append(out, WalletTx{TxView: TxView{
+						Hash:      tx.Hash().Hex(),
+						Block:     num,
+						Timestamp: int64(block.Time()),
+						From:      acct.Hex(),
+						To:        c.Target.Hex(),
+						ValueWei:  c.Value.String(),
+						GasUsed:   receipts[i].GasUsed,
+						Kind:      "transfer",
+					}})
+				}
 				continue
 			}
 			if receipts == nil {
@@ -235,7 +263,7 @@ func (w *Wallet) WalletActivity(after uint64) ([]WalletTx, uint64, error) {
 
 // PQActivity is WalletActivity's part for quantum-safe accounts: what
 // they received and paid in the blocks after `after`, up to head, and the
-// payments that became final (12 deep) in them.
+// payments that became final (finalDepth deep) in them.
 func (w *Wallet) PQActivity(after, head uint64) []WalletPQEvent {
 	out := []WalletPQEvent{}
 	accounts, err := w.pqAccounts()
@@ -259,7 +287,7 @@ func (w *Wallet) PQActivity(after, head uint64) []WalletPQEvent {
 	if len(deployed) == 0 {
 		return out
 	}
-	depth := uint64(pq.ConfirmationDepth - 1)
+	depth := w.finalDepth() - 1
 	// The blocks with news, and those whose payments are now final
 	from := after + 1
 	if after >= depth {
@@ -302,7 +330,7 @@ func (w *Wallet) PQActivity(after, head uint64) []WalletPQEvent {
 }
 
 // WalletPQEvent is one thing to tell the user of a quantum-safe account:
-// "received", "sent" (in a block), "final" (12 deep) or "failed" (a batch
+// "received", "sent" (in a block), "final" (finalDepth deep) or "failed" (a batch
 // that failed in its block).
 type WalletPQEvent struct {
 	Account string `json:"account"` // its id
@@ -369,6 +397,10 @@ func (w *Wallet) Balances() (map[string]string, error) {
 	}
 	for _, addr := range w.addresses() {
 		out[addr.Hex()] = st.GetBalance(addr).String()
+	}
+	// A quantum-safe account's by its ID too
+	for _, a := range w.pqListIfOpen() {
+		out[pqID(a)] = st.GetBalance(util.HexToAddress(a.Address)).String()
 	}
 	return out, nil
 }

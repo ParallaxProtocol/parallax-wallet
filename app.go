@@ -109,16 +109,6 @@ func (a *App) startup(ctx context.Context) {
 	a.node.SetTor(a.tor)
 	a.node.SetEmitter(func(evt backend.NodeEvent) {
 		a.events.emit("node", evt)
-		// The node keeps no journal: the wallet sends again what's waiting
-		if evt.Kind == "started" && a.wallet != nil {
-			go a.wallet.Resubmit()
-		}
-	})
-	// A reorg can take a kept send's block away: it goes out again (B3)
-	a.node.SetReorgListener(func() {
-		if a.wallet != nil {
-			go a.wallet.Resubmit()
-		}
 	})
 
 	// The wallet works with the node stopped: only its balances and sends
@@ -253,7 +243,6 @@ func (a *App) walletOpened() {
 	if err := a.wallet.OpenLogs(a.logs); err != nil {
 		logging.Warn("Failed to read back the earlier logs", "err", err)
 	}
-	go a.wallet.Resubmit()
 }
 
 // walletClosed runs as the wallet locks: the contacts are forgotten.
@@ -844,17 +833,28 @@ func (a *App) PQAccounts() ([]backend.PQAccountView, error) {
 	return w.PQAccounts()
 }
 
-// PQDepositAddress gives a quantum-safe account a deposit address:
-// "onetime" for an exchange or a one-off payment, "pool" for a mining pool.
-func (a *App) PQDepositAddress(id, kind, name string) (backend.PQDepositView, error) {
-	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQDepositView, error) {
-		return w.PQDepositAddress(id, kind, name, password)
-	})
+// PQRemoval says whether a quantum-safe account can be removed now, and
+// what its fee reserve holds.
+func (a *App) PQRemoval(id string) (backend.PQRemovalView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PQRemovalView{}, err
+	}
+	return w.PQRemoval(id)
+}
+
+// PQRemove takes a quantum-safe account from this computer, the password
+// proving the phrase that brings it back.
+func (a *App) PQRemove(id, password string) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.PQRemove(id, password)
 }
 
 // PQRefresh brings the quantum-safe accounts up to date with the chain:
-// marks and sweeps deposits, and shows an account once its activation is
-// final.
+// activations checked once final, payments followed.
 func (a *App) PQRefresh() error {
 	_, err := withPassword(a, func(w *backend.Wallet, password string) (struct{}, error) {
 		return struct{}{}, w.PQRefresh(password)
@@ -870,6 +870,16 @@ func (a *App) PQActivationNeeded(id string) (string, error) {
 		return "", err
 	}
 	return w.PQActivationNeeded(id)
+}
+
+// PQActivationQuote prices activating a quantum-safe account with a
+// payment from one of the wallet's plain accounts.
+func (a *App) PQActivationQuote(id, from, amountWei string) (backend.PQActivationQuote, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PQActivationQuote{}, err
+	}
+	return w.PQActivationQuote(id, from, amountWei)
 }
 
 // PQActivateFrom activates a quantum-safe account with a payment from one
@@ -894,24 +904,6 @@ func (a *App) PQQuote(id, to, valueWei string) (backend.PQQuoteView, error) {
 func (a *App) PQSend(id, to, valueWei string) (backend.PQSendResult, error) {
 	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQSendResult, error) {
 		return w.PQSend(id, to, valueWei, password)
-	})
-}
-
-// PQQuoteTo prices a payment, through an exchange outbox when exchange is
-// set or the recipient is a known exchange (backend/pqoutbox.go).
-func (a *App) PQQuoteTo(id, to, valueWei string, exchange bool) (backend.PQQuoteView, error) {
-	w, err := a.walletOrErr()
-	if err != nil {
-		return backend.PQQuoteView{}, err
-	}
-	return w.PQQuoteTo(id, to, valueWei, exchange)
-}
-
-// PQSendTo pays from a quantum-safe account, through an exchange outbox
-// when exchange is set or the recipient is a known exchange.
-func (a *App) PQSendTo(id, to, valueWei string, exchange bool) (backend.PQSendResult, error) {
-	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQSendResult, error) {
-		return w.PQSendTo(id, to, valueWei, exchange, password)
 	})
 }
 
@@ -1001,15 +993,6 @@ func (a *App) PQMoveRetired(address string) (backend.SentTx, error) {
 	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
 		return w.PQMoveRetired(address, password)
 	})
-}
-
-// PQSetBackground turns on or off moving an account's deposits while the
-// wallet is locked.
-func (a *App) PQSetBackground(id string, on bool) error {
-	_, err := withPassword(a, func(w *backend.Wallet, password string) (struct{}, error) {
-		return struct{}{}, w.PQSetBackground(id, on, password)
-	})
-	return err
 }
 
 // WalletNotices are the notifications kept across restarts: those that

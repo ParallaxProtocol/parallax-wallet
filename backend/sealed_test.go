@@ -7,13 +7,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
 	"github.com/ParallaxProtocol/parallax/v2/util"
 	"github.com/ParallaxProtocol/parallax/v2/wallet"
 	"github.com/ParallaxProtocol/parallax/v2/wallet/keystore"
@@ -196,64 +194,6 @@ func TestUnlockSealsAnEarlierVersionsWallet(t *testing.T) {
 	}
 }
 
-func TestRecordPendingReplacesBySenderAndNonce(t *testing.T) {
-	w, _ := newTestWallet(t)
-	from := util.HexToAddress(aliceAddr)
-	to := util.HexToAddress(bobAddr)
-	first := types.NewTransaction(4, to, big.NewInt(1), 21000, big.NewInt(1), nil)
-	faster := types.NewTransaction(4, to, big.NewInt(1), 21000, big.NewInt(2), nil)
-	other := types.NewTransaction(5, to, big.NewInt(1), 21000, big.NewInt(1), nil)
-	w.recordPending(first, from)
-	w.recordPending(other, from)
-	w.recordPending(faster, from)
-	var list []pendingSend
-	if _, err := w.ReadSealed(w.pendingPath(), sealedPending, &list); err != nil {
-		t.Fatal(err)
-	}
-	if len(list) != 2 || list[0].Nonce != 5 || list[1].Hash != faster.Hash().Hex() {
-		t.Fatalf("kept %+v, want nonce 5 and the faster nonce 4", list)
-	}
-	raw, _ := os.ReadFile(w.pendingPath())
-	if strings.Contains(strings.ToLower(string(raw)), strings.ToLower(aliceAddr[2:])) {
-		t.Fatal("the kept sends are in the clear")
-	}
-	// A broadcast the node refused is forgotten, and a replacement's undo
-	// brings back the send it replaced
-	dearer := types.NewTransaction(4, to, big.NewInt(1), 21000, big.NewInt(3), nil)
-	undo, err := w.recordPending(dearer, from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	undo()
-	fresh := types.NewTransaction(6, to, big.NewInt(1), 21000, big.NewInt(1), nil)
-	undo, err = w.recordPending(fresh, from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	undo()
-	list = nil
-	if _, err := w.ReadSealed(w.pendingPath(), sealedPending, &list); err != nil {
-		t.Fatal(err)
-	}
-	hashes := map[string]bool{}
-	for _, p := range list {
-		hashes[p.Hash] = true
-	}
-	if len(list) != 2 || !hashes[faster.Hash().Hex()] || !hashes[other.Hash().Hex()] {
-		t.Fatalf("after undos kept %+v, want nonce 5 and the faster nonce 4", list)
-	}
-	// Locked, nothing is kept, and the send must not go out (B2): there's
-	// no key to seal it with
-	w.Lock()
-	if _, err := w.recordPending(other, from); !errors.Is(err, ErrLocked) {
-		t.Fatalf("recordPending while locked = %v, want ErrLocked", err)
-	}
-	if _, err := w.ReadSealed(w.pendingPath(), sealedPending, &list); !errors.Is(err, ErrLocked) {
-		t.Fatalf("read while locked = %v, want ErrLocked", err)
-	}
-}
-
-// damage flips a byte at the end of the file at path.
 func damage(t *testing.T, path string) {
 	t.Helper()
 	data, err := os.ReadFile(path)

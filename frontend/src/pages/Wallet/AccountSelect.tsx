@@ -6,9 +6,9 @@ import type { WalletAccount } from "../../lib/api";
 import { GLIDE, POPUP, POPUP_ROW, POPUP_ROWS, useStagger } from "../../lib/motion";
 import { accountLabel, useBalances, useWallet } from "../../lib/wallet";
 import { useT } from "../../i18n";
-import { AddressAvatar } from "../../components/ui/AddressAvatar";
 import { AccountBadge, Balance, GroupedAddress, ShortAddress } from "../../components/ui/AccountParts";
 import { usePopup } from "../../components/ui/popup";
+import { AddressAvatar } from "../../components/ui/AddressAvatar";
 
 /**
  * AccountSelect picks the account to send or sign from, as a field: the
@@ -23,8 +23,11 @@ export function AccountSelect({
   id,
   balanceWei,
   noBalance,
+  only,
 }: {
   id?: string;
+  /** The accounts it offers, where not every one can do what the page does. */
+  only?: (a: WalletAccount) => boolean;
   /** The selected account's balance, where the page already reads it fresher than the list does. */
   balanceWei?: string;
   /** Leave balances out: where there is no chain to read them from (an offline signer). */
@@ -42,16 +45,16 @@ export function AccountSelect({
   const pos = usePopup(open, setOpen, button, menu);
 
   if (!info || !account) return null;
-  const accounts = info.accounts;
+  const accounts = only ? info.accounts.filter(only) : info.accounts;
   const several = accounts.length > 1;
-  const balanceOf = (address: string) => (address === account.address && balanceWei ? balanceWei : balances[address]);
+  const balanceOf = (a: WalletAccount) => (a.id === account.id && balanceWei ? balanceWei : balances[a.id]);
 
   const show = () => {
     if (!several) return;
     setActive(
       Math.max(
         0,
-        accounts.findIndex((a) => a.address === account.address),
+        accounts.findIndex((a) => a.id === account.id),
       ),
     );
     setOpen(true);
@@ -60,7 +63,7 @@ export function AccountSelect({
     const a = accounts[i];
     setOpen(false);
     button.current?.focus();
-    if (a && a.address !== account.address) select(a.address);
+    if (a && a.id !== account.id) select(a.id);
   };
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -108,8 +111,8 @@ export function AccountSelect({
       >
         <Row
           account={account}
-          label={accountLabel(account, accounts, t)}
-          balance={noBalance ? null : balanceOf(account.address)}
+          label={accountLabel(account, info.accounts, t)}
+          balance={noBalance ? null : balanceOf(account)}
           size={28}
           address={false}
         />
@@ -132,10 +135,10 @@ export function AccountSelect({
             >
               <motion.div className="flex max-h-80 flex-col gap-px overflow-y-auto" {...stagger} variants={POPUP_ROWS}>
                 {accounts.map((a, i) => {
-                  const here = a.address === account.address;
+                  const here = a.id === account.id;
                   return (
                     <motion.button
-                      key={a.address}
+                      key={a.id}
                       id={`${listId}-${i}`}
                       type="button"
                       role="option"
@@ -157,8 +160,8 @@ export function AccountSelect({
                       )}
                       <Row
                         account={a}
-                        label={accountLabel(a, accounts, t)}
-                        balance={noBalance ? null : balanceOf(a.address)}
+                        label={accountLabel(a, info.accounts, t)}
+                        balance={noBalance ? null : balanceOf(a)}
                         size={28}
                         here={here}
                       />

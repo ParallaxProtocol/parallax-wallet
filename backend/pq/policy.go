@@ -24,9 +24,14 @@ const (
 	// FeePercentile is the percentile of their prices it uses.
 	FeePercentile = 25
 
-	// ConfirmationDepth is N: how deep a block must be before anything in
-	// it counts as final.
-	ConfirmationDepth = 12
+	// DefaultConfirmations is N unless the user sets another: how deep a
+	// block must be before anything in it counts as final. The spec's 12
+	// (§8.7) is the owner's choice to make lower; the user sets it in
+	// Settings (GUIConfig.Confirmations), from MinConfirmations to
+	// MaxConfirmations.
+	DefaultConfirmations = 3
+	MinConfirmations     = 1
+	MaxConfirmations     = 100
 	// MTPWindow is how many timestamps the median time past covers, as the
 	// consensus rules compute it (kernel/xhash/consensus.go).
 	MTPWindow = 11
@@ -160,19 +165,19 @@ func Confirmations(block, head uint64) uint64 {
 }
 
 // IsFinal reports whether a block at height block is final under head:
-// N = 12 deep (§8.7).
-func IsFinal(block, head uint64) bool {
-	return Confirmations(block, head) >= ConfirmationDepth
+// depth (N) deep (§8.7).
+func IsFinal(block, head, depth uint64) bool {
+	return Confirmations(block, head) >= depth
 }
 
 // ExpiryCheckHeight is the block whose median time past decides expiry
 // under a head: the newest block that is N deep. ok is false while the
 // chain is shorter than N.
-func ExpiryCheckHeight(head uint64) (height uint64, ok bool) {
-	if head+1 < ConfirmationDepth {
+func ExpiryCheckHeight(head, depth uint64) (height uint64, ok bool) {
+	if head+1 < depth {
 		return 0, false
 	}
-	return head + 1 - ConfirmationDepth, true
+	return head + 1 - depth, true
 }
 
 // IntentExpired reports whether an intent with this deadline can never run

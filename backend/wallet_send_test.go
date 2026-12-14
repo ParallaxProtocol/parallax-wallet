@@ -89,11 +89,6 @@ func TestWalletSendThroughNode(t *testing.T) {
 	if tx == nil {
 		t.Fatal("the sent transaction is not in the pool")
 	}
-	// Kept for resending, written before it went out (B2)
-	var kept []pendingSend
-	if _, err := w.ReadSealed(w.pendingPath(), sealedPending, &kept); err != nil || len(kept) != 1 || kept[0].Hash != sent.Hash {
-		t.Fatalf("kept sends = %+v, %v; want the one sent", kept, err)
-	}
 	sender, err := types.Sender(types.LatestSignerForChainID(genesis.Config.ChainID), tx)
 	if err != nil || sender != from {
 		t.Fatalf("pool transaction from %v (%v), want %v", sender, err, from)

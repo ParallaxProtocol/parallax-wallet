@@ -301,8 +301,9 @@ func applyPrlFlags(g GUIConfig, cfg *nodeconfig.Config) error {
 	}
 	pool.NoLocals = g.TxPoolNoLocals
 	// No journal of local transactions: it would sit in the data folder in
-	// the clear, naming the accounts this computer sends from. The wallet
-	// keeps its own sends, sealed, and sends them again (resubmit.go)
+	// the clear, naming the accounts this computer sends from. A send is
+	// gossiped to the node's peers as it's accepted, and a reorg puts what
+	// it drops back in the pool: none is lost to a restart or a reorg
 	pool.Journal = ""
 	setUint64(&pool.PriceLimit, g.TxPoolPriceLimit)
 	setUint64(&pool.PriceBump, g.TxPoolPriceBump)

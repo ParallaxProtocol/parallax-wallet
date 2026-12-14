@@ -23,8 +23,8 @@ const row = (page: Page, name: RegExp) => page.getByRole("button", { name });
 
 test("lists what was sent and received, each named by its counterparty", async ({ page }) => {
   await twoWays(page);
-  await expect(row(page, /^Sent\s+(?:Finalizing · \d+ of 12\s+)?Block \d+ · to Savings/)).toBeVisible();
-  await expect(row(page, /^Received\s+(?:Finalizing · \d+ of 12\s+)?Block \d+ · from Savings/)).toBeVisible();
+  await expect(row(page, /^Sent\s+Block \d+ · to Savings/)).toBeVisible();
+  await expect(row(page, /^Received\s+Block \d+ · from Savings/)).toBeVisible();
   await expect(page.getByText("−5", { exact: false })).toBeVisible();
   await expect(page.getByText("+2", { exact: false })).toBeVisible();
 
@@ -34,15 +34,15 @@ test("lists what was sent and received, each named by its counterparty", async (
     .getByRole("listbox", { name: "Accounts" })
     .getByRole("option", { name: /^Savings/ })
     .click();
-  await expect(row(page, /^Received\s+(?:Finalizing · \d+ of 12\s+)?Block \d+ · from Main/)).toBeVisible();
-  await expect(row(page, /^Sent\s+(?:Finalizing · \d+ of 12\s+)?Block \d+ · to Main/)).toBeVisible();
+  await expect(row(page, /^Received\s+Block \d+ · from Main/)).toBeVisible();
+  await expect(row(page, /^Sent\s+Block \d+ · to Main/)).toBeVisible();
 });
 
 test("filters by what was received or sent", async ({ page }) => {
   await twoWays(page);
   const filter = page.getByRole("radiogroup").filter({ has: page.getByRole("radio", { name: "Mined" }) });
-  const sent = row(page, /^Sent\s+(?:Finalizing · \d+ of 12\s+)?Block/);
-  const received = row(page, /^Received\s+(?:Finalizing · \d+ of 12\s+)?Block/);
+  const sent = row(page, /^Sent\s+Block/);
+  const received = row(page, /^Received\s+Block/);
 
   await filter.getByRole("radio", { name: "Sent" }).click();
   await expect(sent).toBeVisible();
@@ -68,7 +68,7 @@ test("searches by a counterparty's name, by block, and by transaction", async ({
   await search.fill("Sav");
   await page.getByRole("option", { name: /Savings/ }).click();
   await expect(page.getByText("With Savings")).toBeVisible();
-  await expect(row(page, /^Sent\s+(?:Finalizing · \d+ of 12\s+)?Block/)).toBeVisible();
+  await expect(row(page, /^Sent\s+Block/)).toBeVisible();
   await page.getByRole("button", { name: "Clear" }).last().click();
   await expect(page.getByText("With Savings")).toBeHidden();
 
@@ -82,31 +82,30 @@ test("searches by a counterparty's name, by block, and by transaction", async ({
   await search.fill(out);
   await search.press("Enter");
   await expect(page.getByText(/^From transaction 0x/)).toBeVisible();
-  await expect(row(page, /^Sent\s+(?:Finalizing · \d+ of 12\s+)?Block/)).toHaveAttribute("aria-expanded", "true");
+  await expect(row(page, /^Sent\s+Block/)).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("Value5 LAX")).toBeVisible();
   await page.getByRole("button", { name: "Clear" }).last().click();
 
   // A block number: the history starts from that block, older items only
-  const name = await row(page, /^Received\s+(?:Finalizing · \d+ of 12\s+)?Block/).getAttribute("aria-labelledby");
+  const name = await row(page, /^Received\s+Block/).getAttribute("aria-labelledby");
   const label = await page.locator(`[id="${name}"]`).textContent();
   const block = Number(label!.match(/Block (\d+)/)![1]);
   await search.fill(`#${block - 1}`);
   await search.press("Enter");
   await expect(page.getByText(`From block ${block - 1}`)).toBeVisible();
-  await expect(row(page, /^Sent\s+(?:Finalizing · \d+ of 12\s+)?Block/)).toBeVisible();
-  await expect(row(page, /^Received\s+(?:Finalizing · \d+ of 12\s+)?Block/)).toBeHidden();
+  await expect(row(page, /^Sent\s+Block/)).toBeVisible();
+  await expect(row(page, /^Received\s+Block/)).toBeHidden();
 });
 
 test("opens a transaction's details", async ({ page }) => {
   const { out } = await twoWays(page);
-  const sent = row(page, /^Sent\s+(?:Finalizing · \d+ of 12\s+)?Block/);
+  const sent = row(page, /^Sent\s+Block/);
   await sent.click();
   await expect(sent).toHaveAttribute("aria-expanded", "true");
 
   // The list is virtualized: the opened row is the one whose button it is
   const details = page.locator("div", { has: sent }).filter({ hasText: "Block hash" }).last();
-  // Just mined, it's on its way to final, 12 blocks deep
-  await expect(details.getByText(/^Finalizing · \d+ of 12$/)).toBeVisible();
+  await expect(details.getByText(/^\d+ confirmations?$/)).toBeVisible();
   await expect(details).toContainText("Value5 LAX");
   await expect(details).toContainText("Nonce0");
   await expect(details).toContainText(out.slice(0, 10));

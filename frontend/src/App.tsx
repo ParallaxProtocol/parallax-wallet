@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { api, CONFIG_UPDATED_EVENT } from "./lib/api";
 import { applyTheme } from "./lib/theme";
 import { LiveProvider } from "./lib/LiveProvider";
-import { useWallet } from "./lib/wallet";
+import { canReceive, canSend, useWallet } from "./lib/wallet";
 import { WalletProvider } from "./lib/WalletProvider";
 import { ToolbarSlotProvider } from "./lib/toolbar";
 import { DesktopBehaviors } from "./lib/desktop";
@@ -17,7 +17,6 @@ import WalletPage from "./pages/Wallet";
 // the webview parses less JavaScript before the first paint
 const SendPage = lazy(() => import("./pages/Wallet/Send"));
 const ReceivePage = lazy(() => import("./pages/Wallet/Receive"));
-const QuantumSafePage = lazy(() => import("./pages/QuantumSafe"));
 const HistoryPage = lazy(() => import("./pages/Wallet/History"));
 const ContactsPage = lazy(() => import("./pages/Contacts"));
 const SignPage = lazy(() => import("./pages/Offline/Sign"));
@@ -64,6 +63,8 @@ export default function App() {
   const [existing, setExisting] = useState(false);
   // Whether the greeting just finished: the app then arrives rather than appearing
   const [arrived, setArrived] = useState(false);
+  // A quantum-safe account chosen in the greeting: made next, in Settings
+  const [makeQuantumSafe, setMakeQuantumSafe] = useState(false);
   const [animationsDisabled, setAnimationsDisabled] = useState(false);
   const [avatarStyle, setAvatarStyle] = useState<AvatarStyle>("jazzicon");
   const [desktop, setDesktop] = useState({ notifications: false, preventSleep: false, keepRunning: false });
@@ -145,10 +146,11 @@ export default function App() {
           node={needsBootstrap}
           wallet={hello}
           existing={existing}
-          onDone={() => {
+          onDone={(_created, quantumSafe) => {
             setArrived(true);
             setHello(false);
             setNeedsBootstrap(false);
+            setMakeQuantumSafe(!!quantumSafe);
             navigate("/", { replace: true });
           }}
         />
@@ -175,6 +177,7 @@ export default function App() {
                                 <LockGate>
                                   <Shell offline={offline} animate={!animationsDisabled} />
                                 </LockGate>
+                                {makeQuantumSafe && <MakeQuantumSafe />}
                               </AssistantProvider>
                             </SidebarProvider>
                           </NodeSwitchProvider>
@@ -274,7 +277,9 @@ function RoutedContent({ animate }: { animate: boolean }) {
               <Navigate to="/sign" replace />
             ) : (
               <WithPassword>
-                <SendPage />
+                <Activated what="send">
+                  <SendPage />
+                </Activated>
               </WithPassword>
             )
           }
@@ -283,20 +288,10 @@ function RoutedContent({ animate }: { animate: boolean }) {
           path="/receive"
           element={
             <WithPassword>
-              <ReceivePage />
+              <Activated what="receive">
+                <ReceivePage />
+              </Activated>
             </WithPassword>
-          }
-        />
-        <Route
-          path="/quantum-safe"
-          element={
-            offline ? (
-              <Navigate to="/" replace />
-            ) : (
-              <WithPassword>
-                <QuantumSafePage />
-              </WithPassword>
-            )
           }
         />
         <Route
@@ -330,10 +325,6 @@ function RoutedContent({ animate }: { animate: boolean }) {
         <Route
           path="/accounts/upgrade"
           element={<OpenSettings section="accounts" page={{ kind: "accounts.upgradePQ" }} />}
-        />
-        <Route
-          path="/accounts/restore-quantum-safe"
-          element={<OpenSettings section="accounts" page={{ kind: "accounts.restorePQ" }} />}
         />
         <Route
           path="/messages/sign"
@@ -450,5 +441,32 @@ function OpenSettings({ section, page }: { section?: SettingsSection; page?: Set
 function WithPassword({ children }: { children: ReactNode }) {
   const { info } = useWallet();
   if (info && !info.hasPassword) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+/**
+ * MakeQuantumSafe opens Settings at making a quantum-safe account, once,
+ * as the app arrives from the greeting where one was chosen: the greeting
+ * doesn't make it, its checks needing the network.
+ */
+function MakeQuantumSafe() {
+  const { openAt } = useSettingsSheet();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    openAt("accounts", { kind: "accounts.createPQ" });
+  }, [openAt]);
+  return null;
+}
+
+/**
+ * Activated keeps Send and Receive to an account that can use them: a
+ * quantum-safe account not activated yet goes to its Overview, which says
+ * how to activate it. The sidebar and the card show them greyed out meanwhile.
+ */
+function Activated({ what, children }: { what: "send" | "receive"; children: ReactNode }) {
+  const { account } = useWallet();
+  if (account && !(what === "send" ? canSend : canReceive)(account)) return <Navigate to="/" replace />;
   return <>{children}</>;
 }

@@ -62,8 +62,6 @@ type NodeController struct {
 	history *historyIndex
 
 	emitter func(NodeEvent)
-	// reorgListener hears of reorgs the history index sees
-	reorgListener func()
 
 	// tor is the Tor switch (tor.go): with it on, the node starts behind
 	// Tor or not at all
@@ -132,14 +130,6 @@ func (n *NodeController) OnDevChain() bool {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
 	return n.dev
-}
-
-// SetReorgListener installs what runs when a reorg takes blocks off the
-// chain the node follows (seen by the history index); nil for nothing.
-func (n *NodeController) SetReorgListener(fn func()) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.reorgListener = fn
 }
 
 func (n *NodeController) emit(kind string, payload interface{}) {
@@ -348,14 +338,6 @@ func (n *NodeController) Start(ctx context.Context) (err error) {
 	go n.warnIfLegacyReceipts(parallax)
 
 	if history != nil {
-		history.onReorg = func() {
-			n.mu.RLock()
-			fn := n.reorgListener
-			n.mu.RUnlock()
-			if fn != nil {
-				fn()
-			}
-		}
 		history.start()
 	}
 	n.emit("started", nil)
@@ -408,7 +390,7 @@ var liveSettings = map[string]bool{
 	"notifications": true, "clearLogsOnStartup": true, "autoLockMinutes": true,
 	// The peer list adds and removes them on the running node too (peer_admin.go)
 	"staticPeers": true, "trustedPeers": true,
-	"offlineSigner": true, "offlineFeeCapWei": true, "pqRelayers": true, "keepRunning": true,
+	"offlineSigner": true, "offlineFeeCapWei": true, "pqRelayers": true, "keepRunning": true, "confirmations": true,
 	"mcpEnabled": true, "mcpPort": true, "mcpAllow": true,
 	"walletDir": true, "walletMovedFrom": true,
 	"metrics": true, "metricsExpensive": true, "metricsAddr": true, "metricsPort": true,
@@ -657,6 +639,9 @@ func ValidateConfig(g GUIConfig) error {
 		if _, err := pq.NormalizeRelayerURL(r); err != nil {
 			return errors.New("a relay service must be an https address, or http to an onion service")
 		}
+	}
+	if g.Confirmations != 0 && (g.Confirmations < pq.MinConfirmations || g.Confirmations > pq.MaxConfirmations) {
+		return fmt.Errorf("confirmations must be between %d and %d", pq.MinConfirmations, pq.MaxConfirmations)
 	}
 	if g.AutoLockMinutes < -1 || g.AutoLockMinutes > maxAutoLockMinutes {
 		return errors.New("the auto-lock time must be at most a day")

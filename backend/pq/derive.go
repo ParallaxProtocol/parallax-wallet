@@ -238,52 +238,6 @@ func GasKeyPath(chainID uint64, b Branch, x uint32) (wallet.DerivationPath, erro
 	return wallet.DerivationPath{44 + hardened, 60 + hardened, c, 1 + 2*uint32(b) + hardened, x + hardened}, nil
 }
 
-// DepositBranchPath is the parent of an account's deposit addresses,
-// m/44'/60'/C'/2'/i' (received: 4'/r'). Its extended private key is what
-// an offline-signed account exports to the online wallet (spec §10.3).
-func DepositBranchPath(chainID uint64, b Branch, x uint32) (wallet.DerivationPath, error) {
-	if err := checkBranch(b); err != nil {
-		return nil, err
-	}
-	if err := checkAccount(x, 0); err != nil {
-		return nil, err
-	}
-	c, err := hardenedChain(chainID)
-	if err != nil {
-		return nil, err
-	}
-	return wallet.DerivationPath{44 + hardened, 60 + hardened, c, 2 + 2*uint32(b) + hardened, x + hardened}, nil
-}
-
-// DepositPath is deposit address j's path: m/44'/60'/C'/2'/i'/j'
-// (received: 4'/r'/j').
-func DepositPath(chainID uint64, b Branch, x, j uint32) (wallet.DerivationPath, error) {
-	if j >= MaxChildIndex {
-		return nil, fmt.Errorf("%w: deposit %d", ErrIndexRange, j)
-	}
-	p, err := DepositBranchPath(chainID, b, x)
-	if err != nil {
-		return nil, err
-	}
-	return append(p, j+hardened), nil
-}
-
-// OutboxPath is exchange outbox k's path: m/44'/60'/C'/5'/i'/k'
-// (spec §8.10).
-func OutboxPath(chainID uint64, i, k uint32) (wallet.DerivationPath, error) {
-	if err := checkAccount(i, 0); err != nil {
-		return nil, err
-	}
-	if k >= MaxChildIndex {
-		return nil, fmt.Errorf("%w: outbox %d", ErrIndexRange, k)
-	}
-	c, err := hardenedChain(chainID)
-	if err != nil {
-		return nil, err
-	}
-	return wallet.DerivationPath{44 + hardened, 60 + hardened, c, 5 + hardened, i + hardened, k + hardened}, nil
-}
-
 // DeriveECDSA derives the secp256k1 key at a BIP-32 path from a 64-byte
 // BIP-39 seed, clearing every intermediate secret. The caller clears the
 // key (ZeroKey).

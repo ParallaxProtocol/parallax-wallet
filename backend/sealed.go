@@ -46,7 +46,7 @@ const (
 	sealedMeta     = "wallet.sealed"
 	sealedRequests = "requests.sealed"
 	sealedSigned   = "signed.sealed"
-	sealedPending  = "pending.sealed"
+	sealedPending  = "pending.sealed" // no longer written (storage.go)
 	sealedCancels  = "cancels.sealed"
 	sealedNotices  = "notices.sealed"
 	sealedPQ       = "pq.sealed"

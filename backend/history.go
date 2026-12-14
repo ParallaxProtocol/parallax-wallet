@@ -58,8 +58,9 @@ const historyDir = "history"
 const (
 	// historyVersion is the index's format: one built by another is built
 	// again. 2 marks the transactions that failed; 3 adds the addresses
-	// that emitted an event and those a token moved to or from.
-	historyVersion = 3
+	// that emitted an event and those a token moved to or from; 4 those a
+	// quantum-safe account's payment paid LAX from inside its call.
+	historyVersion = 4
 
 	// historyStepBlocks is how many blocks one step reads and commits,
 	// between which the indexer sees the head move and its stop.
@@ -98,6 +99,7 @@ const (
 	roleEmitter  // it emitted an event
 	roleTokenIn  // a token moved to it (Transfer, TransferSingle, TransferBatch)
 	roleTokenOut // a token moved from it
+	rolePaid     // a quantum-safe account's payment paid it LAX (historyPaid)
 )
 
 // The token events whose parties the index records: ERC-20 and ERC-721
@@ -182,6 +184,15 @@ func blockEntries(block *types.Block, signer types.Signer, receipts types.Receip
 		}
 		if receipts == nil {
 			continue
+		}
+		// LAX a quantum-safe account paid from inside its call: no
+		// transaction or event names the payee
+		if acct, calls := executedCalls(tx, receipts[i].Logs); calls != nil {
+			for _, c := range calls {
+				if c.Value != nil && c.Value.Sign() > 0 && c.Target != acct {
+					add(c.Target, uint32(i), rolePaid)
+				}
+			}
 		}
 		for _, l := range receipts[i].Logs {
 			add(l.Address, uint32(i), roleEmitter)
@@ -307,10 +318,6 @@ type historyIndex struct {
 	quit      chan struct{}
 	done      chan struct{} // closed as run returns
 	closeOnce sync.Once
-
-	// onReorg, set before start, hears of each reorg that takes blocks
-	// off the index, so the wallet can send again what they held.
-	onReorg func()
 }
 
 // openHistoryIndex opens the index kept in dir for the chain bc reads
@@ -519,9 +526,6 @@ func (h *historyIndex) step() (bool, error) {
 	tip := h.Tip()
 	if tip.num > target || rawdb.ReadCanonicalHash(h.chain, tip.num) != tip.hash {
 		err := h.unwind(target)
-		if h.onReorg != nil {
-			go h.onReorg()
-		}
 		return true, err
 	}
 	if tip.num == target {

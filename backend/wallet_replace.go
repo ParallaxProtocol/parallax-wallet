@@ -248,15 +248,7 @@ func (w *Wallet) Replace(req ReplaceRequest) (SentTx, error) {
 			return SentTx{}, fmt.Errorf("wallet: the cancel couldn't be recorded, so it wasn't sent: %w", err)
 		}
 	}
-	undo, err := w.recordPending(signed, acc.Address)
-	if err != nil {
-		if errors.Is(err, ErrLocked) {
-			return SentTx{}, ErrLocked
-		}
-		return SentTx{}, fmt.Errorf("wallet: the send couldn't be kept for resending, so it wasn't sent: %w", err)
-	}
 	if err := ec.SendTransaction(ctx, signed); err != nil {
-		undo()
 		// Mined, or replaced elsewhere, between the read above and now
 		if strings.Contains(err.Error(), validation.ErrNonceTooLow.Error()) {
 			return SentTx{}, ErrTxNotWaiting

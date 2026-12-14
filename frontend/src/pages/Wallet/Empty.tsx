@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { Download, Eye, Plus, Settings2 } from "lucide-react";
+import { Download, Eye, Plus, Settings2, ShieldCheck } from "lucide-react";
 import { useT } from "../../i18n";
 import { STAGGER, useStagger } from "../../lib/motion";
 import { EASE, Glow } from "../../components/ui/Glow";
@@ -41,12 +41,20 @@ export function EmptyWallet() {
           </motion.div>
           <motion.div variants={STAGGER.item} className="flex w-full flex-col gap-2">
             <LinkRows>
+              {/* Recommended from launch (implementation plan W6) */}
+              <LinkRow
+                icon={ShieldCheck}
+                title={t("pq.create.title")}
+                desc={t("pq.create.kindDesc")}
+                badge={t("wallet.create.recommended")}
+                onClick={() => openAt("accounts", { kind: "accounts.createPQ" })}
+                autoFocus
+              />
               <LinkRow
                 icon={Plus}
                 title={t("wallet.welcome.create")}
                 desc={t("wallet.welcome.createDesc")}
                 onClick={() => openAt("accounts", { kind: "accounts.add" })}
-                autoFocus
               />
               <LinkRow
                 icon={Download}

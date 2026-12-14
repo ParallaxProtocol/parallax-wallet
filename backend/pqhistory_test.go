@@ -103,6 +103,31 @@ func TestPQHistory(t *testing.T) {
 	minePool(t, n)
 
 	items := pqHistoryAll(t, w, v.ID, "")
+
+	// The payee's own history has it too, as received from the account,
+	// though the payment came from inside the account's call
+	for _, filter := range []string{"", "in", "out"} {
+		page, err := w.node.AccountHistory(HistoryQuery{Address: bob.Hex(), Filter: filter})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got *HistoryTx
+		for i := range page.Transactions {
+			if len(page.Transactions[i].Paid) > 0 {
+				got = &page.Transactions[i]
+			}
+		}
+		if filter == "out" {
+			if got != nil {
+				t.Fatalf("a payment received listed as sent: %+v", got)
+			}
+			continue
+		}
+		if got == nil || util.HexToAddress(got.Paid[0].From) != account || got.Paid[0].ValueWei != lax(1, 10).String() {
+			t.Fatalf("filter %q: the payee's history: %+v", filter, page.Transactions)
+		}
+	}
+
 	var activation, received, paid, failed *HistoryTx
 	for i := range items {
 		it := &items[i]
@@ -263,14 +288,41 @@ func TestPQActivity(t *testing.T) {
 	if _, ok := got["final"]; ok {
 		t.Fatal("final in its own block")
 	}
-	n.MineEmpty(10)
+	// One block short of the confirmations set: nothing more to tell
+	n.MineEmpty(int(w.finalDepth()) - 2)
 	if evs := w.PQActivity(head, n.Head().NumberU64()); len(evs) != 0 {
-		t.Fatalf("11 deep: %+v", evs)
+		t.Fatalf("one short of final: %+v", evs)
 	}
 	before := n.Head().NumberU64()
 	n.MineEmpty(1)
 	got = kinds(w.PQActivity(before, n.Head().NumberU64()))
 	if f, ok := got["final"]; !ok || len(got) != 1 || f.ValueWei != lax(1, 10).String() {
-		t.Fatalf("12 deep: %+v", got)
+		t.Fatalf("final: %+v", got)
 	}
+}
+
+// TestPaidFromPQActivity: a payment from a quantum-safe account to one of
+// the wallet's standard accounts is told as a transfer to it, though it
+// came from inside the account's call: the app notifies of it as received.
+func TestPaidFromPQActivity(t *testing.T) {
+	w, n, v, rec := deployedPQ(t)
+	plain, err := w.Create("Savings", testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := n.Head().NumberU64()
+	if _, err := w.PQSend(v.ID, plain.Address, lax(1, 10).String(), testPassword); err != nil {
+		t.Fatal(err)
+	}
+	minePool(t, n)
+	txs, _, err := w.WalletActivity(head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tx := range txs {
+		if tx.To == plain.Address && util.HexToAddress(tx.From) == util.HexToAddress(rec.Address) && tx.ValueWei == lax(1, 10).String() {
+			return
+		}
+	}
+	t.Fatalf("the payment to %s isn't in the activity: %+v", plain.Address, txs)
 }
