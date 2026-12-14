@@ -471,6 +471,43 @@ export type HistoryTx = {
   cancel?: boolean;
 };
 
+/** Making a quantum-safe account: from new words, or a phrase in the wallet (backend/pqaccount.go). */
+export type PQCreateRequest = {
+  words?: string;
+  seedId?: string;
+  passphrase?: string;
+  confirmed?: boolean;
+  name?: string;
+};
+
+export type PQDepositKind = "onetime" | "pool";
+
+/** A quantum-safe account's deposit address. */
+export type PQDeposit = {
+  j: number;
+  address: string;
+  kind: PQDepositKind;
+  name?: string;
+  /** Empty when the node can't tell. */
+  balanceWei: string;
+  funded: boolean;
+};
+
+/**
+ * A quantum-safe account. Its address is empty until its activation is
+ * final: until then it receives at deposit addresses (PQ-ACCOUNT-SPEC.md §9.1).
+ */
+export type PQAccount = {
+  id: string;
+  name: string;
+  seedId: string;
+  index: number;
+  state: "created" | "deploying" | "deployed" | "watch";
+  address: string;
+  balanceWei: string;
+  deposits: PQDeposit[];
+};
+
 /** A notification kept across restarts, sealed with the wallet (backend/notices.go). */
 export type KeptNotice = {
   kind: string;
@@ -1193,6 +1230,14 @@ export const api = {
   walletDismissDamaged: () => call<void>("WalletDismissDamaged"),
   walletSummary: (address: string) => call<AddressView>("WalletSummary", address),
   walletNotices: () => call<KeptNotice[]>("WalletNotices"),
+  pqNewWords: () => call<string[]>("PQNewWords"),
+  pqCreate: (req: PQCreateRequest) => call<PQAccount>("PQCreate", req),
+  pqAccounts: () => call<PQAccount[]>("PQAccounts"),
+  pqDepositAddress: (id: string, kind: PQDepositKind, name: string) =>
+    call<PQDeposit>("PQDepositAddress", id, kind, name),
+  pqRefresh: () => call<void>("PQRefresh"),
+  pqActivationNeeded: (id: string) => call<string>("PQActivationNeeded", id),
+  pqActivateFrom: (id: string, from: string, amountWei: string) => call<SentTx>("PQActivateFrom", id, from, amountWei),
   walletSaveNotices: (list: KeptNotice[]) => call<void>("WalletSaveNotices", list),
   walletHistory: (q: HistoryQuery) => call<HistoryPage>("WalletHistory", q),
   walletFindTx: (address: string, hash: string) => call<HistoryFind>("WalletFindTx", address, hash),

@@ -17,6 +17,7 @@ import WalletPage from "./pages/Wallet";
 // the webview parses less JavaScript before the first paint
 const SendPage = lazy(() => import("./pages/Wallet/Send"));
 const ReceivePage = lazy(() => import("./pages/Wallet/Receive"));
+const QuantumSafePage = lazy(() => import("./pages/QuantumSafe"));
 const HistoryPage = lazy(() => import("./pages/Wallet/History"));
 const ContactsPage = lazy(() => import("./pages/Contacts"));
 const SignPage = lazy(() => import("./pages/Offline/Sign"));
@@ -280,6 +281,18 @@ function RoutedContent({ animate }: { animate: boolean }) {
             <WithPassword>
               <ReceivePage />
             </WithPassword>
+          }
+        />
+        <Route
+          path="/quantum-safe"
+          element={
+            offline ? (
+              <Navigate to="/" replace />
+            ) : (
+              <WithPassword>
+                <QuantumSafePage />
+              </WithPassword>
+            )
           }
         />
         <Route

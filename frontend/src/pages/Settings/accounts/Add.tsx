@@ -1,13 +1,15 @@
 import { useState, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { Eye, FileKey2, KeyRound, Plus, ScrollText, Usb } from "lucide-react";
+import { Eye, FileKey2, KeyRound, Plus, ScrollText, ShieldCheck, Usb } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { useSettingsSheet } from "../../../lib/settingsSheet";
 import { usePageSwap, useStagger } from "../../../lib/motion";
 import { useOfflineMode } from "../../../lib/offline";
-import { useWallet } from "../../../lib/wallet";
 import { useT } from "../../../i18n";
 import { Panel } from "../../../components/ui/Panel";
 import { Group } from "../fields";
 import { CreateKey, CreateWallet, phraseSteps } from "./Create";
+import { CreateQuantumSafe } from "./CreateQuantumSafe";
 import { ImportKey, PhraseImport } from "./Import";
 import { AddWatchOnly } from "./WatchOnly";
 import { HardwareImport } from "./Hardware";
@@ -23,17 +25,28 @@ import { ChoiceRow } from "./common";
  */
 export function AddAccounts({ onLeave, onDone }: { onLeave: () => void; onDone: () => void }) {
   const t = useT();
-  const wallet = useWallet();
-  const [kind, setKind] = useState<"phrase" | "key" | null>(null);
+  const navigate = useNavigate();
+  const sheet = useSettingsSheet();
+  const [kind, setKind] = useState<"phrase" | "key" | "pq" | null>(null);
   const back = () => setKind(null);
 
-  const noPhrase = (wallet.info?.seeds.length ?? 0) === 0;
   const lead = t("wallet.create.step.type");
   // Before a choice, the progress is the recommended one's: a new phrase
   const steps = phraseSteps(t, lead);
   return (
     <Swap kind={kind}>
-      {kind === "phrase" ? (
+      {kind === "pq" ? (
+        <CreateQuantumSafe
+          lead={lead}
+          onBack={back}
+          onDone={() => {
+            onDone();
+            // Its Receive is a page of its own, under Settings: close them first
+            sheet.setOpen(false);
+            navigate("/quantum-safe");
+          }}
+        />
+      ) : kind === "phrase" ? (
         <CreateWallet lead={lead} onBack={back} onDone={onDone} />
       ) : kind === "key" ? (
         <CreateKey lead={lead} onBack={back} onDone={onDone} />
@@ -44,11 +57,18 @@ export function AddAccounts({ onLeave, onDone }: { onLeave: () => void; onDone: 
           steps={steps}
           onLeave={onLeave}
         >
+          {/* Recommended from launch (implementation plan W6) */}
+          <ChoiceRow
+            icon={ShieldCheck}
+            title={t("pq.create.kind")}
+            desc={t("pq.create.kindDesc")}
+            badge={t("wallet.create.recommended")}
+            onClick={() => setKind("pq")}
+          />
           <ChoiceRow
             icon={Plus}
             title={t("wallet.create.kind.phrase")}
             desc={t("wallet.create.kind.phraseDescAny")}
-            badge={noPhrase ? t("wallet.create.recommended") : undefined}
             onClick={() => setKind("phrase")}
           />
           <ChoiceRow

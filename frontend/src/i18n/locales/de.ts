@@ -5,6 +5,93 @@ const de: Dict = {
   "nav.wallet": "Wallet",
   "nav.settings": "Einstellungen",
   "common.technicalDetails": "Technische Details",
+  "nav.quantumSafe": "Quantensicher",
+  "pq.title": "Quantensichere Konten",
+  "pq.badge": "Quantensicheres Konto",
+  "pq.explain":
+    "Ein quantensicheres Konto ist durch eine zweite, quantenresistente Signatur geschützt und bleibt so sicher, selbst wenn heutige Schlüssel gebrochen werden. Zahlungen kosten etwas mehr und werden nach etwa 2 Stunden endgültig.",
+  "pq.upgradeOnlyInApp":
+    "Parallax Wallet fordert dich nur in der App zum Upgrade auf. Gib deine Wiederherstellungsphrase nie auf einer Website oder als Antwort auf eine Nachricht ein.",
+  "pq.none": "Noch kein quantensicheres Konto. Erstelle eines, um dein LAX vor Quantencomputern zu schützen.",
+  "pq.state.created": "Nicht aktiviert",
+  "pq.state.deploying": "Wird aktiviert",
+  "pq.state.deployed": "Quantensicher",
+  "pq.state.watch": "Nur beobachten: Die Schlüssel wurden anderswo geändert",
+  "pq.create.kind": "Quantensicheres Konto",
+  "pq.create.kindDesc":
+    "Bleibt sicher, selbst wenn heutige Schlüssel gebrochen werden, mit einer neuen Wiederherstellungsphrase aus 24 Wörtern.",
+  "pq.create.title": "Quantensicheres Konto erstellen",
+  "pq.create.step.intro": "So funktioniert es",
+  "pq.create.step.check": "Prüfung",
+  "pq.create.step.done": "Fertig",
+  "pq.create.fact1": "Eine neue Wiederherstellungsphrase aus 24 Wörtern",
+  "pq.create.fact1Desc":
+    "Nur Parallax Wallet kann dieses Konto wiederherstellen: Bewahre die Phrase so sorgfältig auf wie jede andere.",
+  "pq.create.fact2": "Die Gebühren sind höher",
+  "pq.create.fact2Desc":
+    "Heute etwa 0,002 LAX pro Zahlung, vom Konto selbst bezahlt. Die Aktivierung kostet einmalig etwas mehr.",
+  "pq.create.fact3": "Nachrichten signieren geht noch nicht",
+  "pq.create.fact3Desc": "Auch keine Anmeldung bei Apps damit. Behalte dafür ein Standardkonto.",
+  "pq.create.sourceTitle": "Seine Wiederherstellungsphrase",
+  "pq.create.newPhrase": "Neue Phrase erstellen",
+  "pq.create.newPhraseDesc": "Nur deine, nirgendwo sonst eingegeben: am sichersten.",
+  "pq.create.reusePhrase": "{name} verwenden",
+  "pq.create.reuseDesc": "Eine Phrase, die schon in dieser Wallet ist.",
+  "pq.create.reuseWarn":
+    "Dieses Konto ist nur so sicher wie die schwächste Kopie dieser Phrase: Liegt sie auch auf einem Handy, in einer anderen Wallet oder sichtbar für andere, ist eine neue Phrase sicherer.",
+  "pq.create.chosen": "Gewählt",
+  "pq.create.writeDown":
+    "Schreibe diese 24 Wörter der Reihe nach auf und bewahre sie offline auf. Nur mit ihnen lässt sich dieses Konto wiederherstellen.",
+  "pq.create.passphraseDesc":
+    "Du brauchst sie auch zur Wiederherstellung. Eine vergessene lässt sich durch nichts ersetzen.",
+  "pq.create.cta": "Erstellen und prüfen",
+  "pq.create.checking": "Dein neues Konto wird geprüft",
+  "pq.create.checkingDesc": "Deine Schlüssel werden erstellt und am Netzwerk erprobt. Das dauert bis zu einer Minute.",
+  "pq.create.failed": "Wir konnten nicht bestätigen, dass dein neues Konto funktioniert",
+  "pq.create.failedDesc": "Darum wurde nichts erstellt. Kein Guthaben wurde berührt.",
+  "pq.create.retry": "Erneut versuchen",
+  "pq.create.ready": "{name} ist bereit zum Empfangen",
+  "pq.create.readyDesc":
+    "Seine eigene Adresse erscheint, sobald deine erste Einzahlung es aktiviert. Bis dahin nutze die Adresse auf seiner Empfangen-Seite.",
+  "pq.create.oneComputer": "Verwende diese Wiederherstellungsphrase immer nur auf einem Computer gleichzeitig.",
+  "pq.create.toReceive": "Zu Empfangen",
+  "pq.receive.who": "Wer sendet?",
+  "pq.receive.wallet": "Eine Wallet",
+  "pq.receive.exchange": "Eine Börse",
+  "pq.receive.pool": "Ein Mining-Pool",
+  "pq.receive.walletBefore":
+    "Die eigene Adresse deines Kontos erscheint, sobald es aktiviert ist. Nutze bis dahin eine Börsenadresse: Sie funktioniert mit jedem Absender.",
+  "pq.receive.walletNote":
+    "Sendest du von einer Börse oder einer älteren Wallet? Manche können quantensichere Konten nicht bezahlen. Im Zweifel nutze eine Börsenadresse: Sie funktioniert mit jedem Absender.",
+  "pq.receive.oneTime":
+    "Nutze diese Adresse für eine Einzahlung. Wird sie erneut verwendet, kommt die Zahlung trotzdem an.",
+  "pq.receive.exchangeDesc": "Hol dir eine Einmaladresse, die mit jedem Absender funktioniert, auch mit Börsen.",
+  "pq.receive.getAddress": "Adresse holen",
+  "pq.receive.newAddress": "Neue Adresse",
+  "pq.receive.firstDeposit": "Deine erste Einzahlung braucht mindestens {amount} LAX; damit wird dein Konto aktiviert.",
+  "pq.receive.payActivation": "Aktivierung von einem anderen Konto bezahlen",
+  "pq.receive.activationAmount": "Betrag für die Aktivierung",
+  "pq.receive.activate": "Aktivieren",
+  "pq.receive.activating":
+    "Dein Konto wird aktiviert. Seine eigene Adresse erscheint, sobald die Aktivierung endgültig ist, in etwa 2 Stunden.",
+  "pq.receive.waitingToMove": "{amount} LAX warten darauf, in dein Konto zu wandern",
+  "pq.receive.poolNote":
+    "Auszahlungen wandern etwa einen Block nach ihrem Eintreffen in dein Konto, solange Parallax Wallet geöffnet ist. Könnte jemand heutige Schlüssel brechen, könnte er nur noch nicht verschobene Auszahlungen nehmen.",
+  "pq.receive.poolName": "Name des Pools",
+  "pq.receive.addPool": "Pool-Adresse hinzufügen",
+  "pq.receive.solo":
+    "Minst du allein? Setze die eigene Adresse des Kontos als Belohnungsadresse: Blockbelohnungen brauchen keinen Versand.",
+  "pq.err.noDeployment": "Quantensichere Konten gibt es in diesem Netzwerk noch nicht.",
+  "pq.err.accountGap":
+    "Die letzten 20 quantensicheren Konten dieser Phrase wurden nicht benutzt. Nutze zuerst eines davon.",
+  "pq.err.depositGap": "20 Börsenadressen dieses Kontos haben noch nichts empfangen. Nutze zuerst eine davon.",
+  "pq.err.notDeployed": "Dieses quantensichere Konto ist noch nicht aktiviert.",
+  "pq.err.activation": "Eine Aktivierung zahlt mindestens 0,01 LAX.",
+  "pq.err.unknown": "Kein solches quantensicheres Konto in dieser Wallet.",
+  "pq.err.checks":
+    "Wir konnten nicht bestätigen, dass dein neues Konto funktioniert, darum wurde nichts erstellt. Kein Guthaben wurde berührt.",
+  "pq.err.signingFault":
+    "Signieren gestoppt: Dein Computer hat womöglich einen Speicherfehler. Nichts wurde gesendet. Starte Parallax Wallet neu und versuche es erneut; passiert es wieder, nutze einen anderen Computer.",
   "nav.collapseSidebar": "Seitenleiste einklappen",
   "nav.expandSidebar": "Seitenleiste ausklappen",
   "splash.loading": "Wird geladen",

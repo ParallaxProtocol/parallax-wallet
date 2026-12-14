@@ -366,7 +366,7 @@ function CreateIntro({
 }
 
 /** Fact is one point of CreateIntro: what happens, and what it means, read rather than chosen. */
-function Fact({ icon: Icon, title, desc }: { icon: typeof Lock; title: string; desc: string }) {
+export function Fact({ icon: Icon, title, desc }: { icon: typeof Lock; title: string; desc: string }) {
   return (
     <motion.li variants={STAGGER.item} className="flex items-start gap-3.5">
       <Icon className="mt-0.5 size-4 shrink-0 text-brand" strokeWidth={1.75} />
@@ -384,7 +384,7 @@ function Fact({ icon: Icon, title, desc }: { icon: typeof Lock; title: string; d
  * mistyped one, so it is worth typing twice. It reports it once both
  * agree, else "".
  */
-function PassphraseRows({ onChange }: { onChange: (passphrase: string) => void }) {
+export function PassphraseRows({ onChange }: { onChange: (passphrase: string) => void }) {
   const t = useT();
   const [a, setA] = useState("");
   const [b, setB] = useState("");

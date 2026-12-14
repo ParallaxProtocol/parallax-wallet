@@ -5,6 +5,92 @@ const es: Dict = {
   "nav.wallet": "Billetera",
   "nav.settings": "Configuración",
   "common.technicalDetails": "Detalles técnicos",
+  "nav.quantumSafe": "A prueba de cuántica",
+  "pq.title": "Cuentas a prueba de cuántica",
+  "pq.badge": "Cuenta a prueba de cuántica",
+  "pq.explain":
+    "Una cuenta a prueba de cuántica está protegida por una segunda firma resistente a la computación cuántica, así que sigue segura aunque las claves actuales se rompan. Los pagos cuestan un poco más y tardan unas 2 horas en ser definitivos.",
+  "pq.upgradeOnlyInApp":
+    "Parallax Wallet solo te pide actualizar dentro de la app. Nunca escribas tu frase de recuperación en un sitio web ni en respuesta a un mensaje.",
+  "pq.none":
+    "Todavía no hay cuentas a prueba de cuántica. Crea una para proteger tus LAX de las computadoras cuánticas.",
+  "pq.state.created": "Sin activar",
+  "pq.state.deploying": "Activando",
+  "pq.state.deployed": "A prueba de cuántica",
+  "pq.state.watch": "Solo lectura: sus claves se cambiaron en otro lugar",
+  "pq.create.kind": "Cuenta a prueba de cuántica",
+  "pq.create.kindDesc":
+    "Sigue segura aunque las claves actuales se rompan, con una nueva frase de recuperación de 24 palabras.",
+  "pq.create.title": "Crear una cuenta a prueba de cuántica",
+  "pq.create.step.intro": "Cómo funciona",
+  "pq.create.step.check": "Comprobación",
+  "pq.create.step.done": "Listo",
+  "pq.create.fact1": "Una nueva frase de recuperación de 24 palabras",
+  "pq.create.fact1Desc":
+    "Solo Parallax Wallet puede restaurar esta cuenta: guarda la frase con el mismo cuidado que cualquier otra.",
+  "pq.create.fact2": "Las comisiones son más altas",
+  "pq.create.fact2Desc":
+    "Hoy, unos 0,002 LAX por pago, que paga la propia cuenta. Activarla cuesta un poco más, una sola vez.",
+  "pq.create.fact3": "Aún no se pueden firmar mensajes",
+  "pq.create.fact3Desc": "Tampoco iniciar sesión en apps con ella. Conserva una cuenta estándar para eso.",
+  "pq.create.sourceTitle": "Su frase de recuperación",
+  "pq.create.newPhrase": "Crear una frase nueva",
+  "pq.create.newPhraseDesc": "Solo tuya, nunca escrita en otro lugar: la más segura.",
+  "pq.create.reusePhrase": "Usar {name}",
+  "pq.create.reuseDesc": "Una frase que ya está en esta billetera.",
+  "pq.create.reuseWarn":
+    "Esta cuenta solo será tan segura como la copia más débil de esa frase: si también está en un teléfono, en otra billetera o escrita donde otros puedan verla, una frase nueva es más segura.",
+  "pq.create.chosen": "Elegida",
+  "pq.create.writeDown":
+    "Anota estas 24 palabras en orden y guárdalas sin conexión. Son la única forma de restaurar esta cuenta.",
+  "pq.create.passphraseDesc": "También la necesitarás para restaurar la cuenta. Nada puede recuperar una olvidada.",
+  "pq.create.cta": "Crear y comprobar",
+  "pq.create.checking": "Comprobando que tu nueva cuenta funciona",
+  "pq.create.checkingDesc": "Creando tus claves y probándolas con la red. Tarda hasta un minuto.",
+  "pq.create.failed": "No pudimos confirmar que tu nueva cuenta funciona",
+  "pq.create.failedDesc": "Así que no se creó nada. No se tocaron fondos.",
+  "pq.create.retry": "Intentar de nuevo",
+  "pq.create.ready": "{name} está lista para recibir",
+  "pq.create.readyDesc":
+    "Su propia dirección aparece cuando tu primer depósito la activa. Hasta entonces, usa la dirección de su página Recibir.",
+  "pq.create.oneComputer": "Usa esta frase de recuperación en una sola computadora a la vez.",
+  "pq.create.toReceive": "Ir a Recibir",
+  "pq.receive.who": "¿Quién envía?",
+  "pq.receive.wallet": "Una billetera",
+  "pq.receive.exchange": "Un exchange",
+  "pq.receive.pool": "Un pool de minería",
+  "pq.receive.walletBefore":
+    "La dirección propia de tu cuenta aparece cuando se activa. Por ahora, usa una dirección de exchange: funciona con cualquier remitente.",
+  "pq.receive.walletNote":
+    "¿Envías desde un exchange o una billetera antigua? Algunos no pueden pagar a cuentas a prueba de cuántica. Si no estás seguro, usa una dirección de exchange: funciona con cualquier remitente.",
+  "pq.receive.oneTime": "Usa esta dirección para un solo depósito. Si se vuelve a usar, el pago igual llega.",
+  "pq.receive.exchangeDesc":
+    "Obtén una dirección de un solo uso que funciona con cualquier remitente, incluidos los exchanges.",
+  "pq.receive.getAddress": "Obtener una dirección",
+  "pq.receive.newAddress": "Nueva dirección",
+  "pq.receive.firstDeposit": "Tu primer depósito necesita al menos {amount} LAX, que pagan la activación de tu cuenta.",
+  "pq.receive.payActivation": "Pagar la activación desde otra cuenta",
+  "pq.receive.activationAmount": "Monto para activar",
+  "pq.receive.activate": "Activar",
+  "pq.receive.activating":
+    "Activando tu cuenta. Su dirección propia aparece cuando la activación sea definitiva, en unas 2 horas.",
+  "pq.receive.waitingToMove": "{amount} LAX esperando pasar a tu cuenta",
+  "pq.receive.poolNote":
+    "Los pagos pasan a tu cuenta alrededor de un bloque después de llegar, mientras Parallax Wallet está abierta. Si alguien pudiera romper las claves actuales, solo podría llevarse los pagos aún no movidos.",
+  "pq.receive.poolName": "Nombre del pool",
+  "pq.receive.addPool": "Agregar dirección de pool",
+  "pq.receive.solo":
+    "¿Minas por tu cuenta? Pon la dirección propia de la cuenta como dirección de recompensa: las recompensas no necesitan ningún envío.",
+  "pq.err.noDeployment": "Las cuentas a prueba de cuántica aún no están disponibles en esta red.",
+  "pq.err.accountGap":
+    "Las últimas 20 cuentas a prueba de cuántica de esta frase no se han usado. Usa una de ellas primero.",
+  "pq.err.depositGap": "20 direcciones de exchange de esta cuenta aún no han recibido nada. Usa una de ellas primero.",
+  "pq.err.notDeployed": "Esta cuenta a prueba de cuántica aún no está activada.",
+  "pq.err.activation": "Una activación paga al menos 0,01 LAX.",
+  "pq.err.unknown": "No existe esa cuenta a prueba de cuántica en esta billetera.",
+  "pq.err.checks": "No pudimos confirmar que tu nueva cuenta funciona, así que no se creó nada. No se tocaron fondos.",
+  "pq.err.signingFault":
+    "Se detuvo la firma: tu computadora podría tener una falla de memoria. No se envió nada. Reinicia Parallax Wallet e inténtalo de nuevo; si vuelve a pasar, usa otra computadora.",
   "nav.collapseSidebar": "Contraer barra lateral",
   "nav.expandSidebar": "Expandir barra lateral",
   "splash.loading": "Cargando",

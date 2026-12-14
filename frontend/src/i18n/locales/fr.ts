@@ -5,6 +5,96 @@ const fr: Dict = {
   "nav.wallet": "Portefeuille",
   "nav.settings": "Paramètres",
   "common.technicalDetails": "Détails techniques",
+  "nav.quantumSafe": "Résistant au quantique",
+  "pq.title": "Comptes résistants au quantique",
+  "pq.badge": "Compte résistant au quantique",
+  "pq.explain":
+    "Un compte résistant au quantique est protégé par une seconde signature, résistante au quantique : il reste sûr même si les clés d'aujourd'hui sont cassées. Les paiements coûtent un peu plus et deviennent définitifs en 2 heures environ.",
+  "pq.upgradeOnlyInApp":
+    "Parallax Wallet ne vous demande de passer à niveau que dans l'appli. Ne saisissez jamais votre phrase de récupération sur un site web ni en réponse à un message.",
+  "pq.none":
+    "Aucun compte résistant au quantique pour l'instant. Créez-en un pour protéger vos LAX des ordinateurs quantiques.",
+  "pq.state.created": "Non activé",
+  "pq.state.deploying": "Activation",
+  "pq.state.deployed": "Résistant au quantique",
+  "pq.state.watch": "Lecture seule : ses clés ont été changées ailleurs",
+  "pq.create.kind": "Compte résistant au quantique",
+  "pq.create.kindDesc":
+    "Reste sûr même si les clés d'aujourd'hui sont cassées, avec une nouvelle phrase de récupération de 24 mots.",
+  "pq.create.title": "Créer un compte résistant au quantique",
+  "pq.create.step.intro": "Fonctionnement",
+  "pq.create.step.check": "Vérification",
+  "pq.create.step.done": "Terminé",
+  "pq.create.fact1": "Une nouvelle phrase de récupération de 24 mots",
+  "pq.create.fact1Desc":
+    "Seul Parallax Wallet peut restaurer ce compte : gardez la phrase aussi soigneusement que toute autre.",
+  "pq.create.fact2": "Les frais sont plus élevés",
+  "pq.create.fact2Desc":
+    "Environ 0,002 LAX par paiement aujourd'hui, payés par le compte lui-même. L'activer coûte un peu plus, une seule fois.",
+  "pq.create.fact3": "La signature de messages n'est pas encore prise en charge",
+  "pq.create.fact3Desc": "Ni se connecter à des applis avec. Gardez un compte standard pour cela.",
+  "pq.create.sourceTitle": "Sa phrase de récupération",
+  "pq.create.newPhrase": "Créer une nouvelle phrase",
+  "pq.create.newPhraseDesc": "À vous seul, jamais saisie ailleurs : la plus sûre.",
+  "pq.create.reusePhrase": "Utiliser {name}",
+  "pq.create.reuseDesc": "Une phrase déjà dans ce portefeuille.",
+  "pq.create.reuseWarn":
+    "Ce compte ne sera pas plus sûr que la copie la plus faible de cette phrase : si elle est aussi sur un téléphone, dans un autre portefeuille ou notée à la vue d'autres, une nouvelle phrase est plus sûre.",
+  "pq.create.chosen": "Choisie",
+  "pq.create.writeDown":
+    "Notez ces 24 mots dans l'ordre et gardez-les hors ligne. Ils sont le seul moyen de restaurer ce compte.",
+  "pq.create.passphraseDesc":
+    "Il vous la faudra aussi pour restaurer le compte. Rien ne peut retrouver une phrase secrète oubliée.",
+  "pq.create.cta": "Créer et vérifier",
+  "pq.create.checking": "Vérification du bon fonctionnement du compte",
+  "pq.create.checkingDesc": "Création de vos clés et essai sur le réseau. Cela prend jusqu'à une minute.",
+  "pq.create.failed": "Impossible de confirmer que le nouveau compte fonctionne",
+  "pq.create.failedDesc": "Rien n'a donc été créé. Aucun fonds n'a été touché.",
+  "pq.create.retry": "Réessayer",
+  "pq.create.ready": "{name} est prêt à recevoir",
+  "pq.create.readyDesc":
+    "Son adresse propre apparaît une fois que votre premier dépôt l'active. D'ici là, utilisez l'adresse de sa page Recevoir.",
+  "pq.create.oneComputer": "Utilisez cette phrase de récupération sur un seul ordinateur à la fois.",
+  "pq.create.toReceive": "Aller à Recevoir",
+  "pq.receive.who": "Qui envoie ?",
+  "pq.receive.wallet": "Un portefeuille",
+  "pq.receive.exchange": "Une plateforme d'échange",
+  "pq.receive.pool": "Un pool de minage",
+  "pq.receive.walletBefore":
+    "L'adresse propre du compte apparaît une fois activé. Pour l'instant, utilisez une adresse d'échange : elle fonctionne avec tout expéditeur.",
+  "pq.receive.walletNote":
+    "Vous envoyez depuis une plateforme ou un ancien portefeuille ? Certains ne peuvent pas payer les comptes résistants au quantique. En cas de doute, utilisez une adresse d'échange : elle fonctionne avec tout expéditeur.",
+  "pq.receive.oneTime":
+    "Utilisez cette adresse pour un seul dépôt. Si elle est réutilisée, le paiement arrive quand même.",
+  "pq.receive.exchangeDesc":
+    "Obtenez une adresse à usage unique qui fonctionne avec tout expéditeur, plateformes comprises.",
+  "pq.receive.getAddress": "Obtenir une adresse",
+  "pq.receive.newAddress": "Nouvelle adresse",
+  "pq.receive.firstDeposit":
+    "Votre premier dépôt doit être d'au moins {amount} LAX, qui paient l'activation du compte.",
+  "pq.receive.payActivation": "Payer l'activation depuis un autre compte",
+  "pq.receive.activationAmount": "Montant d'activation",
+  "pq.receive.activate": "Activer",
+  "pq.receive.activating":
+    "Activation en cours. L'adresse propre du compte apparaît une fois l'activation définitive, dans 2 heures environ.",
+  "pq.receive.waitingToMove": "{amount} LAX en attente de transfert vers votre compte",
+  "pq.receive.poolNote":
+    "Les paiements passent sur votre compte environ un bloc après leur arrivée, tant que Parallax Wallet est ouvert. Si quelqu'un pouvait casser les clés d'aujourd'hui, il ne pourrait prendre que les paiements pas encore transférés.",
+  "pq.receive.poolName": "Nom du pool",
+  "pq.receive.addPool": "Ajouter une adresse de pool",
+  "pq.receive.solo":
+    "Vous minez en solo ? Indiquez l'adresse propre du compte comme adresse de récompense : les récompenses n'ont besoin d'aucun envoi.",
+  "pq.err.noDeployment": "Les comptes résistants au quantique ne sont pas encore disponibles sur ce réseau.",
+  "pq.err.accountGap":
+    "Les 20 derniers comptes résistants au quantique de cette phrase n'ont pas servi. Utilisez-en un d'abord.",
+  "pq.err.depositGap": "20 adresses d'échange de ce compte n'ont encore rien reçu. Utilisez-en une d'abord.",
+  "pq.err.notDeployed": "Ce compte résistant au quantique n'est pas encore activé.",
+  "pq.err.activation": "Une activation paie au moins 0,01 LAX.",
+  "pq.err.unknown": "Aucun compte résistant au quantique de ce type dans ce portefeuille.",
+  "pq.err.checks":
+    "Impossible de confirmer que le nouveau compte fonctionne : rien n'a été créé. Aucun fonds n'a été touché.",
+  "pq.err.signingFault":
+    "Signature arrêtée : votre ordinateur a peut-être un défaut de mémoire. Rien n'a été envoyé. Redémarrez Parallax Wallet et réessayez ; si cela se reproduit, utilisez un autre ordinateur.",
   "nav.collapseSidebar": "Réduire la barre latérale",
   "nav.expandSidebar": "Déployer la barre latérale",
   "splash.loading": "Chargement",

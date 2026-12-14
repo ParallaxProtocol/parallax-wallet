@@ -160,6 +160,7 @@ export default function Sidebar() {
               />
               <NavItem to="/receive" icon={ArrowDownLeft} label={t("nav.receive")} disabled={noAccount} />
               <NavItem to="/history" icon={History} label={t("nav.history")} disabled={noAccount} />
+              <NavItem to="/quantum-safe" icon={ShieldCheck} label={t("nav.quantumSafe")} />
               <GroupSeparator />
               <NavItem to="/contacts" icon={BookUser} label={t("nav.contacts")} />
               {/* Takes a transaction signed offline for any watch-only account */}

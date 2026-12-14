@@ -83,9 +83,18 @@ function pickPositions(count: number, n: number): number[] {
  * the phrase was written down, and in order. It reports when all three
  * match.
  */
-export function PhraseQuiz({ words, onValid }: { words: string[]; onValid: (ok: boolean) => void }) {
+export function PhraseQuiz({
+  words,
+  onValid,
+  count = 3,
+}: {
+  words: string[];
+  onValid: (ok: boolean) => void;
+  /** How many words are typed back. */
+  count?: number;
+}) {
   const t = useT();
-  const positions = useMemo(() => pickPositions(words.length, 3), [words]);
+  const positions = useMemo(() => pickPositions(words.length, count), [words, count]);
   const [answers, setAnswers] = useState<string[]>(() => positions.map(() => ""));
   useHiddenFromCapture();
   const right = positions.map((p, i) => answers[i].trim().toLowerCase() === words[p]);
