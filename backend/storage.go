@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/ParallaxProtocol/parallax/v2/logging"
@@ -52,6 +53,40 @@ var walletFiles = []string{
 	// Each one's previous version (sealed.go)
 	vaultFileName + ".1", sealedMeta + ".1", sealedRequests + ".1", sealedSigned + ".1", sealedPending + ".1",
 	"wallet.json", "requests.json", "signed.json",
+}
+
+// leftovers are the files a wallet file leaves beside it: the damaged
+// versions setAside kept for recovery by hand (name.damaged-<time>), which
+// hold what the file did (a damaged vault, the encrypted recovery
+// phrases), and the temporary files of writes cut short (.name.tmp*).
+// Wiping the wallet deletes both; moving it carries the damaged copies
+// along and leaves the temporary ones out.
+func leftovers(dir string) (damaged, temp []string, err error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil, nil
+		}
+		return nil, nil, err
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		n := e.Name()
+		for _, f := range walletFiles[1:] {
+			switch {
+			case strings.HasPrefix(n, f+".damaged-"):
+				damaged = append(damaged, n)
+			case strings.HasPrefix(n, "."+f+".tmp"), n == f+".tmp":
+				temp = append(temp, n)
+			default:
+				continue
+			}
+			break
+		}
+	}
+	return damaged, temp, nil
 }
 
 // StorageProgress is a move's progress, for the frontend's
@@ -418,12 +453,17 @@ func (w *Wallet) CopyTo(chosen string) (string, error) {
 	if err := os.MkdirAll(dest, 0o700); err != nil {
 		return "", err
 	}
+	damaged, _, err := leftovers(src)
+	if err != nil {
+		return "", err
+	}
+	names := append(walletFiles[:len(walletFiles):len(walletFiles)], damaged...)
 	undo := func() {
-		for _, name := range walletFiles {
+		for _, name := range names {
 			_ = os.RemoveAll(filepath.Join(dest, name))
 		}
 	}
-	for _, name := range walletFiles {
+	for _, name := range names {
 		from := filepath.Join(src, name)
 		if _, err := os.Lstat(from); os.IsNotExist(err) {
 			continue
@@ -480,7 +520,23 @@ func FinishWalletMove(cfg *ConfigStore) {
 		_ = cfg.Save(g)
 		return
 	}
-	for _, name := range walletFiles {
+	damaged, temp, err := leftovers(from)
+	if err != nil {
+		logging.Warn("Kept the wallet's old files: its folder can't be read", "from", from, "err", err)
+		return
+	}
+	copied := append(walletFiles[:len(walletFiles):len(walletFiles)], damaged...)
+	// A move an earlier version started copied no damaged copies: they
+	// follow now, rather than stay behind or hold the move up
+	for _, name := range damaged {
+		if _, err := os.Lstat(filepath.Join(to, name)); os.IsNotExist(err) {
+			if err := copyTree(filepath.Join(from, name), filepath.Join(to, name), nil); err != nil {
+				logging.Warn("Kept the wallet's old files: a damaged copy didn't copy", "from", from, "err", err)
+				return
+			}
+		}
+	}
+	for _, name := range copied {
 		if _, err := os.Lstat(filepath.Join(from, name)); os.IsNotExist(err) {
 			continue
 		}
@@ -489,7 +545,7 @@ func FinishWalletMove(cfg *ConfigStore) {
 			return
 		}
 	}
-	for _, name := range walletFiles {
+	for _, name := range append(copied, temp...) {
 		if err := os.RemoveAll(filepath.Join(from, name)); err != nil {
 			logging.Warn("Failed to remove the wallet's old files", "path", filepath.Join(from, name), "err", err)
 			return
@@ -533,7 +589,11 @@ func (w *Wallet) Wipe(password string) error {
 				}
 			}
 		}
-		for _, name := range walletFiles[1:] {
+		damaged, temp, err := leftovers(dir)
+		if err != nil {
+			return err
+		}
+		for _, name := range append(append(walletFiles[1:len(walletFiles):len(walletFiles)], damaged...), temp...) {
 			if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
 				return err
 			}

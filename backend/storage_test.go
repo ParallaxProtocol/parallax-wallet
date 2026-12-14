@@ -277,3 +277,103 @@ func TestMoveDataDirUndoneIfTheDevChainCantFollow(t *testing.T) {
 		t.Errorf("the other folder = %q, %v", b, err)
 	}
 }
+
+// plantLeftovers puts what damaged files and cut-short writes leave in a
+// wallet's folder (B1), and a file of the app's own that must survive.
+func plantLeftovers(t *testing.T, dir string) (damaged, temp []string) {
+	t.Helper()
+	damaged = []string{vaultFileName + ".damaged-1765000000", sealedMeta + ".damaged-1765000001"}
+	temp = []string{"." + vaultFileName + ".tmp123456", sealedPending + ".tmp"}
+	for _, n := range append(append([]string{}, damaged...), temp...) {
+		writeFile(t, filepath.Join(dir, n), "encrypted phrases, say")
+	}
+	writeFile(t, filepath.Join(dir, "gui.json"), "{}")
+	writeFile(t, filepath.Join(dir, "notes.damaged-1"), "not the wallet's")
+	return damaged, temp
+}
+
+func TestWipeRemovesLeftovers(t *testing.T) {
+	w, dir := newTestWallet(t)
+	if _, err := w.Create("Savings", testPassword); err != nil {
+		t.Fatal(err)
+	}
+	damaged, temp := plantLeftovers(t, dir)
+	if err := w.Wipe(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range append(damaged, temp...) {
+		if _, err := os.Stat(filepath.Join(dir, n)); !os.IsNotExist(err) {
+			t.Errorf("Wipe left %s", n)
+		}
+	}
+	for _, n := range []string{"gui.json", "notes.damaged-1"} {
+		if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
+			t.Errorf("Wipe removed %s, which isn't the wallet's: %v", n, err)
+		}
+	}
+}
+
+func TestMoveCarriesDamagedCopiesAndDropsTemp(t *testing.T) {
+	w, dir := newTestWallet(t)
+	if _, err := w.Create("Savings", testPassword); err != nil {
+		t.Fatal(err)
+	}
+	damaged, temp := plantLeftovers(t, dir)
+	cfg, err := LoadConfigStore(filepath.Join(dir, "gui.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest, err := w.CopyTo(filepath.Join(t.TempDir(), "wallet"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range damaged {
+		if _, err := os.Stat(filepath.Join(dest, n)); err != nil {
+			t.Errorf("damaged copy %s didn't move: %v", n, err)
+		}
+	}
+	for _, n := range temp {
+		if _, err := os.Stat(filepath.Join(dest, n)); !os.IsNotExist(err) {
+			t.Errorf("temporary file %s moved", n)
+		}
+	}
+	g := cfg.Get()
+	g.WalletDir, g.WalletMovedFrom = dest, dir
+	if err := cfg.Save(g); err != nil {
+		t.Fatal(err)
+	}
+	FinishWalletMove(cfg)
+	if cfg.Get().WalletMovedFrom != "" {
+		t.Fatal("move didn't finish")
+	}
+	for _, n := range append(damaged, temp...) {
+		if _, err := os.Stat(filepath.Join(dir, n)); !os.IsNotExist(err) {
+			t.Errorf("%s left in the old folder", n)
+		}
+	}
+}
+
+// A move an earlier version started, which copied no damaged copies,
+// still finishes, and they follow.
+func TestFinishMoveFromOlderVersion(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(from, sealedMeta), "meta")
+	writeFile(t, filepath.Join(to, sealedMeta), "meta")
+	writeFile(t, filepath.Join(from, vaultFileName+".damaged-5"), "old vault")
+	cfg, err := LoadConfigStore(filepath.Join(t.TempDir(), "gui.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := cfg.Get()
+	g.WalletDir, g.WalletMovedFrom = to, from
+	if err := cfg.Save(g); err != nil {
+		t.Fatal(err)
+	}
+	FinishWalletMove(cfg)
+	if b, err := os.ReadFile(filepath.Join(to, vaultFileName+".damaged-5")); err != nil || string(b) != "old vault" {
+		t.Fatalf("damaged copy didn't follow: %q %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(from, vaultFileName+".damaged-5")); !os.IsNotExist(err) {
+		t.Fatal("damaged copy left behind")
+	}
+}
