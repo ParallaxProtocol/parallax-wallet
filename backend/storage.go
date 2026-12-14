@@ -50,9 +50,10 @@ const (
 // last: one not yet sealed moves, or goes, with the rest.
 var walletFiles = []string{
 	"keystore", vaultFileName, sealedMeta, sealedRequests, sealedSigned, sealedPending, sealedCancels, sealedNotices,
+	sealedPQ, sealedIntents,
 	// Each one's previous version (sealed.go)
 	vaultFileName + ".1", sealedMeta + ".1", sealedRequests + ".1", sealedSigned + ".1", sealedPending + ".1",
-	sealedCancels + ".1", sealedNotices + ".1",
+	sealedCancels + ".1", sealedNotices + ".1", sealedPQ + ".1", sealedIntents + ".1",
 	"wallet.json", "requests.json", "signed.json",
 }
 

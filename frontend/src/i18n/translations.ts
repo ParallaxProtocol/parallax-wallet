@@ -1262,6 +1262,9 @@ export const en: Dict = {
   "wallet.send.findingPeers": "Finding peers…",
   "wallet.send.connectHint": "Sending goes through your node. Connect it to review this send; what you've typed stays.",
   "wallet.err.insufficient": "The balance doesn't cover the amount and the fee.",
+  "wallet.err.seedOwnsPQ":
+    "This recovery phrase owns quantum-safe accounts. It can't be removed while they're in the wallet.",
+  "wallet.err.ownerSeedLength": "A quantum-safe account's new recovery phrase has 24 words.",
   "wallet.err.notices": "The notifications couldn't be kept.",
   "wallet.err.requote":
     "The recipient became a contract since this was prepared. Review the send again: it needs a new fee.",

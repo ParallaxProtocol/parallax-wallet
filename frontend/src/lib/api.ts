@@ -619,6 +619,8 @@ export type SeedInfo = {
   confirmed: boolean;
   hasPassphrase: boolean;
   accounts: number;
+  /** The phrase owns quantum-safe accounts (backend/pqstore.go). */
+  quantumSafe: boolean;
 };
 
 /** A recovery phrase made or shown: its words, its passphrase ("" for none), and the account made with it. */

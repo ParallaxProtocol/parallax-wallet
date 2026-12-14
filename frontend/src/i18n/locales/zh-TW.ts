@@ -1171,6 +1171,8 @@ const zhTW: Dict = {
   "wallet.send.findingPeers": "正在尋找對等節點…",
   "wallet.send.connectHint": "傳送需透過你的節點進行。連線後即可檢查這筆傳送，已輸入的內容會保留。",
   "wallet.err.insufficient": "餘額不足以支付金額與手續費。",
+  "wallet.err.seedOwnsPQ": "此助記詞擁有抗量子帳戶。它們仍在錢包中時無法移除。",
+  "wallet.err.ownerSeedLength": "抗量子帳戶的新助記詞有 24 個單字。",
   "wallet.err.notices": "無法保存通知。",
   "wallet.err.requote": "收款方現在是合約。請重新檢查這筆轉帳：需要新的手續費。",
   "wallet.err.seedExists": "這組助記詞已在錢包中。",

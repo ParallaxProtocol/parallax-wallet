@@ -201,6 +201,9 @@ type Wallet struct {
 	// pendMu guards the sends kept until their block (resubmit.go)
 	pendMu sync.Mutex
 
+	// The quantum-safe accounts' lock and state (pqstore.go)
+	pq pqState
+
 	// damaged names the stores found damaged as the wallet opened, for
 	// the app to tell, until it has (sealed.go)
 	damagedMu sync.Mutex
@@ -353,6 +356,10 @@ func (w *Wallet) open(password string) error {
 	w.mu.Unlock()
 	if err := w.dropPhraseKeyFiles(password); err != nil {
 		logging.Warn("Failed to remove the phrases' accounts' key files", "err", err)
+	}
+	// Which phrases own quantum-safe accounts, for the views to tell
+	if _, err := w.pqAccounts(); err != nil {
+		logging.Warn("Failed to read the quantum-safe accounts", "err", err)
 	}
 	if onOpen != nil {
 		onOpen()

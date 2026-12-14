@@ -1168,6 +1168,8 @@ const zhSG: Dict = {
   "wallet.send.findingPeers": "正在寻找对等节点…",
   "wallet.send.connectHint": "发送需经由您的节点。连接后即可核对此次发送，已填写的内容会保留。",
   "wallet.err.insufficient": "余额不足以支付金额和手续费。",
+  "wallet.err.seedOwnsPQ": "此助记词拥有抗量子账户。它们仍在钱包中时无法移除。",
+  "wallet.err.ownerSeedLength": "抗量子账户的新助记词有 24 个单词。",
   "wallet.err.notices": "无法保存通知。",
   "wallet.err.requote": "收款方现在是合约。请重新检查这笔转账：需要新的手续费。",
   "wallet.err.seedExists": "此助记词已在钱包中。",

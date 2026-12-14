@@ -1269,6 +1269,10 @@ const ptBR: Dict = {
   "wallet.send.connectHint":
     "O envio passa pelo seu nó. Conecte-o para revisar este envio; o que você digitou continua aqui.",
   "wallet.err.insufficient": "O saldo não cobre o valor e a taxa.",
+  "wallet.err.seedOwnsPQ":
+    "Esta frase de recuperação é dona de contas à prova de computação quântica. Ela não pode ser removida enquanto elas estiverem na carteira.",
+  "wallet.err.ownerSeedLength":
+    "A nova frase de recuperação de uma conta à prova de computação quântica tem 24 palavras.",
   "wallet.err.notices": "Não foi possível guardar as notificações.",
   "wallet.err.requote": "O destinatário agora é um contrato. Revise o envio de novo: ele precisa de uma nova taxa.",
   "wallet.err.seedExists": "Esta frase de recuperação já está na carteira.",

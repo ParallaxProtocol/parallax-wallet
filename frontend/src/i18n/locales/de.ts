@@ -1298,6 +1298,9 @@ const de: Dict = {
   "wallet.send.connectHint":
     "Gesendet wird über Ihren Node. Verbinden Sie ihn, um diese Transaktion zu prüfen. Ihre Eingaben bleiben erhalten.",
   "wallet.err.insufficient": "Das Guthaben deckt Betrag und Gebühr nicht.",
+  "wallet.err.seedOwnsPQ":
+    "Diese Wiederherstellungsphrase gehört zu quantensicheren Konten. Sie kann nicht entfernt werden, solange diese in der Wallet sind.",
+  "wallet.err.ownerSeedLength": "Die neue Wiederherstellungsphrase eines quantensicheren Kontos hat 24 Wörter.",
   "wallet.err.notices": "Die Benachrichtigungen konnten nicht gespeichert werden.",
   "wallet.err.requote":
     "Der Empfänger ist inzwischen ein Vertrag. Prüfe die Zahlung erneut: Sie braucht eine neue Gebühr.",

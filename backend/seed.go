@@ -79,6 +79,8 @@ type SeedInfo struct {
 	Confirmed     bool   `json:"confirmed"`
 	HasPassphrase bool   `json:"hasPassphrase"`
 	Accounts      int    `json:"accounts"`
+	// QuantumSafe: the phrase owns quantum-safe accounts (pqstore.go)
+	QuantumSafe bool `json:"quantumSafe"`
 }
 
 // SeedPhrase is a phrase made or shown for its owner: its words, its
@@ -519,13 +521,45 @@ func (w *Wallet) storeSeed(entropy []byte, passphrase string, names []string, pa
 
 	w.mu.Lock()
 	w.meta.Seeds[id] = seedMeta{Name: fmt.Sprintf("Recovery phrase %d", len(v.Seeds)), Confirmed: confirmed, Next: next, Fingerprint: fp}
-	w.meta.Selected = first
+	// An owner phrase comes with no plain account: the selection stays
+	if first != "" {
+		w.meta.Selected = first
+	}
 	err = w.saveMeta()
 	w.mu.Unlock()
 	if err != nil {
 		logging.Warn("Failed to save the wallet's labels", "err", err)
 	}
+	if first == "" {
+		return id, WalletAccount{}, nil
+	}
 	return id, w.accountView(first), nil
+}
+
+// ownerSeedWords is how many words a quantum-safe account's new owner
+// phrase has: 24, 256 bits, the single root of its post-quantum security
+// (spec §6.1).
+const ownerSeedWords = 24
+
+var ErrOwnerSeedLength = errors.New("wallet: a new quantum-safe account's recovery phrase has 24 words")
+
+// storeOwnerSeed keeps a new owner phrase for quantum-safe accounts: 24
+// words, with no plain account derived from it (spec §6.1; implementation
+// plan §5.2). The caller holds w.pq.mu and w.keyMu.
+func (w *Wallet) storeOwnerSeed(mnemonic, passphrase, password string, confirmed bool) (string, error) {
+	if len(strings.Fields(mnemonic)) != ownerSeedWords {
+		return "", ErrOwnerSeedLength
+	}
+	entropy, err := entropyFromWords(mnemonic)
+	if err != nil {
+		return "", err
+	}
+	defer clear(entropy)
+	if passphrase, err = normPassphrase(passphrase); err != nil {
+		return "", err
+	}
+	id, _, err := w.storeSeed(entropy, passphrase, nil, password, confirmed, nil)
+	return id, err
 }
 
 // seedFor returns the vault's phrase with id, once password proves to be
@@ -761,6 +795,19 @@ func (w *Wallet) RemoveSeed(seedID, password string) error {
 	if err := w.requireOpen(); err != nil {
 		return err
 	}
+	// Its quantum-safe accounts' lock first (pqstore.go), held throughout:
+	// none is made from the phrase while it goes
+	w.pq.mu.Lock()
+	defer w.pq.mu.Unlock()
+	store, err := w.loadPQLocked()
+	if err != nil {
+		return err
+	}
+	for _, a := range store.Accounts {
+		if a.SeedID == seedID {
+			return ErrSeedOwnsPQ
+		}
+	}
 	w.keyMu.Lock()
 	defer w.keyMu.Unlock()
 	v, _, i, err := w.seedFor(seedID, password)
@@ -830,6 +877,7 @@ func (w *Wallet) seedInfosLocked(v *vaultFile) []SeedInfo {
 			Confirmed:     m.Confirmed,
 			HasPassphrase: s.Passphrase != nil,
 			Accounts:      counts[s.ID],
+			QuantumSafe:   w.ownsPQ(s.ID),
 		})
 	}
 	return out

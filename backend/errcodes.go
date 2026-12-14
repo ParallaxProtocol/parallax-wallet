@@ -16,6 +16,8 @@ type errorCode struct {
 }
 
 var errorCodes = []errorCode{
+	{ErrSeedOwnsPQ, "wallet.err.seedOwnsPQ"},
+	{ErrOwnerSeedLength, "wallet.err.ownerSeedLength"},
 	{ErrNoticesInvalid, "wallet.err.notices"},
 	{ErrWrongPassword, "wallet.err.wrongPassword"},
 	{ErrLocked, "wallet.err.locked"},

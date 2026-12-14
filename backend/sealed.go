@@ -49,6 +49,8 @@ const (
 	sealedPending  = "pending.sealed"
 	sealedCancels  = "cancels.sealed"
 	sealedNotices  = "notices.sealed"
+	sealedPQ       = "pq.sealed"
+	sealedIntents  = "intents.sealed"
 	sealedContacts = "contacts.sealed"
 	sealedLogKey   = "log-key"
 )

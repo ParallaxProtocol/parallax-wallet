@@ -1272,6 +1272,9 @@ const es: Dict = {
   "wallet.send.connectHint":
     "Los envíos pasan por tu nodo. Conéctalo para revisar este envío; lo que escribiste se conserva.",
   "wallet.err.insufficient": "El saldo no cubre el monto y la comisión.",
+  "wallet.err.seedOwnsPQ":
+    "Esta frase de recuperación es dueña de cuentas a prueba de cuántica. No se puede quitar mientras estén en la billetera.",
+  "wallet.err.ownerSeedLength": "La nueva frase de recuperación de una cuenta a prueba de cuántica tiene 24 palabras.",
   "wallet.err.notices": "No se pudieron guardar las notificaciones.",
   "wallet.err.requote": "El destinatario ahora es un contrato. Revisa el envío de nuevo: necesita una nueva comisión.",
   "wallet.err.seedExists": "Esta frase de recuperación ya está en la billetera.",
