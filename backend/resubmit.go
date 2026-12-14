@@ -6,6 +6,7 @@ package backend
 import (
 	"context"
 	"encoding/hex"
+	"math/big"
 	"path/filepath"
 	"strings"
 	"time"
@@ -36,6 +37,11 @@ type pendingSend struct {
 
 // maxPending bounds the sends kept: far more than an account has waiting.
 const maxPending = 256
+
+// keepDepth is how deep a send's block must be before the send is
+// forgotten: the finality depth (PQ-ACCOUNT-SPEC.md §8.7), since one pool
+// mines most blocks and can replace recent ones.
+const keepDepth = 12
 
 func (w *Wallet) pendingPath() string { return filepath.Join(filepath.Dir(w.dir), sealedPending) }
 
@@ -136,24 +142,45 @@ func (w *Wallet) Resubmit() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	nonces := map[string]uint64{}
+	head, err := ec.BlockNumber(ctx)
+	if err != nil {
+		return
+	}
+	// A send is forgotten only once its block is final, keepDepth deep: a
+	// shallow reorg that took it away finds it still kept (B3)
+	var deep *big.Int
+	if head+1 >= keepDepth {
+		deep = new(big.Int).SetUint64(head + 1 - keepDepth)
+	}
+	type nonces struct{ latest, final uint64 }
+	seen := map[string]nonces{}
 	kept := list[:0]
 	resent := 0
 	for _, p := range list {
 		from := util.HexToAddress(p.From)
-		next, ok := nonces[p.From]
+		n, ok := seen[p.From]
 		if !ok {
-			// The nonce the chain's latest block says comes next
-			if next, err = ec.NonceAt(ctx, from, nil); err != nil {
+			// The nonces the latest block and the newest final one say
+			// come next
+			if n.latest, err = ec.NonceAt(ctx, from, nil); err != nil {
 				kept = append(kept, p)
 				continue
 			}
-			nonces[p.From] = next
+			if deep != nil {
+				if n.final, err = ec.NonceAt(ctx, from, deep); err != nil {
+					kept = append(kept, p)
+					continue
+				}
+			}
+			seen[p.From] = n
 		}
-		if p.Nonce < next {
-			continue // in a block, this send or one that replaced it
+		if p.Nonce < n.final {
+			continue // in a final block, this send or one that replaced it
 		}
 		kept = append(kept, p)
+		if p.Nonce < n.latest {
+			continue // in a block, not yet final: kept, not sent
+		}
 		raw, err := hex.DecodeString(p.Raw)
 		if err != nil {
 			continue

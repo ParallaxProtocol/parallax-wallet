@@ -61,6 +61,8 @@ type NodeController struct {
 	history *historyIndex
 
 	emitter func(NodeEvent)
+	// reorgListener hears of reorgs the history index sees
+	reorgListener func()
 
 	// tor is the Tor switch (tor.go): with it on, the node starts behind
 	// Tor or not at all
@@ -122,6 +124,14 @@ func (n *NodeController) SetEmitter(fn func(NodeEvent)) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.emitter = fn
+}
+
+// SetReorgListener installs what runs when a reorg takes blocks off the
+// chain the node follows (seen by the history index); nil for nothing.
+func (n *NodeController) SetReorgListener(fn func()) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.reorgListener = fn
 }
 
 func (n *NodeController) emit(kind string, payload interface{}) {
@@ -330,6 +340,14 @@ func (n *NodeController) Start(ctx context.Context) (err error) {
 	go n.warnIfLegacyReceipts(parallax)
 
 	if history != nil {
+		history.onReorg = func() {
+			n.mu.RLock()
+			fn := n.reorgListener
+			n.mu.RUnlock()
+			if fn != nil {
+				fn()
+			}
+		}
 		history.start()
 	}
 	n.emit("started", nil)

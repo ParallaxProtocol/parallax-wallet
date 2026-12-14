@@ -112,6 +112,12 @@ func (a *App) startup(ctx context.Context) {
 			go a.wallet.Resubmit()
 		}
 	})
+	// A reorg can take a kept send's block away: it goes out again (B3)
+	a.node.SetReorgListener(func() {
+		if a.wallet != nil {
+			go a.wallet.Resubmit()
+		}
+	})
 
 	// The wallet works with the node stopped: only its balances and sends
 	// need the chain

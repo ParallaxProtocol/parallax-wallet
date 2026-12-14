@@ -259,6 +259,10 @@ type historyIndex struct {
 	quit      chan struct{}
 	done      chan struct{} // closed as run returns
 	closeOnce sync.Once
+
+	// onReorg, set before start, hears of each reorg that takes blocks
+	// off the index, so the wallet can send again what they held.
+	onReorg func()
 }
 
 // openHistoryIndex opens the index kept in dir for the chain bc reads
@@ -466,7 +470,11 @@ func (h *historyIndex) step() (bool, error) {
 	target := historyHead(h.bc)
 	tip := h.Tip()
 	if tip.num > target || rawdb.ReadCanonicalHash(h.chain, tip.num) != tip.hash {
-		return true, h.unwind(target)
+		err := h.unwind(target)
+		if h.onReorg != nil {
+			go h.onReorg()
+		}
+		return true, err
 	}
 	if tip.num == target {
 		return false, nil
