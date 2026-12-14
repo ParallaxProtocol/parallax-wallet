@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  FOUNDRY_PROFILE: ci
+
+jobs:
+  contracts:
+    name: Contracts (Berlin)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.2.3
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache-dependency-path: tools/pqsign/go.sum
+
+      - name: Format
+        run: forge fmt --check
+
+      - name: Tests, opcode gate, worst-case verifier copy
+        run: make test-ci
+
+      - name: Reproducible build
+        run: |
+          forge inspect PQAccount deployedBytecode > /tmp/a1
+          forge clean && forge build
+          forge inspect PQAccount deployedBytecode > /tmp/a2
+          cmp /tmp/a1 /tmp/a2

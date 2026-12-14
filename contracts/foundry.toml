@@ -1,0 +1,42 @@
+[profile.default]
+src = "src"
+out = "out"
+test = "test"
+script = "script"
+libs = ["lib"]
+# Parallax runs Berlin: no PUSH0, BASEFEE, MCOPY or transient storage
+# (PQ-ACCOUNT-SPEC.md §3). CI disassembles every contract to be sure.
+evm_version = "berlin"
+solc_version = "0.8.30"
+optimizer = true
+optimizer_runs = 200
+# execute's eleven arguments need the IR pipeline's stack handling.
+via_ir = true
+bytecode_hash = "none"
+cbor_metadata = false
+ffi = true
+fs_permissions = [{ access = "read", path = "./test/vectors" }, { access = "read", path = "./out" }, { access = "read-write", path = "./deployments" }]
+# Parallax mainnet's block gas limit
+gas_limit = 600000000
+block_gas_limit = 600000000
+
+[fuzz]
+runs = 1000
+seed = "0x2110"
+
+[invariant]
+runs = 256
+depth = 64
+fail_on_revert = false
+
+[profile.ci.fuzz]
+runs = 10000
+
+[profile.ci.invariant]
+runs = 1000
+depth = 128
+
+[fmt]
+line_length = 120
+# Vendored code stays byte for byte as its source published it.
+ignore = ["src/vendor/**/*.sol", "test/utils/SlhDsaWorstCase.sol"]
