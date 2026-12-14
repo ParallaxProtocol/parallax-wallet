@@ -191,7 +191,7 @@ export default function App() {
       <AnimationsOff.Provider value={animationsDisabled}>
         <AvatarStyleContext.Provider value={avatarStyle}>
           <MotionConfig
-            reducedMotion={animationsDisabled ? "always" : "never"}
+            reducedMotion={animationsDisabled ? "always" : "user"}
             transition={animationsDisabled ? { duration: 0 } : undefined}
           >
             {content}
