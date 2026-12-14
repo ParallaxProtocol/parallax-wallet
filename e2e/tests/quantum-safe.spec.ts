@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, call, nodeRunning, goTo, FUNDED, OTHER } from "../fixtures";
 import { openSettings, revealedWords } from "./helpers/accounts";
-import { sendRaw } from "./helpers/wallet";
+import { balance, LAX, sendRaw } from "./helpers/wallet";
 
 // Quantum-safe accounts (PQ-ACCOUNT-SPEC.md; implementation plan §4.3,
 // §4.5): made under a new 24-word phrase after checks against the
@@ -94,4 +94,69 @@ test("makes a quantum-safe account, activates it with a first deposit, and shows
     .first()
     .click();
   await expect(page.getByText(/Some can't pay quantum-safe accounts/)).toBeVisible();
+});
+
+/** An activated quantum-safe account, made through the backend for a test's setup. */
+async function activatedAccount(page: Page): Promise<PQAccount> {
+  await nodeRunning(page);
+  const words = await call<string[]>(page, "PQNewWords");
+  await call(page, "PQCreate", { words: words.join(" "), confirmed: true, name: "Vault" });
+  const [acct] = await accounts(page);
+  const dep = await call<{ address: string }>(page, "PQDepositAddress", acct.id, "onetime", "");
+  await sendRaw(page, FUNDED.address, dep.address, 5n);
+  await call(page, "PQRefresh");
+  await mine(page, 11);
+  await call(page, "PQRefresh");
+  const [done] = await accounts(page);
+  expect(done.state).toBe("deployed");
+  return done;
+}
+
+test("pays from a quantum-safe account, queues while one waits, and cancels", async ({ page }) => {
+  test.setTimeout(240_000);
+  await activatedAccount(page);
+  await page.reload();
+  await goTo(page, "Quantum-safe");
+  await page
+    .getByRole("radio", { name: "Send" })
+    .or(page.getByRole("button", { name: "Send", exact: true }))
+    .first()
+    .click();
+
+  // Blocks held: what's sent waits for one
+  await call(page, "DevSetHold", true);
+  await page.getByLabel("Send to").fill(OTHER.address);
+  await page.getByLabel("Amount").fill("1");
+  await expect(page.getByText(/Network fee: up to .* LAX \(usually about/)).toBeVisible();
+  await expect(page.getByText(/Final after 12 blocks/)).toBeVisible();
+  await page.getByRole("button", { name: "Send", exact: true }).last().click();
+  await expect(page.getByText(/On its way/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Waiting for a block")).toBeVisible();
+
+  // Another, while that one waits: queued, unsigned, removable
+  await page.getByRole("button", { name: "Send another" }).click();
+  await page.getByLabel("Send to").fill(OTHER.address);
+  await page.getByLabel("Amount").fill("2");
+  await expect(page.getByText(/already waiting for a block/)).toBeVisible();
+  await page.getByRole("button", { name: "Add to queue" }).click();
+  await expect(page.getByText("Queued", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Remove from queue" }).click();
+  await expect(page.getByRole("button", { name: "Remove from queue" })).toHaveCount(0);
+
+  // Sped up, then a cancel tried: "Keep waiting" is the default
+  await page.getByRole("button", { name: "Speed up" }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "Try to cancel this payment?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Keep waiting" })).toBeFocused();
+  await page.getByRole("button", { name: "Try to cancel" }).click();
+  await expect(page.getByText("Cancelling")).toBeVisible();
+
+  // Let go: the cancel is sealed, nothing reaches the recipient
+  const before = await balance(page, OTHER.address);
+  await call(page, "DevSetHold", false);
+  await call(page, "PQRefresh");
+  await mine(page, 1); // a new head: the list reads again
+  await expect(page.getByText("Cancelled payment")).toBeVisible();
+  // Only the 1 LAX mine() itself paid: the cancelled payment never arrived
+  expect(await balance(page, OTHER.address)).toBe(before + LAX);
 });

@@ -17,6 +17,7 @@ import { AddressAvatar } from "../../components/ui/AddressAvatar";
 import { PAGE_WIDE } from "../../lib/layout";
 import { STAGGER, useStagger } from "../../lib/motion";
 import { Address } from "../Wallet/common";
+import { PQPayments, PQSend } from "./Send";
 
 const LAX_DECIMALS = 18;
 /** How often the page brings the accounts up to date: deposits swept, activations shown. */
@@ -119,6 +120,7 @@ function StatePill({ state }: { state: PQAccount["state"] }) {
 function AccountCard({ account: a, onChanged }: { account: PQAccount; onChanged: () => void }) {
   const t = useT();
   const [sender, setSender] = useState<Sender>(() => rememberedSender(a.id));
+  const [mode, setMode] = useState<"receive" | "send">("receive");
   const choose = (s: Sender) => {
     setSender(s);
     rememberSender(a.id, s);
@@ -138,26 +140,43 @@ function AccountCard({ account: a, onChanged }: { account: PQAccount; onChanged:
           </div>
           <StatePill state={a.state} />
         </div>
-        <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium">{t("pq.receive.who")}</span>
-          <Segmented<Sender>
+        {a.state === "deployed" && (
+          <Segmented<"receive" | "send">
             options={[
-              { value: "wallet", label: t("pq.receive.wallet") },
-              { value: "exchange", label: t("pq.receive.exchange") },
-              { value: "pool", label: t("pq.receive.pool") },
+              { value: "receive", label: t("nav.receive") },
+              { value: "send", label: t("nav.send") },
             ]}
-            value={sender}
-            onChange={choose}
-            fill
+            value={mode}
+            onChange={setMode}
           />
-        </div>
-        {sender === "wallet" ? (
-          <FromWallet account={a} />
-        ) : sender === "exchange" ? (
-          <FromExchange account={a} onChanged={onChanged} />
-        ) : (
-          <FromPool account={a} onChanged={onChanged} />
         )}
+        {mode === "send" && a.state === "deployed" ? (
+          <PQSend account={a} onSent={onChanged} />
+        ) : (
+          <>
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium">{t("pq.receive.who")}</span>
+              <Segmented<Sender>
+                options={[
+                  { value: "wallet", label: t("pq.receive.wallet") },
+                  { value: "exchange", label: t("pq.receive.exchange") },
+                  { value: "pool", label: t("pq.receive.pool") },
+                ]}
+                value={sender}
+                onChange={choose}
+                fill
+              />
+            </div>
+            {sender === "wallet" ? (
+              <FromWallet account={a} />
+            ) : sender === "exchange" ? (
+              <FromExchange account={a} onChanged={onChanged} />
+            ) : (
+              <FromPool account={a} onChanged={onChanged} />
+            )}
+          </>
+        )}
+        {a.state === "deployed" && <PQPayments account={a} />}
       </div>
     </GlowCard>
   );

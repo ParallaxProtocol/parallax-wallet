@@ -508,6 +508,41 @@ export type PQAccount = {
   deposits: PQDeposit[];
 };
 
+/** What a payment from a quantum-safe account would cost (backend/pqsend.go). */
+export type PQQuote = {
+  maxFeeWei: string;
+  typicalFeeWei: string;
+  topUpWei?: string;
+  maxValueWei: string;
+  balanceWei: string;
+  sufficient: boolean;
+  /** One waits for its block: this goes out with the next. */
+  queued: boolean;
+  /** A cancel isn't final yet: nothing new goes out until it is. */
+  blocked: boolean;
+};
+
+export type PQSendResult = { queued: boolean; nonce: number; hash?: string };
+
+/** One nonce's payment, as sent from a quantum-safe account. */
+export type PQIntent = {
+  nonce: number;
+  state: "pending" | "mined" | "final" | "expired";
+  calls: { to: string; valueWei: string }[];
+  cancel: boolean;
+  cancelling: boolean;
+  success: boolean;
+  block?: number;
+  confirmations: number;
+  maxFeeWei?: string;
+  canSpeedUp: boolean;
+  txHash?: string;
+  reorged: boolean;
+  signed: number;
+};
+
+export type PQQueued = { id: string; to: string; valueWei: string };
+
 /** A notification kept across restarts, sealed with the wallet (backend/notices.go). */
 export type KeptNotice = {
   kind: string;
@@ -1238,6 +1273,12 @@ export const api = {
   pqRefresh: () => call<void>("PQRefresh"),
   pqActivationNeeded: (id: string) => call<string>("PQActivationNeeded", id),
   pqActivateFrom: (id: string, from: string, amountWei: string) => call<SentTx>("PQActivateFrom", id, from, amountWei),
+  pqQuote: (id: string, to: string, valueWei: string) => call<PQQuote>("PQQuote", id, to, valueWei),
+  pqSend: (id: string, to: string, valueWei: string) => call<PQSendResult>("PQSend", id, to, valueWei),
+  pqIntents: (id: string) => call<{ intents: PQIntent[]; queue: PQQueued[] }>("PQIntents", id),
+  pqUnqueue: (id: string, queueId: string) => call<void>("PQUnqueue", id, queueId),
+  pqSpeedUp: (id: string, nonce: number) => call<SentTx>("PQSpeedUp", id, nonce),
+  pqCancel: (id: string, nonce: number) => call<SentTx>("PQCancel", id, nonce),
   walletSaveNotices: (list: KeptNotice[]) => call<void>("WalletSaveNotices", list),
   walletHistory: (q: HistoryQuery) => call<HistoryPage>("WalletHistory", q),
   walletFindTx: (address: string, hash: string) => call<HistoryFind>("WalletFindTx", address, hash),
