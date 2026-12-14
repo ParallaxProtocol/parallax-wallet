@@ -1328,7 +1328,9 @@ export const ActivityRow = memo(function ActivityRow({
           <div className="flex items-center gap-2 font-medium">
             {a.cancel ? t(a.pending ? "wallet.kind.cancelling" : "wallet.kind.cancelled") : t(`wallet.kind.${a.kind}`)}
             {a.failed && <Pill tone="critical">{t("wallet.tx.status.failed")}</Pill>}
-            {!a.pending &&
+            {/* On its way to final; opened, its details say so instead */}
+            {!opened &&
+              !a.pending &&
               !a.failed &&
               a.kind !== "mined" &&
               confirmationsOf(a.block, head) < FINAL_DEPTH &&

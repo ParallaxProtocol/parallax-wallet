@@ -45,7 +45,7 @@ test("recent activity starts empty, then lists a send with its block", async ({ 
   await expect(page.getByRole("link", { name: "See all" })).toHaveCount(0);
 
   await send(page, "2.5");
-  const row = page.getByRole("button", { name: /^Sent\s+Block 1/ });
+  const row = page.getByRole("button", { name: /^Sent\s+(?:Finalizing · \d+ of 12\s+)?Block 1/ });
   await expect(row).toBeVisible();
   await expect(page.getByText("−2.5 LAX")).toBeVisible();
   // The balance follows: the amount and the fee gone
@@ -77,7 +77,7 @@ test("a send waiting for a block shows as pending until it's sealed", async ({ p
   await call(page, "DevSetHold", false);
   await expect(card.getByText(/^Waiting · /)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /^Pending/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Sent\s+Block 1/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Sent\s+(?:Finalizing · \d+ of 12\s+)?Block 1/ })).toBeVisible();
 });
 
 test.describe("with no account yet", () => {
