@@ -5,6 +5,16 @@ const ptBR: Dict = {
   "nav.wallet": "Carteira",
   "nav.settings": "Configurações",
   "common.technicalDetails": "Detalhes técnicos",
+  "pq.send.toExchange": "Envio para uma corretora",
+  "pq.send.toExchangeDesc":
+    "Corretoras costumam não creditar LAX enviados de uma conta de contrato inteligente. O envio passa por um endereço de uso único que paga a corretora com uma transação comum.",
+  "pq.send.knownExchange":
+    "{name} é uma corretora: o envio passa por um endereço de uso único que paga com uma transação comum, para ser creditado.",
+  "pq.send.outboxFee": "Taxa do endereço de uso único: até {amount} LAX",
+  "pq.send.viaOutbox": "Para uma corretora, por um endereço de uso único",
+  "pq.send.exchangePaid": "Pago à corretora",
+  "pq.err.outboxReceived":
+    "Pagamentos a uma corretora passam por um endereço de uso único só a partir de uma conta que você criou.",
   "pq.upgrade.title": "Migrar para resistente à computação quântica",
   "pq.upgrade.step.intro": "Como funciona",
   "pq.upgrade.step.into": "Destino",

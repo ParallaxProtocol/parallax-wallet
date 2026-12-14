@@ -9,7 +9,7 @@ import { Notice } from "../../components/ui/bits";
 import { Panel } from "../../components/ui/Panel";
 import { Pill } from "../../components/ui/Pill";
 import { Tooltip } from "../../components/ui/Tooltip";
-import { Address } from "../Wallet/common";
+import { Address, Checkbox } from "../Wallet/common";
 
 const LAX_DECIMALS = 18;
 const lax = (wei: string | bigint) => formatUnits(wei, LAX_DECIMALS);
@@ -29,6 +29,8 @@ export function PQSend({ account, onSent }: { account: PQAccount; onSent: () => 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<"sent" | "queued" | null>(null);
+  // Exchanges often don't credit LAX from a contract: through an outbox (§8.10)
+  const [toExchange, setToExchange] = useState(false);
 
   const wei = amount ? parseUnits(amount, LAX_DECIMALS) : null;
   const ready = /^0x[0-9a-fA-F]{40}$/.test(to.trim()) && wei !== null && wei > 0n;
@@ -40,7 +42,7 @@ export function PQSend({ account, onSent }: { account: PQAccount; onSent: () => 
     let alive = true;
     const timer = setTimeout(() => {
       api
-        .pqQuote(account.id, to.trim(), wei.toString())
+        .pqQuote(account.id, to.trim(), wei.toString(), toExchange)
         .then((q) => alive && setQuote(q))
         .catch((e) => alive && setQuoteError(walletError(e, t)));
     }, 300);
@@ -48,14 +50,14 @@ export function PQSend({ account, onSent }: { account: PQAccount; onSent: () => 
       alive = false;
       clearTimeout(timer);
     };
-  }, [account.id, to, amount, ready, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [account.id, to, amount, ready, toExchange, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = async () => {
     if (!ready || wei === null || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await api.pqSend(account.id, to.trim(), wei.toString());
+      const res = await api.pqSend(account.id, to.trim(), wei.toString(), toExchange);
       setDone(res.queued ? "queued" : "sent");
       setTo("");
       setAmount("");
@@ -70,7 +72,7 @@ export function PQSend({ account, onSent }: { account: PQAccount; onSent: () => 
   const max = async () => {
     if (!/^0x[0-9a-fA-F]{40}$/.test(to.trim())) return;
     try {
-      const q = await api.pqQuote(account.id, to.trim(), "1");
+      const q = await api.pqQuote(account.id, to.trim(), "1", toExchange);
       setAmount(lax(q.maxValueWei));
     } catch (e) {
       setQuoteError(walletError(e, t));
@@ -120,10 +122,21 @@ export function PQSend({ account, onSent }: { account: PQAccount; onSent: () => 
           </button>
         </Tooltip>
       </div>
+      {quote?.exchange ? (
+        <Notice tone="info">{t("pq.send.knownExchange", { name: quote.exchange })}</Notice>
+      ) : (
+        <Checkbox checked={toExchange} onChange={setToExchange}>
+          <span className="flex flex-col">
+            <span>{t("pq.send.toExchange")}</span>
+            <span className="text-sm text-muted-foreground">{t("pq.send.toExchangeDesc")}</span>
+          </span>
+        </Checkbox>
+      )}
       {quote && (
         <div className="flex flex-col gap-1 text-sm text-muted-foreground">
           <span>{t("pq.send.fee", { max: lax(quote.maxFeeWei), typical: lax(quote.typicalFeeWei) })}</span>
           {quote.topUpWei && <span>{t("pq.send.topUp", { amount: lax(quote.topUpWei) })}</span>}
+          {quote.forwardFeeWei && <span>{t("pq.send.outboxFee", { amount: lax(quote.forwardFeeWei) })}</span>}
           <span>{t("pq.send.timing")}</span>
         </div>
       )}
@@ -241,6 +254,11 @@ function Payment({ account, p, onChanged }: { account: PQAccount; p: PQIntent; o
               : t("pq.payments.amountTo", { amount: lax(total) })}
           </span>
           {p.calls.length === 1 && <Address value={p.calls[0].to} className="truncate text-sm text-muted-foreground" />}
+          {p.calls.some((c) => c.exchange) && (
+            <span className="text-sm text-muted-foreground">
+              {p.calls.every((c) => !c.exchange || c.forwarded) ? t("pq.send.exchangePaid") : t("pq.send.viaOutbox")}
+            </span>
+          )}
         </div>
         <StatusPill p={p} failed={failed} />
       </div>

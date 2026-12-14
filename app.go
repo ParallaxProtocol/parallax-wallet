@@ -897,6 +897,24 @@ func (a *App) PQSend(id, to, valueWei string) (backend.PQSendResult, error) {
 	})
 }
 
+// PQQuoteTo prices a payment, through an exchange outbox when exchange is
+// set or the recipient is a known exchange (backend/pqoutbox.go).
+func (a *App) PQQuoteTo(id, to, valueWei string, exchange bool) (backend.PQQuoteView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PQQuoteView{}, err
+	}
+	return w.PQQuoteTo(id, to, valueWei, exchange)
+}
+
+// PQSendTo pays from a quantum-safe account, through an exchange outbox
+// when exchange is set or the recipient is a known exchange.
+func (a *App) PQSendTo(id, to, valueWei string, exchange bool) (backend.PQSendResult, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQSendResult, error) {
+		return w.PQSendTo(id, to, valueWei, exchange, password)
+	})
+}
+
 // PQIntentsView is a quantum-safe account's payments and its queue.
 type PQIntentsView struct {
 	Intents []backend.PQIntentView `json:"intents"`

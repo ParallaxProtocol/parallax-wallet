@@ -625,6 +625,9 @@ export type PQQuote = {
   queued: boolean;
   /** A cancel isn't final yet: nothing new goes out until it is. */
   blocked: boolean;
+  /** Through an outbox (an exchange): its transfer's gas, and the exchange's name when the list knows it. */
+  forwardFeeWei?: string;
+  exchange?: string;
 };
 
 export type PQSendResult = { queued: boolean; nonce: number; hash?: string };
@@ -633,7 +636,8 @@ export type PQSendResult = { queued: boolean; nonce: number; hash?: string };
 export type PQIntent = {
   nonce: number;
   state: "pending" | "mined" | "final" | "expired";
-  calls: { to: string; valueWei: string }[];
+  /** exchange: paid through an outbox, forwarded once it paid the exchange. */
+  calls: { to: string; valueWei: string; exchange?: boolean; forwarded?: boolean }[];
   cancel: boolean;
   cancelling: boolean;
   success: boolean;
@@ -1390,8 +1394,10 @@ export const api = {
   pqRefresh: () => call<void>("PQRefresh"),
   pqActivationNeeded: (id: string) => call<string>("PQActivationNeeded", id),
   pqActivateFrom: (id: string, from: string, amountWei: string) => call<SentTx>("PQActivateFrom", id, from, amountWei),
-  pqQuote: (id: string, to: string, valueWei: string) => call<PQQuote>("PQQuote", id, to, valueWei),
-  pqSend: (id: string, to: string, valueWei: string) => call<PQSendResult>("PQSend", id, to, valueWei),
+  pqQuote: (id: string, to: string, valueWei: string, exchange = false) =>
+    call<PQQuote>("PQQuoteTo", id, to, valueWei, exchange),
+  pqSend: (id: string, to: string, valueWei: string, exchange = false) =>
+    call<PQSendResult>("PQSendTo", id, to, valueWei, exchange),
   pqHistory: (id: string, q: Partial<Omit<HistoryQuery, "address">>) =>
     call<HistoryPage>("PQHistory", id, { address: "", cursor: "", filter: "", with: "", atBlock: 0, ...q }),
   pqReconcile: (id: string) => call<PQReconcile>("PQReconcile", id),

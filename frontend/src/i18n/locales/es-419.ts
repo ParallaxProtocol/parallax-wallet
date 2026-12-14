@@ -5,6 +5,16 @@ const es: Dict = {
   "nav.wallet": "Billetera",
   "nav.settings": "Configuración",
   "common.technicalDetails": "Detalles técnicos",
+  "pq.send.toExchange": "Envío a un exchange",
+  "pq.send.toExchangeDesc":
+    "Los exchanges a menudo no acreditan LAX enviados desde una cuenta de contrato inteligente. Pasa por una dirección de un solo uso que paga al exchange con una transacción común.",
+  "pq.send.knownExchange":
+    "{name} es un exchange: pasa por una dirección de un solo uso que le paga con una transacción común, para que se acredite.",
+  "pq.send.outboxFee": "Comisión de la dirección de un solo uso: hasta {amount} LAX",
+  "pq.send.viaOutbox": "A un exchange, mediante una dirección de un solo uso",
+  "pq.send.exchangePaid": "Pagado al exchange",
+  "pq.err.outboxReceived":
+    "Los pagos a un exchange pasan por una dirección de un solo uso solo desde una cuenta que creaste.",
   "pq.upgrade.title": "Pasar a resistente a la computación cuántica",
   "pq.upgrade.step.intro": "Cómo funciona",
   "pq.upgrade.step.into": "Destino",

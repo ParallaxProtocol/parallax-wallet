@@ -308,6 +308,37 @@ test("upgrades a plain account into a quantum-safe one, and retires it", async (
   await expect.poll(() => balance(page, acct.address), { timeout: 30_000 }).toBeGreaterThan(21n * LAX);
 });
 
+test("pays an exchange through a one-time address that forwards with a plain transaction", async ({ page }) => {
+  test.setTimeout(240_000);
+  await activatedAccount(page);
+  const exchange = "0x00000000000000000000000000000000000Ec4A9";
+  await page.reload();
+  await goTo(page, "Quantum-safe");
+  await page
+    .getByRole("radio", { name: "Send" })
+    .or(page.getByRole("button", { name: "Send", exact: true }))
+    .first()
+    .click();
+  await page.getByLabel("Send to").fill(exchange);
+  await page.getByLabel("Amount").fill("1");
+  await page.getByText("Sending to an exchange").click();
+  await expect(page.getByText(/One-time address's fee: up to/)).toBeVisible();
+  await page.getByRole("button", { name: "Send", exact: true }).last().click();
+  await expect(page.getByText(/On its way|Final after/).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("To an exchange, through a one-time address")).toBeVisible();
+
+  // The account's payment is in (a block per transaction here): the outbox forwards
+  for (let i = 0; i < 4 && (await balance(page, exchange)) === 0n; i++) {
+    await call(page, "PQRefresh");
+    await mine(page, 1);
+  }
+  expect(await balance(page, exchange)).toBe(LAX);
+  await call(page, "PQRefresh");
+  await page.reload();
+  await goTo(page, "Quantum-safe");
+  await expect(page.getByText("Paid to the exchange")).toBeVisible();
+});
+
 test("keeps a list of relay services, refusing an address that isn't https or an onion service", async ({ page }) => {
   await goTo(page, "Quantum-safe");
   await expect(page.getByText("No relay service set up.")).toBeVisible();

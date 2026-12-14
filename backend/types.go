@@ -478,6 +478,8 @@ type HistoryCall struct {
 	// Refused: a token transfer the token didn't make (no matching
 	// Transfer event), though the call didn't revert
 	Refused bool `json:"refused,omitempty"`
+	// Exchange: paid through an outbox (§8.10); To is the exchange
+	Exchange bool `json:"exchange,omitempty"`
 }
 
 // HistoryReceived is LAX the account received (its Received event). A

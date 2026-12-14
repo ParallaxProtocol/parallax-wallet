@@ -737,7 +737,8 @@ func (w *Wallet) refreshAccount(ctx context.Context, ec *client.Client, caller p
 			return err
 		}
 	}
-	return nil
+	// Outboxes paid by the account: on to their exchanges (§8.10)
+	return w.forwardOutboxes(ctx, ec, chainID, price, a, password)
 }
 
 // sweep moves a deposit into its account: deploying it with the first

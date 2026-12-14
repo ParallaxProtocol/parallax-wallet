@@ -15,6 +15,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
 	"github.com/ParallaxProtocol/parallax/v2/logging"
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
+	"github.com/ParallaxProtocol/parallax/v2/rpc/client"
 	"github.com/ParallaxProtocol/parallax/v2/util"
 	"github.com/awnumar/memguard"
 )
@@ -66,6 +67,13 @@ type bgAccount struct {
 	id       string
 	account  util.Address // where its deposits may go, and nowhere else
 	deposits []bgDeposit
+	outboxes []bgOutbox
+}
+
+// bgOutbox is an outbox waiting to pay its exchange, and its key.
+type bgOutbox struct {
+	rec pqOutbox
+	key *memguard.LockedBuffer
 }
 
 // bgWatched is an account whose deposits wait for an unlock.
@@ -136,6 +144,9 @@ func (w *Wallet) StopBackground() {
 	for _, a := range w.bg.accounts {
 		for _, d := range a.deposits {
 			d.key.Destroy()
+		}
+		for _, o := range a.outboxes {
+			o.key.Destroy()
 		}
 	}
 	w.bg.accounts, w.bg.watched, w.bg.raws, w.bg.waiting = nil, nil, nil, nil
@@ -218,7 +229,14 @@ func (w *Wallet) refreshBackground(password string) error {
 		if len(a.Queue) > 0 {
 			waiting = append(waiting, id)
 		}
-		if len(a.Deposits) == 0 {
+		openOutbox := false
+		for _, o := range a.Outboxes {
+			openOutbox = openOutbox || !o.Done
+		}
+		if openOutbox && (a.State != PQDeployed || !a.Settings.SweepWhileLocked) {
+			waiting = append(waiting, id) // an exchange's payment waits for an unlock
+		}
+		if len(a.Deposits) == 0 && !openOutbox {
 			continue
 		}
 		if a.State != PQDeployed || !a.Settings.SweepWhileLocked {
@@ -240,8 +258,34 @@ func (w *Wallet) refreshBackground(password string) error {
 				missing = append(missing, d)
 			}
 		}
-		if len(missing) > 0 {
+		var outs []pqOutbox
+		for _, o := range a.Outboxes {
+			if !o.Done && pq.Branch(a.Branch) == pq.Own {
+				outs = append(outs, o)
+			}
+		}
+		if len(missing) > 0 || len(outs) > 0 {
 			err := w.withSeed(a.SeedID, password, func(seed []byte) error {
+				// Outboxes' keys are only ever held while one waits: derived each time
+				for _, o := range outs {
+					p, err := pq.OutboxPath(a.ChainID, a.Index, o.K)
+					if err != nil {
+						return err
+					}
+					k, err := pq.DeriveECDSA(seed, p)
+					if err != nil {
+						return err
+					}
+					buf := memguard.NewBufferFromBytes(crypto.FromECDSA(k))
+					zeroPrivateKey(k)
+					if buf.Size() != 32 {
+						buf.Destroy()
+						return errors.New("wallet: no protected memory for the background keys")
+					}
+					buf.Freeze()
+					fresh = append(fresh, buf)
+					ba.outboxes = append(ba.outboxes, bgOutbox{rec: o, key: buf})
+				}
 				for _, d := range missing {
 					p, err := pq.DepositPath(a.ChainID, pq.Branch(a.Branch), a.Index, d.J)
 					if err != nil {
@@ -302,6 +346,11 @@ func (w *Wallet) refreshBackground(password string) error {
 			k.Destroy()
 		}
 	}
+	for _, a := range w.bg.accounts {
+		for _, o := range a.outboxes {
+			o.key.Destroy()
+		}
+	}
 	w.bg.accounts, w.bg.watched, w.bg.raws, w.bg.waiting, w.bg.moving = keep, watched, raws, waiting, moving
 	w.bg.mu.Unlock()
 	return nil
@@ -352,6 +401,11 @@ func (w *Wallet) backgroundTick(ctx context.Context) {
 		return
 	}
 	for _, a := range accounts {
+		for _, o := range a.outboxes {
+			if err := w.backgroundForward(ctx, ec, chainID, price, a, o); err != nil {
+				logging.Warn("A background outbox payment failed", "err", err)
+			}
+		}
 		for _, d := range a.deposits {
 			if v, err := w.backgroundSweep(ctx, ec, chainID, price, a, d); err != nil {
 				logging.Warn("A background sweep failed", "err", err)
@@ -444,6 +498,37 @@ func (w *Wallet) backgroundSweep(ctx context.Context, ec interface {
 	}
 	logging.Info("Moved a deposit into its quantum-safe account in the background")
 	return value, nil
+}
+
+// backgroundForward pays an outbox's exchange while locked, once the
+// account's payment is in: the same rule as unlocked, by signOutbox.
+func (w *Wallet) backgroundForward(ctx context.Context, ec *client.Client, chainID, price *big.Int, a *bgAccount, o bgOutbox) error {
+	addr := util.HexToAddress(o.rec.Address)
+	bal, err := ec.BalanceAt(ctx, addr, nil)
+	if err != nil {
+		return err
+	}
+	nonce, err := ec.NonceAt(ctx, addr, nil)
+	if err != nil || nonce > 0 {
+		return err // paid on already
+	}
+	if pn, err := ec.PendingNonceAt(ctx, addr); err != nil || pn != nonce {
+		return err
+	}
+	to, value, ok := outboxPayment(&o.rec, &pqAccount{Address: a.account.Hex()}, bal, price)
+	if !ok {
+		return nil
+	}
+	key, err := crypto.ToECDSA(o.key.Bytes())
+	if err != nil {
+		return err
+	}
+	defer zeroPrivateKey(key)
+	signed, err := signOutbox(&o.rec, &pqAccount{Address: a.account.Hex()}, key, types.NewTransaction(nonce, to, value, outboxGas(&o.rec), price, nil), chainID)
+	if err != nil {
+		return err
+	}
+	return ec.SendTransaction(ctx, signed)
 }
 
 // PQSetBackground turns on or off moving an account's deposits while the

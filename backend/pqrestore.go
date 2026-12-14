@@ -89,6 +89,7 @@ type found struct {
 	address  util.Address
 	deployed bool
 	deposits []pqDeposit
+	outboxes []pqOutbox
 }
 
 // PQRestore finds a phrase's quantum-safe accounts on this chain and adds
@@ -319,7 +320,10 @@ func (s *restoreScan) ownAt(seed []byte, i uint32) (found, bool, error) {
 	if f.deposits, err = s.deposits(seed, pq.Own, i); err != nil {
 		return found{}, false, err
 	}
-	used = used || len(f.deposits) > 0
+	if f.outboxes, err = s.outboxes(seed, i); err != nil {
+		return found{}, false, err
+	}
+	used = used || len(f.deposits) > 0 || len(f.outboxes) > 0
 	if !used || f.deployed {
 		return f, used, nil
 	}
@@ -369,6 +373,41 @@ func (s *restoreScan) deposits(seed []byte, b pq.Branch, i uint32) ([]pqDeposit,
 		out = append(out, pqDeposit{J: j, Address: addr.Hex(), Kind: DepositOneTime, Issued: time.Now().Unix(), Funded: ok})
 		if ok {
 			last, gap = int(j), 0
+		} else {
+			gap++
+		}
+	}
+	return out[:last+1], nil
+}
+
+// outboxes scans an account's exchange outboxes (spec §8.10: gap 20, as
+// deposits): each up to the last that had activity is kept, one still
+// holding LAX with no exchange recorded, to go back to the account.
+func (s *restoreScan) outboxes(seed []byte, i uint32) ([]pqOutbox, error) {
+	var out []pqOutbox
+	last, gap := -1, 0
+	for k := uint32(0); gap < pqGap; k++ {
+		p, err := pq.OutboxPath(s.chainID, i, k)
+		if err != nil {
+			return nil, err
+		}
+		key, err := pq.DeriveECDSA(seed, p)
+		if err != nil {
+			return nil, err
+		}
+		addr := crypto.PubkeyToAddress(key.PublicKey)
+		zeroPrivateKey(key)
+		ok, err := s.active(addr)
+		if err != nil {
+			return nil, err
+		}
+		bal, err := s.ec.BalanceAt(s.ctx, addr, nil)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, pqOutbox{K: k, Address: addr.Hex(), Amount: "0", Created: time.Now().Unix(), Done: bal.Sign() == 0})
+		if ok {
+			last, gap = int(k), 0
 		} else {
 			gap++
 		}
@@ -431,7 +470,7 @@ func (s *restoreScan) resolve(seed []byte, f found) (pqAccount, error) {
 	rec := pqAccount{
 		Address: f.address.Hex(), ChainID: s.chainID, Branch: uint8(f.branch), Index: f.index,
 		Factory: f.entry.Factory.Hex(), Verifier: f.entry.Verifier.Hex(), GasKey: gasAddr.Hex(),
-		State: PQCreated, Deposits: f.deposits, Created: time.Now().Unix(), Settings: pqSettings{FeeReserve: true},
+		State: PQCreated, Deposits: f.deposits, Outboxes: f.outboxes, Created: time.Now().Unix(), Settings: pqSettings{FeeReserve: true},
 	}
 	if !f.deployed {
 		k, err := derivePQKeys(seed, s.chainID, f.branch, f.index, 0)
@@ -573,6 +612,11 @@ func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount) (PQRestoreRe
 		for _, d := range rec.Deposits {
 			if !containsDeposit(a.Deposits, d.J) {
 				a.Deposits = append(a.Deposits, d)
+			}
+		}
+		for _, o := range rec.Outboxes {
+			if uint32(len(a.Outboxes)) == o.K {
+				a.Outboxes = append(a.Outboxes, o)
 			}
 		}
 		res.Accounts = append(res.Accounts, w.pqView(*a, nil))

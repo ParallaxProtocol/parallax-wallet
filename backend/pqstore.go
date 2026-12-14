@@ -57,11 +57,16 @@ type pqDeposit struct {
 	Funded  bool   `json:"funded"`
 }
 
-// pqOutbox is one exchange outbox (spec §8.10).
+// pqOutbox is one exchange outbox (spec §8.10): a one-time plain address
+// the account's intent pays the amount and one transfer's gas, which then
+// pays the exchange with a plain transaction exchanges credit.
 type pqOutbox struct {
 	K        uint32 `json:"k"`
 	Address  string `json:"address"`
-	Exchange string `json:"exchange"` // the only address it may pay
+	Exchange string `json:"exchange"`          // the only address it may pay; "" to return it to the account (found by restore)
+	Amount   string `json:"amount"`            // wei the exchange gets
+	Forward  string `json:"forward,omitempty"` // its forwarding transaction
+	Created  int64  `json:"created"`
 	Done     bool   `json:"done"`
 }
 

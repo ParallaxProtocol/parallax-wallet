@@ -5,6 +5,16 @@ const fr: Dict = {
   "nav.wallet": "Portefeuille",
   "nav.settings": "Paramètres",
   "common.technicalDetails": "Détails techniques",
+  "pq.send.toExchange": "Envoi vers une plateforme d'échange",
+  "pq.send.toExchangeDesc":
+    "Les plateformes ne créditent souvent pas les LAX envoyés depuis un compte de contrat intelligent. Le paiement passe par une adresse à usage unique qui paie la plateforme avec une transaction ordinaire.",
+  "pq.send.knownExchange":
+    "{name} est une plateforme d'échange : le paiement passe par une adresse à usage unique qui la paie avec une transaction ordinaire, pour être crédité.",
+  "pq.send.outboxFee": "Frais de l'adresse à usage unique : jusqu'à {amount} LAX",
+  "pq.send.viaOutbox": "Vers une plateforme, via une adresse à usage unique",
+  "pq.send.exchangePaid": "Payé à la plateforme",
+  "pq.err.outboxReceived":
+    "Les paiements vers une plateforme passent par une adresse à usage unique uniquement depuis un compte que vous avez créé.",
   "pq.upgrade.title": "Passer à un compte résistant au quantique",
   "pq.upgrade.step.intro": "Comment ça marche",
   "pq.upgrade.step.into": "Destination",

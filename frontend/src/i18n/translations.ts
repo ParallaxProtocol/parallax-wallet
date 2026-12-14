@@ -24,6 +24,16 @@ export const en: Dict = {
   "nav.wallet": "Wallet",
   "nav.settings": "Settings",
   "common.technicalDetails": "Technical details",
+  "pq.send.toExchange": "Sending to an exchange",
+  "pq.send.toExchangeDesc":
+    "Exchanges often don't credit LAX sent from a smart-contract account. It goes through a one-time address that pays the exchange with an ordinary transaction.",
+  "pq.send.knownExchange":
+    "{name} is an exchange: this goes through a one-time address that pays it with an ordinary transaction, so it's credited.",
+  "pq.send.outboxFee": "One-time address's fee: up to {amount} LAX",
+  "pq.send.viaOutbox": "To an exchange, through a one-time address",
+  "pq.send.exchangePaid": "Paid to the exchange",
+  "pq.err.outboxReceived":
+    "Payments to an exchange go through a one-time address only from an account you made yourself.",
   "pq.upgrade.title": "Upgrade to quantum-safe",
   "pq.upgrade.step.intro": "How it works",
   "pq.upgrade.step.into": "Into",

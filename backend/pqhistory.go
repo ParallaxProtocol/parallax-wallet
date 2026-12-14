@@ -105,7 +105,18 @@ func (w *Wallet) decoratePQHistory(a pqAccount, items []HistoryTx) {
 			for k := range e.Calls {
 				c := &e.Calls[k]
 				to := util.HexToAddress(c.To)
+				outbox := -1
+				for oi, o := range a.Outboxes {
+					if util.HexToAddress(o.Address) == to && o.Exchange != "" {
+						outbox = oi
+					}
+				}
 				switch {
+				case outbox >= 0:
+					// Through an outbox: shown as the payment to the exchange
+					// (its value stays what left the account: the amount and the outbox's gas)
+					c.Role, c.To = "payment", util.HexToAddress(a.Outboxes[outbox].Exchange).Hex()
+					c.Exchange = true
 				case to == gasKey:
 					c.Role = "feeReserve"
 				case own[to]:

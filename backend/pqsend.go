@@ -397,6 +397,10 @@ type PQQuoteView struct {
 	Sufficient    bool   `json:"sufficient"`
 	Queued        bool   `json:"queued"`
 	Blocked       bool   `json:"blocked"`
+	// Through an outbox (§8.10): its transfer's gas, and the exchange's
+	// name when the shipped list knows the recipient
+	ForwardFeeWei string `json:"forwardFeeWei,omitempty"`
+	Exchange      string `json:"exchange,omitempty"`
 }
 
 // routeAPossible reports whether the gas key can submit an intent
@@ -479,6 +483,12 @@ func parseCall(to, valueWei string) (pq.Call, error) {
 
 // PQQuote prices a payment of valueWei to to from a quantum-safe account.
 func (w *Wallet) PQQuote(id, to, valueWei string) (PQQuoteView, error) {
+	return w.PQQuoteTo(id, to, valueWei, false)
+}
+
+// PQQuoteTo is PQQuote for a payment to an exchange when exchange is set,
+// or the recipient is a known exchange's: through an outbox (§8.10).
+func (w *Wallet) PQQuoteTo(id, to, valueWei string, exchange bool) (PQQuoteView, error) {
 	if err := w.requireOpen(); err != nil {
 		return PQQuoteView{}, err
 	}
@@ -524,6 +534,11 @@ func (w *Wallet) PQQuote(id, to, valueWei string) (PQQuoteView, error) {
 	// for an amount above the balance
 	probe := call
 	probe.Value = new(big.Int)
+	known := pq.KnownExchange(call.Target)
+	var fwd *big.Int
+	if exchange || known != "" {
+		probe.Target, fwd = outboxProbe, forwardFee(sc.price)
+	}
 	b, err := w.build(sc, a, &entry, nonce, []pq.Call{probe}, gasBal, time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned), routeA(a))
 	if err != nil {
 		return PQQuoteView{}, err
@@ -534,6 +549,11 @@ func (w *Wallet) PQQuote(id, to, valueWei string) (PQQuoteView, error) {
 		Queued: waiting, Blocked: blocked,
 	}
 	spend := new(big.Int).Set(b.in.Reserve())
+	q.Exchange = known
+	if fwd != nil {
+		q.ForwardFeeWei = fwd.String()
+		spend.Add(spend, fwd)
+	}
 	if b.topUp != nil {
 		q.TopUpWei = b.topUp.String()
 		spend.Add(spend, b.topUp)
@@ -559,6 +579,13 @@ type PQSendResult struct {
 // nothing of it waits for a block, with whatever is queued; queued
 // otherwise, to go out with the next intent (§8.8).
 func (w *Wallet) PQSend(id, to, valueWei, password string) (PQSendResult, error) {
+	return w.PQSendTo(id, to, valueWei, false, password)
+}
+
+// PQSendTo is PQSend that, for an exchange (exchange set, or a known
+// exchange's address), pays a new outbox the amount and its transfer's
+// gas, for it to pay the exchange with a plain transaction (§8.10).
+func (w *Wallet) PQSendTo(id, to, valueWei string, exchange bool, password string) (PQSendResult, error) {
 	if err := w.requireOpen(); err != nil {
 		return PQSendResult{}, err
 	}
@@ -585,6 +612,13 @@ func (w *Wallet) PQSend(id, to, valueWei, password string) (PQSendResult, error)
 	intents, err := w.intentsOfLocked(a.Address)
 	if err != nil {
 		return PQSendResult{}, err
+	}
+	if exchange || pq.KnownExchange(call.Target) != "" {
+		o, err := w.newOutbox(a, call.Target, call.Value, password)
+		if err != nil {
+			return PQSendResult{}, err
+		}
+		call = pq.Call{Target: util.HexToAddress(o.Address), Value: new(big.Int).Add(call.Value, forwardFee(sc.price))}
 	}
 	var qid [8]byte
 	_, _ = rand.Read(qid[:])
@@ -883,6 +917,9 @@ type PQIntentView struct {
 type PQCallView struct {
 	To       string `json:"to"`
 	ValueWei string `json:"valueWei"`
+	// Exchange: paid through an outbox, Forwarded once it paid the exchange
+	Exchange  bool `json:"exchange,omitempty"`
+	Forwarded bool `json:"forwarded,omitempty"`
 }
 
 // PQIntents lists a quantum-safe account's payments, newest first, and
@@ -946,7 +983,14 @@ func (w *Wallet) PQIntents(id string) ([]PQIntentView, []PQQueuedView, error) {
 			if strings.EqualFold(c.Target, a.GasKey) {
 				continue // the fee reserve's top-up isn't a payment
 			}
-			iv.Calls = append(iv.Calls, PQCallView{To: c.Target, ValueWei: c.Value})
+			cv := PQCallView{To: c.Target, ValueWei: c.Value}
+			// Through an outbox: the exchange, and the amount it gets
+			for _, o := range a.Outboxes {
+				if strings.EqualFold(o.Address, c.Target) && o.Exchange != "" {
+					cv = PQCallView{To: o.Exchange, ValueWei: o.Amount, Exchange: true, Forwarded: o.Done}
+				}
+			}
+			iv.Calls = append(iv.Calls, cv)
 		}
 		if r.State == IntentMined || r.State == IntentFinal {
 			iv.Confirmations = pq.Confirmations(r.Block, head)

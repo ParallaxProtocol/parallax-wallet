@@ -5,6 +5,15 @@ const de: Dict = {
   "nav.wallet": "Wallet",
   "nav.settings": "Einstellungen",
   "common.technicalDetails": "Technische Details",
+  "pq.send.toExchange": "An eine Börse senden",
+  "pq.send.toExchangeDesc":
+    "Börsen schreiben LAX von einem Smart-Contract-Konto oft nicht gut. Die Zahlung geht über eine Einmal-Adresse, die die Börse mit einer gewöhnlichen Transaktion bezahlt.",
+  "pq.send.knownExchange":
+    "{name} ist eine Börse: Die Zahlung geht über eine Einmal-Adresse, die mit einer gewöhnlichen Transaktion zahlt, damit sie gutgeschrieben wird.",
+  "pq.send.outboxFee": "Gebühr der Einmal-Adresse: bis zu {amount} LAX",
+  "pq.send.viaOutbox": "An eine Börse, über eine Einmal-Adresse",
+  "pq.send.exchangePaid": "An die Börse gezahlt",
+  "pq.err.outboxReceived": "Zahlungen an eine Börse gehen nur von selbst erstellten Konten über eine Einmal-Adresse.",
   "pq.upgrade.title": "Auf quantensicher upgraden",
   "pq.upgrade.step.intro": "So funktioniert es",
   "pq.upgrade.step.into": "Ziel",

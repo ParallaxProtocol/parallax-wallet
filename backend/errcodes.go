@@ -25,6 +25,7 @@ var errorCodes = []errorCode{
 	{ErrPQFeeReserve, "pq.err.feeReserve"},
 	{ErrPQNothingFound, "pq.err.nothingFound"},
 	{ErrPQMoving, "pq.err.moving"},
+	{ErrPQOutboxReceived, "pq.err.outboxReceived"},
 	{ErrPQMoveSource, "pq.err.moveSource"},
 	{ErrPQMoveNothing, "pq.err.moveNothing"},
 	{ErrPQNotRetired, "pq.err.notRetired"},
