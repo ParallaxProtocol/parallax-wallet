@@ -70,9 +70,7 @@ export function PendingRequests() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 font-medium">
                   <span className="truncate">
-                    {r.tx.to === r.tx.from && r.tx.valueWei === "0"
-                      ? t("offline.pending.cancel")
-                      : t("offline.pending.to", { name: name(r.tx.to) })}
+                    {r.replaces ? t("offline.pending.cancel") : t("offline.pending.to", { name: name(r.tx.to) })}
                   </span>
                   <Pill tone={TONE[r.status]}>{t(`offline.pending.status.${r.status}`)}</Pill>
                 </div>

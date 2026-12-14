@@ -89,6 +89,28 @@ func TestWalletReplaceThroughNode(t *testing.T) {
 	if pending, queued := prl.TxPool().Stats(); pending+queued != 1 {
 		t.Fatalf("pool holds %d transactions, want 1", pending+queued)
 	}
+	// The activity calls it a cancel because the wallet sent it as one (B9)
+	view, err := w.Summary(acc.Address)
+	if err != nil || len(view.Pending) != 1 || !view.Pending[0].Cancel {
+		t.Fatalf("Summary pending = %+v, %v; want the cancel flagged", view.Pending, err)
+	}
+	// A 0-LAX send to itself the user made isn't one
+	q0, err := w.Quote(acc.Address, acc.Address, "0", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := w.Send(SendRequest{From: q0.From, To: q0.To, ValueWei: "0", GasPriceWei: q0.GasPriceWei, GasLimit: q0.GasLimit, Password: testPassword})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view, err = w.Summary(acc.Address); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range view.Pending {
+		if p.Hash == own.Hash && p.Cancel {
+			t.Fatal("the user's own 0-LAX send to itself is called a cancel")
+		}
+	}
 
 	// Another account's transaction is not this one's to replace
 	other, err := w.Create("", testPassword)

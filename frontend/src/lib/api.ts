@@ -408,6 +408,8 @@ export type TxView = {
   valueWei: string;
   gasUsed: number;
   kind: "transfer" | "contract" | "call";
+  /** A cancel the wallet sent in place of a waiting transaction (backend/cancels.go). */
+  cancel?: boolean;
 };
 
 /** Everything the node knows of one transaction (backend/txdetails.go). Amounts are decimal wei. */
@@ -465,6 +467,8 @@ export type HistoryTx = {
   rewardWei?: string;
   feesWei?: string;
   maturesAt?: number;
+  /** A cancel the wallet sent in place of a waiting transaction (backend/cancels.go). */
+  cancel?: boolean;
 };
 
 /** A page of an account's history, newest first. */

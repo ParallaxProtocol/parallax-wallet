@@ -47,6 +47,7 @@ const (
 	sealedRequests = "requests.sealed"
 	sealedSigned   = "signed.sealed"
 	sealedPending  = "pending.sealed"
+	sealedCancels  = "cancels.sealed"
 	sealedContacts = "contacts.sealed"
 	sealedLogKey   = "log-key"
 )

@@ -878,6 +878,26 @@ func (w *Wallet) Broadcast(data string) (SentTx, error) {
 	defer ec.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	// A request made to replace another is a cancel (ReplaceRequest)
+	if rev.Matched {
+		store := w.requestStore()
+		store.mu.Lock()
+		cancel := false
+		for _, r := range store.load() {
+			if strings.EqualFold(r.Tx.ID, rev.Tx.ID) && r.Replace != "" {
+				cancel = true
+			}
+		}
+		store.mu.Unlock()
+		if cancel {
+			if err := w.markCancel(tx.Hash().Hex()); err != nil {
+				if errors.Is(err, ErrLocked) {
+					return SentTx{}, ErrLocked
+				}
+				return SentTx{}, fmt.Errorf("wallet: the cancel couldn't be recorded, so it wasn't sent: %w", err)
+			}
+		}
+	}
 	undo, err := w.recordPending(tx, util.HexToAddress(rev.Tx.From))
 	if err != nil {
 		if errors.Is(err, ErrLocked) {

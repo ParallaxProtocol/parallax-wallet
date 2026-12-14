@@ -108,7 +108,8 @@ export function toActivity(tx: TxView | HistoryTx, account: string, pending: boo
   return {
     key: tx.hash,
     kind,
-    cancel: kind === "self" && tx.kind === "transfer" && tx.valueWei === "0" && !failed,
+    // Only what the wallet sent as a cancel: a 0-LAX send to oneself may be just that
+    cancel: tx.cancel === true && !failed,
     pending,
     failed,
     block: tx.block,

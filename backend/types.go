@@ -346,6 +346,9 @@ type TxView struct {
 	ValueWei  string `json:"valueWei"`
 	GasUsed   uint64 `json:"gasUsed"` // gas the tx requested (limit)
 	Kind      string `json:"kind"`    // "transfer" | "contract" | "call"
+	// Cancel marks a cancel the wallet sent: a 0-LAX send to the account
+	// itself in place of a waiting transaction (cancels.go)
+	Cancel bool `json:"cancel,omitempty"`
 }
 
 // BlockView is one row of the dashboard's recent-blocks table.
@@ -401,6 +404,8 @@ type HistoryTx struct {
 	RewardWei string `json:"rewardWei,omitempty"`
 	FeesWei   string `json:"feesWei,omitempty"`
 	MaturesAt uint64 `json:"maturesAt,omitempty"`
+	// Cancel marks a cancel the wallet sent (cancels.go)
+	Cancel bool `json:"cancel,omitempty"`
 }
 
 // HistoryPage is a page of an account's history, newest first.

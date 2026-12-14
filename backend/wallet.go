@@ -905,7 +905,11 @@ func (w *Wallet) Summary(address string) (AddressView, error) {
 	if err != nil {
 		return AddressView{}, err
 	}
-	return w.node.AddressSummary(addr.Hex())
+	view, err := w.node.AddressSummary(addr.Hex())
+	if err == nil {
+		flagCancels(w.cancels(), &view)
+	}
+	return view, err
 }
 
 // History reads a page of one wallet account's history, as q asks.
@@ -918,7 +922,11 @@ func (w *Wallet) History(q HistoryQuery) (HistoryPage, error) {
 		return HistoryPage{}, err
 	}
 	q.Address = addr.Hex()
-	return w.node.AccountHistory(q)
+	page, err := w.node.AccountHistory(q)
+	if err == nil {
+		flagHistory(w.cancels(), page.Transactions)
+	}
+	return page, err
 }
 
 // FindTx finds transaction hash in one wallet account's history.
@@ -930,7 +938,13 @@ func (w *Wallet) FindTx(address, hash string) (HistoryFind, error) {
 	if err != nil {
 		return HistoryFind{}, err
 	}
-	return w.node.FindHistoryTx(addr.Hex(), hash)
+	found, err := w.node.FindHistoryTx(addr.Hex(), hash)
+	if err == nil && found.Found {
+		item := []HistoryTx{found.Item}
+		flagHistory(w.cancels(), item)
+		found.Item = item[0]
+	}
+	return found, err
 }
 
 // ExportHistory writes one wallet account's history, as q asks, to path

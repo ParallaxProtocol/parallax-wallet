@@ -240,6 +240,14 @@ func (w *Wallet) Replace(req ReplaceRequest) (SentTx, error) {
 	// were given
 	ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	if req.Kind == ReplaceCancel {
+		if err := w.markCancel(signed.Hash().Hex()); err != nil {
+			if errors.Is(err, ErrLocked) {
+				return SentTx{}, ErrLocked
+			}
+			return SentTx{}, fmt.Errorf("wallet: the cancel couldn't be recorded, so it wasn't sent: %w", err)
+		}
+	}
 	undo, err := w.recordPending(signed, acc.Address)
 	if err != nil {
 		if errors.Is(err, ErrLocked) {
