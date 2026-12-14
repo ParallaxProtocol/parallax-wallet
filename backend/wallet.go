@@ -1153,12 +1153,18 @@ func (w *Wallet) Quote(from, to, valueWei, gasPriceWei string) (SendQuote, error
 	}
 
 	// A plain transfer costs exactly the intrinsic gas; a contract runs
-	// code on receipt, which the node measures
+	// code on receipt, which the node measures. One of the wallet's own
+	// quantum-safe accounts is a contract even before it's deployed: it
+	// gets a contract's gas whatever its code now (spec §9.1)
 	gas := chainparams.TxGas
-	if len(code) > 0 {
+	ownPQ := w.isOwnPQ(recipient)
+	if len(code) > 0 || ownPQ {
 		msg := parallax.CallMsg{From: acc.Address, To: &recipient, Value: value, GasPrice: price}
 		if gas, err = ec.EstimateGas(ctx, msg); err != nil {
 			return SendQuote{}, fmt.Errorf("wallet: the recipient contract would reject this transfer: %w", err)
+		}
+		if ownPQ && gas < pqReceiveGas {
+			gas = pqReceiveGas
 		}
 	}
 
@@ -1180,7 +1186,7 @@ func (w *Wallet) Quote(from, to, valueWei, gasPriceWei string) (SendQuote, error
 		BalanceWei:        balance.String(),
 		MaxValueWei:       maxValue.String(),
 		Sufficient:        balance.Cmp(total) >= 0,
-		ToContract:        len(code) > 0,
+		ToContract:        len(code) > 0 || ownPQ,
 		ToSelf:            recipient == acc.Address,
 		ChainID:           chainID.Uint64(),
 	}, nil

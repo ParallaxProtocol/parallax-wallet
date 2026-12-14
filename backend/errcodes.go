@@ -21,6 +21,13 @@ type errorCode struct {
 
 var errorCodes = []errorCode{
 	{ErrPQNoDeployment, "pq.err.noDeployment"},
+	{ErrPQBlocked, "pq.err.blocked"},
+	{ErrPQFeeReserve, "pq.err.feeReserve"},
+	{ErrPQNoFunds, "pq.err.noFunds"},
+	{ErrPQNotWaiting, "pq.err.notWaiting"},
+	{ErrPQBumpTooHigh, "pq.err.bumpTooHigh"},
+	{ErrPQSimulation, "pq.err.simulation"},
+	{ErrPQUnknownQueue, "pq.err.unknownQueue"},
 	{ErrPQAccountGap, "pq.err.accountGap"},
 	{ErrPQDepositGap, "pq.err.depositGap"},
 	{ErrPQNotDeployed, "pq.err.notDeployed"},

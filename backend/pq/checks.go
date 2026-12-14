@@ -93,6 +93,25 @@ func (r RPCCaller) Call(ctx context.Context, msg CallMsg, overrides map[util.Add
 	return out, err
 }
 
+// EstimateGas runs eth_estimateGas on the latest block, as Call runs
+// eth_call: the pending block's timestamp is the node's clock, which an
+// intent's deadline isn't measured against.
+func (r RPCCaller) EstimateGas(ctx context.Context, msg CallMsg) (uint64, error) {
+	args := map[string]any{"from": msg.From, "to": msg.To, "data": hexutil.Bytes(msg.Data)}
+	if msg.Value != nil {
+		args["value"] = (*hexutil.Big)(msg.Value)
+	}
+	if msg.Gas != 0 {
+		args["gas"] = hexutil.Uint64(msg.Gas)
+	}
+	if msg.GasPrice != nil {
+		args["gasPrice"] = (*hexutil.Big)(msg.GasPrice)
+	}
+	var out hexutil.Uint64
+	err := r.C.CallContext(ctx, &out, "eth_estimateGas", args, "latest")
+	return uint64(out), err
+}
+
 // AccountKeys are what signs an account's intents: its SLH-DSA key and
 // its ECDSA leg.
 type AccountKeys struct {

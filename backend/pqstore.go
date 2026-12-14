@@ -93,6 +93,20 @@ type pqAccount struct {
 	Outboxes      []pqOutbox    `json:"outboxes,omitempty"`
 	Settings      pqSettings    `json:"settings"`
 	Created       int64         `json:"created"`
+	// Queue are payments asked for while an intent waits for its block:
+	// unsigned, they go out together in the next one (spec §8.8)
+	Queue []pqQueued `json:"queue,omitempty"`
+	// Drained is set when the gas key changed in a way the wallet didn't
+	// make (spec §8.5): its float is no longer topped up
+	Drained bool `json:"drained,omitempty"`
+}
+
+// pqQueued is one payment waiting for the next intent.
+type pqQueued struct {
+	ID       string `json:"id"`
+	To       string `json:"to"`
+	ValueWei string `json:"valueWei"`
+	Added    int64  `json:"added"`
 }
 
 // pqStoreFile is pq.sealed.
@@ -144,6 +158,11 @@ type intentRecord struct {
 	// Winner is the digest of the variant in a block, once one is
 	Winner util.Hash `json:"winner,omitempty"`
 	Block  uint64    `json:"block,omitempty"`
+	// Reorged is set when a reorganisation took the winner's block away,
+	// for the user to be told (spec §8.7)
+	Reorged bool `json:"reorged,omitempty"`
+	// Success is the winner's Executed.success: false for a batch that failed
+	Success bool `json:"success,omitempty"`
 }
 
 // maxIntents bounds the intents kept: final ones go first, oldest first.
@@ -319,6 +338,11 @@ func (w *Wallet) saveIntentsLocked(list []intentRecord) error {
 func (w *Wallet) recordIntent(account string, nonce uint64, v intentVariant) error {
 	w.pq.mu.Lock()
 	defer w.pq.mu.Unlock()
+	return w.recordIntentLocked(account, nonce, v)
+}
+
+// recordIntentLocked is recordIntent; the caller holds w.pq.mu.
+func (w *Wallet) recordIntentLocked(account string, nonce uint64, v intentVariant) error {
 	list, err := w.loadIntentsLocked()
 	if err != nil {
 		return err
@@ -334,9 +358,15 @@ func (w *Wallet) recordIntent(account string, nonce uint64, v intentVariant) err
 	if r.State == IntentFinal || r.State == IntentExpired {
 		return fmt.Errorf("wallet: nonce %d of %s is already %s", nonce, account, r.State)
 	}
-	for _, o := range r.Variants {
+	for i, o := range r.Variants {
 		if o.Digest == v.Digest {
-			return nil // the same intent, kept already
+			// The same intent sent again (a speed-up): what goes out again
+			// from now on is the newest transaction carrying it
+			if v.Raw != nil {
+				r.Variants[i].Raw, r.Variants[i].TxHash, r.Variants[i].GasKeyNonce = v.Raw, v.TxHash, v.GasKeyNonce
+				return w.saveIntentsLocked(list)
+			}
+			return nil
 		}
 	}
 	r.Variants = append(r.Variants, v)
@@ -347,6 +377,11 @@ func (w *Wallet) recordIntent(account string, nonce uint64, v intentVariant) err
 func (w *Wallet) intentsOf(account string) ([]intentRecord, error) {
 	w.pq.mu.Lock()
 	defer w.pq.mu.Unlock()
+	return w.intentsOfLocked(account)
+}
+
+// intentsOfLocked is intentsOf; the caller holds w.pq.mu.
+func (w *Wallet) intentsOfLocked(account string) ([]intentRecord, error) {
 	list, err := w.loadIntentsLocked()
 	if err != nil {
 		return nil, err

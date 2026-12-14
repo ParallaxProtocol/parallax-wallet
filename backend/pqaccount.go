@@ -348,6 +348,21 @@ func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, 
 	return w.pqView(rec, nil), nil
 }
 
+// pqReceiveGas is a plain payment's gas to a quantum-safe account: 21,000
+// and its receive(), cold, with room (spec §7.1 measures 1,491 under
+// transfer()); what a send to one not yet deployed is quoted at.
+const pqReceiveGas = 30_000
+
+// isOwnPQ reports whether addr is one of the wallet's quantum-safe
+// accounts, deployed or not.
+func (w *Wallet) isOwnPQ(addr util.Address) bool {
+	list, err := w.pqAccounts()
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(list, func(a pqAccount) bool { return strings.EqualFold(a.Address, addr.Hex()) })
+}
+
 // pqUsed reports whether an account has had anything: deployed, or a
 // deposit address funded (spec §6.3).
 func pqUsed(a pqAccount) bool {
@@ -583,21 +598,13 @@ func (w *Wallet) PQRefresh(password string) error {
 	if err := w.requireOpen(); err != nil {
 		return err
 	}
-	ec, caller, chainID, done, err := w.pqNode()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	sc, done, err := w.newPQSendContext(ctx)
 	if err != nil {
 		return err
 	}
 	defer done()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-	price, err := w.pqPrice(ctx, ec)
-	if err != nil {
-		return err
-	}
-	head, err := ec.BlockNumber(ctx)
-	if err != nil {
-		return err
-	}
 
 	w.pq.mu.Lock()
 	defer w.pq.mu.Unlock()
@@ -608,11 +615,21 @@ func (w *Wallet) PQRefresh(password string) error {
 	var errs []error
 	for i := range store.Accounts {
 		a := &store.Accounts[i]
-		if a.ChainID != chainID.Uint64() {
+		if a.ChainID != sc.chainID.Uint64() {
 			continue
 		}
-		if err := w.refreshAccount(ctx, ec, caller, chainID, price, head, a, password); err != nil {
+		if err := w.refreshAccount(ctx, sc.ec, sc.caller, sc.chainID, sc.price, sc.head, a, password); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", pqID(*a), err))
+			continue
+		}
+		if a.State == PQDeployed {
+			entry, err := w.pqEntry(a)
+			if err == nil {
+				err = w.trackIntents(sc, a, &entry, password)
+			}
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", pqID(*a), err))
+			}
 		}
 	}
 	if err := w.savePQLocked(store); err != nil {

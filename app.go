@@ -855,6 +855,62 @@ func (a *App) PQActivateFrom(id, from, amountWei string) (backend.SentTx, error)
 	})
 }
 
+// PQQuote prices a payment from a quantum-safe account.
+func (a *App) PQQuote(id, to, valueWei string) (backend.PQQuoteView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PQQuoteView{}, err
+	}
+	return w.PQQuote(id, to, valueWei)
+}
+
+// PQSend pays from a quantum-safe account, or queues the payment while one
+// waits for its block.
+func (a *App) PQSend(id, to, valueWei string) (backend.PQSendResult, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQSendResult, error) {
+		return w.PQSend(id, to, valueWei, password)
+	})
+}
+
+// PQIntentsView is a quantum-safe account's payments and its queue.
+type PQIntentsView struct {
+	Intents []backend.PQIntentView `json:"intents"`
+	Queue   []backend.PQQueuedView `json:"queue"`
+}
+
+// PQIntents lists a quantum-safe account's payments and its queue.
+func (a *App) PQIntents(id string) (PQIntentsView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return PQIntentsView{}, err
+	}
+	in, q, err := w.PQIntents(id)
+	return PQIntentsView{Intents: in, Queue: q}, err
+}
+
+// PQUnqueue takes a queued payment out.
+func (a *App) PQUnqueue(id, queueID string) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.PQUnqueue(id, queueID)
+}
+
+// PQSpeedUp sends a waiting payment again at a higher price.
+func (a *App) PQSpeedUp(id string, nonce uint64) (backend.SentTx, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
+		return w.PQSpeedUp(id, nonce, password)
+	})
+}
+
+// PQCancel tries to cancel a waiting payment.
+func (a *App) PQCancel(id string, nonce uint64) (backend.SentTx, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
+		return w.PQCancel(id, nonce, password)
+	})
+}
+
 // WalletNotices are the notifications kept across restarts: those that
 // need the user (backend/notices.go).
 func (a *App) WalletNotices() ([]backend.Notice, error) {

@@ -56,6 +56,13 @@ var (
 // the key, so no key signs again until restart.
 var faultLatched atomic.Bool
 
+// ResetFaultLatchForTests clears the latch, as a restart would. Only other
+// packages' tests may call it: a real fault lasts until the process ends.
+func ResetFaultLatchForTests() {
+	faultLatched.Store(false)
+	injected.Store(nil)
+}
+
 // FaultLatched reports whether a signing fault stopped all signing.
 func FaultLatched() bool { return faultLatched.Load() }
 
