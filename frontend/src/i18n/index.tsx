@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, ReactNode } from "react";
 import { LanguageContext, type Ctx } from "./context";
 import { Dict, en, Lang, loadDict } from "./translations";
+import { formatInt } from "../lib/format";
 
 const STORAGE_KEY = "parallax-lang";
 
@@ -46,6 +47,16 @@ function detectInitial(): Lang {
   return "en";
 }
 
+/** interpolate fills a string's {name} placeholders from vars. */
+function interpolate(str: string, vars?: Record<string, string | number>): string {
+  if (vars) {
+    for (const k of Object.keys(vars)) {
+      str = str.replace(new RegExp(`\\{${k}\\}`, "g"), String(vars[k]));
+    }
+  }
+  return str;
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(detectInitial);
   // The active language's dictionary. English shows until it has loaded
@@ -76,26 +87,29 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, [lang]);
 
   const t = useCallback(
-    (key: string, vars?: Record<string, string | number>) => {
-      let str = dict.strings[key] ?? en[key] ?? key;
-      if (vars) {
-        for (const k of Object.keys(vars)) {
-          str = str.replace(new RegExp(`\\{${k}\\}`, "g"), String(vars[k]));
-        }
-      }
-      return str;
+    (key: string, vars?: Record<string, string | number>) => interpolate(dict.strings[key] ?? en[key] ?? key, vars),
+    [dict],
+  );
+
+  const tn = useCallback(
+    (base: string, count: number, vars?: Record<string, string | number>) => {
+      // The language's own form, else English's, else the bare key
+      const pick = (strings: Dict, l: Lang) =>
+        strings[`${base}.${new Intl.PluralRules(l).select(count)}`] ?? strings[`${base}.other`];
+      const str = pick(dict.strings, dict.lang) ?? pick(en, "en") ?? base;
+      return interpolate(str, { n: formatInt(count), ...vars });
     },
     [dict],
   );
 
-  const value = useMemo<Ctx>(() => ({ lang, setLang, t }), [lang, setLang, t]);
+  const value = useMemo<Ctx>(() => ({ lang, setLang, t, tn }), [lang, setLang, t, tn]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
 
 // The context and its hooks live apart (context.ts), so a change to the
 // strings never makes a second context
-export { useAgo, useLang, useT } from "./context";
+export { useAgo, useLang, useT, useTn } from "./context";
 
 // LANG_NAMES is imported from ./translations directly: a module that
 // exports anything but components and hooks can't be Fast Refreshed

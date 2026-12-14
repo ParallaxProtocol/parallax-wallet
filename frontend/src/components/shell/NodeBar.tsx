@@ -13,7 +13,7 @@ import {
 import { api } from "../../lib/api";
 import { formatDuration, formatInt } from "../../lib/format";
 import { nodeState, syncProgress, useNode, useRefresh } from "../../lib/live";
-import { useT } from "../../i18n";
+import { useT, useTn } from "../../i18n";
 import { NodeSheetContext, useNodeSheet, type Foot } from "../../lib/nodeSheet";
 import { Indicator, type Grade } from "../ui/Indicator";
 import { Meter } from "../ui/bits";
@@ -150,6 +150,7 @@ export function NodeSwitchProvider({ children }: { children: ReactNode }) {
  */
 export default function NodeBar() {
   const t = useT();
+  const tn = useTn();
   const node = useNode();
   const { open, setOpen, full, setFoot } = useNodeSheet();
   const state = nodeState(node);
@@ -354,7 +355,7 @@ export default function NodeBar() {
                       </span>
                     </Tooltip>
                     {" · "}
-                    {t(node.peers === 1 ? "node.peer" : "node.peers", { n: node.peers })}
+                    {tn("node.peers", node.peers)}
                     <span className="hidden lg:inline">
                       {" · "}
                       {t("status.uptime", { time: formatDuration(node.uptimeSeconds) })}

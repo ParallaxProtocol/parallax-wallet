@@ -30,7 +30,7 @@ import { DEVICE_NAME } from "../../components/hardware/Device";
 import { shortHex } from "../../lib/format";
 import { STAGGER, useStagger } from "../../lib/motion";
 import { accountLabel, groupAccounts, groupKey, hardwarePlace, useWallet } from "../../lib/wallet";
-import { useT } from "../../i18n";
+import { useT, useTn } from "../../i18n";
 import { Panel, Section } from "../../components/ui/Panel";
 import { Pill } from "../../components/ui/Pill";
 import { RadioMark } from "../../components/ui/Choice";
@@ -374,6 +374,7 @@ function AccountRow({
  */
 function SeedRow({ seed, onAction }: { seed: SeedInfo; onAction: (a: SeedAction | "find") => void }) {
   const t = useT();
+  const tn = useTn();
   const wallet = useWallet();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(seed.name);
@@ -421,7 +422,7 @@ function SeedRow({ seed, onAction }: { seed: SeedInfo; onAction: (a: SeedAction 
               {seed.confirmed ? t("wallet.phrase.statusConfirmed") : t("wallet.phrase.statusUnconfirmed")}
             </span>
             {" · "}
-            {seed.accounts === 1 ? t("wallet.phrase.account") : t("wallet.phrase.accounts", { n: seed.accounts })}
+            {tn("wallet.phrase.accounts", seed.accounts)}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -508,6 +509,7 @@ function HardwareRow({
   onFind: () => void;
 }) {
   const t = useT();
+  const tn = useTn();
   const wallet = useWallet();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(hw?.name ?? "");
@@ -547,7 +549,7 @@ function HardwareRow({
             </div>
           )}
           <span className="text-sm text-muted-foreground">
-            {count === 1 ? t("wallet.phrase.account") : t("wallet.phrase.accounts", { n: count })}
+            {tn("wallet.phrase.accounts", count)}
             {!hw && ` · ${t("hardware.wallet.unknown", { device: DEVICE_NAME[kind] })}`}
           </span>
         </div>
@@ -697,6 +699,7 @@ const AUTO_LOCK = [1, 5, 15, 30, 60, 240, -1];
  */
 function AutoLockRow() {
   const t = useT();
+  const tn = useTn();
   const [minutes, setMinutes] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -711,7 +714,7 @@ function AutoLockRow() {
     m < 0
       ? t("wallet.autoLock.never")
       : m < 60
-        ? t(m === 1 ? "wallet.autoLock.minute" : "wallet.autoLock.minutes", { n: m })
+        ? tn("wallet.autoLock.minutes", m)
         : t(m === 60 ? "wallet.autoLock.hour" : "wallet.autoLock.hours", { n: m / 60 });
   const change = async (m: number) => {
     setMinutes(m);

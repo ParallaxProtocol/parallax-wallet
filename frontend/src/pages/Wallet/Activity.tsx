@@ -38,7 +38,7 @@ import { useContacts } from "../../lib/contacts";
 import { useNode } from "../../lib/live";
 import { useNodeSwitch } from "../../lib/nodeSwitch";
 import { ToolbarAccessory } from "../../lib/toolbar";
-import { useAgo, useLang, useT } from "../../i18n";
+import { useAgo, useLang, useT, useTn } from "../../i18n";
 import { Facts, Fact, Panel, Section } from "../../components/ui/Panel";
 import { IconBadge } from "../../components/ui/IconBadge";
 import { Pill } from "../../components/ui/Pill";
@@ -1407,6 +1407,7 @@ function ActivityDetails({
   cancel: boolean;
 }) {
   const t = useT();
+  const tn = useTn();
   const { lang } = useLang();
 
   // Indented to the row's text: its padding, the badge and the gap after it
@@ -1430,11 +1431,7 @@ function ActivityDetails({
           tone={pending ? "info" : d.status === "failed" ? "critical" : cancel ? "neutral" : "good"}
           className="tabular-nums"
         >
-          {d.status === "success"
-            ? t(confirmations === 1 ? "wallet.tx.confirmation" : "wallet.tx.confirmations", {
-                n: formatInt(confirmations),
-              })
-            : t(`wallet.tx.status.${d.status}`)}
+          {d.status === "success" ? tn("wallet.tx.confirmations", confirmations) : t(`wallet.tx.status.${d.status}`)}
         </Pill>
         {!pending && (
           <span className="ml-auto text-muted-foreground tabular-nums">

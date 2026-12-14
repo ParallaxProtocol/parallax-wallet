@@ -11,6 +11,13 @@ export type Ctx = {
   lang: Lang;
   setLang: (l: Lang) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
+  /**
+   * tn says a count in the plural form the language takes for it: it
+   * looks up `${base}.${category}`, the category (one, few, many, other…)
+   * from Intl.PluralRules, falling back to `${base}.other`. {n} is the
+   * count, formatted for the language unless vars gives it.
+   */
+  tn: (base: string, count: number, vars?: Record<string, string | number>) => string;
 };
 
 export const LanguageContext = createContext<Ctx | null>(null);
@@ -23,6 +30,11 @@ export function useLang() {
 
 export function useT() {
   return useLang().t;
+}
+
+/** useTn returns tn, for counts (Ctx.tn). */
+export function useTn() {
+  return useLang().tn;
 }
 
 /**
