@@ -70,22 +70,38 @@ It follows the spec's rules for relayers:
 
 1. it serves only accounts with a listed `PQAccount` code hash whose
    `signer().verifier` is listed;
-2. it simulates every intent from its own address at the price it will
-   pay, and sends it only when `baseGas` covers the transaction itself (by
-   the wallet's gas rules), `maxRefund` covers the gas it needs, and the
-   fee is at least the one quoted (or `-min-fee` for an open intent);
+2. it takes an intent only as its canonical `execute` calldata (no
+   trailing bytes, signatures of their own lengths, an ECDSA signature
+   only when the account's ECDSA leg is on), simulates it from its own
+   address at the price it will pay, and sends it only when `baseGas`
+   covers the transaction itself (by the wallet's gas rules), `maxRefund`
+   covers the gas it needs, the fee is at least that of a live quote for
+   at least the intent's gas (or `-min-fee` for an open intent), and the
+   payout covers the gas the transaction is charged plus that fee;
 3. it sends straight to the account with the intent's `G` as the gas
    limit, and broadcasts again until mined or past the deadline;
 4. it never asks for a new signature: once the network's price is above
    the intent's `maxGasPrice`, it reports the intent `dropped`;
-5. it refuses intents within about 85 minutes of their deadline;
-6. it rate-limits each account (120 quotes and 30 submits an hour), and
-   refuses for a week an account whose intents revert 3 times (front-run
-   at its own nonce).
+5. it refuses intents within about 85 minutes of their deadline, and those
+   whose deadline is more than 25 hours out;
+6. it rate-limits clients (by remote IP: `-client-quotes`,
+   `-client-submits`) and itself as a whole (`-global-quotes`,
+   `-global-submits`) before a request costs it anything; an account's
+   own limits (120 quotes an hour per client, 30 submissions an hour) count
+   only quotes it is given and intents that are sent, so nobody else can
+   use them up; and it refuses for a week an account whose intents revert
+   3 times (front-run at its own nonce by another of its intents; a copy
+   of the same intent mined first doesn't count).
 
-A second intent at the same account nonce while the first waits (a
-cancel) replaces it at the service's own nonce, so only one can cost it
-gas. What it has sent is kept in a state file across restarts.
+One intent per account nonce is out at a time: the same intent submitted
+again answers with the transaction already sent, and a second one at that
+nonce while the first can still be mined (a cancel) replaces it at the
+service's own nonce, or is refused when its `maxGasPrice` leaves no room
+for the replacement's 10% price bump; it is never sent alongside. What it
+has sent is kept in a state file across restarts, followed through
+reorganisations to `-finality-depth` blocks (12), at most 128 submissions
+per account; a replaced or dropped one is settled once the service's nonce
+it held is final, and forgotten a week after.
 
 It uses the wallet's `backend/pq` package, built from a `parallax-wallet`
 checkout next to this repository (`relayer/go.mod`'s `replace`).
