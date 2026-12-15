@@ -1,4 +1,4 @@
-.PHONY: all tools build test test-ci check-opcodes check-artifacts test-copies clean
+.PHONY: all tools build test test-ci check-opcodes check-artifacts test-copies proofs clean
 
 all: build test
 
@@ -29,6 +29,12 @@ check-opcodes: build
 
 test-copies:
 	./script/gen-test-copies.sh
+
+# The Lean proofs of the verifier's word arithmetic (proofs/, needs elan),
+# and a check that the Yul lines they model are still in the source.
+proofs:
+	cd proofs && lake build
+	./proofs/check-sync.sh
 
 clean:
 	forge clean

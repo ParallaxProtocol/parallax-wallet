@@ -63,3 +63,24 @@ jobs:
           jq -r .deployedBytecode.object "$v" > /tmp/v2
           cmp /tmp/a1 /tmp/a2
           cmp /tmp/v1 /tmp/v2
+
+  proofs:
+    name: Lean proofs of the verifier's word arithmetic
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts/proofs
+    steps:
+      - uses: actions/checkout@v4
+
+      # elan installs the toolchain proofs/lean-toolchain pins
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Proofs
+        run: lake build
+
+      - name: The Yul lines they model are in the source
+        run: ./check-sync.sh
