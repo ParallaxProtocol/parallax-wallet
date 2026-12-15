@@ -26,8 +26,9 @@ type artifact struct {
 	Runtime  hexutil.Bytes `json:"runtime"`
 }
 
-// loadArtifact reads a contract pinned from parallax-pq-account
-// (script/export-artifacts.sh).
+// loadArtifact reads a contract pinned from contracts/
+// (contracts/script/export-artifacts.sh, held to the build by
+// check-artifacts.sh).
 func loadArtifact(t *testing.T, name string) artifact {
 	t.Helper()
 	b, err := os.ReadFile("testdata/contracts/" + name + ".json")

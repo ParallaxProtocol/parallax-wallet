@@ -5,7 +5,7 @@ import {Base} from "./utils/Base.sol";
 import {Vm} from "forge-std/Vm.sol";
 import {PQAccount} from "../src/PQAccount.sol";
 
-/// The wallet's own encoding (parallax-wallet backend/pq) against the
+/// The wallet's own encoding (backend/pq) against the
 /// contract: each vector is execute calldata the wallet built and signed
 /// over its digest. The account must accept it and log that digest, which
 /// proves the contract's EIP-712 digest and ABI equal the wallet's
@@ -14,7 +14,7 @@ import {PQAccount} from "../src/PQAccount.sol";
 /// possession signed over the wallet's Rotate digest.
 contract WalletVectorsTest is Base {
     function test_WalletVectors() public {
-        string memory json = vm.readFile("test/vectors/eip712-vectors.json");
+        string memory json = vm.readFile("../backend/pq/testdata/eip712-vectors.json");
         uint256 n = vm.parseJsonUint(json, ".count");
         assertGt(n, 0);
         bytes memory runtime = address(newMockAccount(0)).code;
@@ -25,7 +25,7 @@ contract WalletVectorsTest is Base {
     }
 
     function test_WalletRotationVectors() public {
-        string memory json = vm.readFile("test/vectors/eip712-vectors.json");
+        string memory json = vm.readFile("../backend/pq/testdata/eip712-vectors.json");
         uint256 n = vm.parseJsonUint(json, ".rotationCount");
         assertGt(n, 0);
         bytes memory runtime = address(newMockAccount(0)).code;

@@ -221,8 +221,8 @@ func TestTotalGas(t *testing.T) {
 		t.Fatalf("G = %d, want %d", g, want)
 	}
 	// The batch term grows with each call and with the calls' words, as
-	// measured on the compiled account (parallax-pq-account
-	// test/MemoryTerm.t.sol)
+	// measured on the compiled account (contracts/test/
+	// MemoryTerm.t.sol)
 	big1 := []Call{{Target: util.Address{1}, Value: big.NewInt(1), Data: make([]byte, 64_000)}}
 	wb, _ := callsWords(big1)
 	gb, _ := TotalGas(36_000, 1_100_000, 170_000, 0, big1)

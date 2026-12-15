@@ -18,7 +18,7 @@ via_ir = true
 bytecode_hash = "none"
 cbor_metadata = false
 ffi = true
-fs_permissions = [{ access = "read", path = "./test/vectors" }, { access = "read", path = "./out" }, { access = "read-write", path = "./deployments" }]
+fs_permissions = [{ access = "read", path = "./test/vectors" }, { access = "read", path = "../backend/pq/testdata" }, { access = "read", path = "./out" }, { access = "read-write", path = "./deployments" }]
 # Parallax mainnet's block gas limit
 gas_limit = 600000000
 block_gas_limit = 600000000

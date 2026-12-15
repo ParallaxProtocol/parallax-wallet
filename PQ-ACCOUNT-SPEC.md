@@ -263,6 +263,10 @@ receives that LAX at its own address (§9.1).
   - Still in version 1's scope but not in the wallet yet: rotation, the
     offline signer's version 2 (§10.3) and advisories (§7.6, waiting on
     D12).
+  - **Where the code lives** (owner, D2 re-decided 2026-12-15): the
+    contracts are in the wallet's repository, under `contracts/`, since
+    only this wallet uses them; the reference relayer is its own public
+    repository, `parallax-pq-relayer`, for anyone who runs one (§8.5).
 
 ### Version 1 scope
 
@@ -1819,7 +1823,7 @@ relayerFee, validUntil))`. It commits the relayer to
 
 **Wire format (normative, 1.2).** What the wallet (`backend/pq/relayer.go`)
 sends and accepts, and what the reference relayer
-(`parallax-pq-account/relayer`) serves. A third-party service that follows
+(the `parallax-pq-relayer` repository) serves. A third-party service that follows
 it is used like the reference one.
 
 - **Transport.** The service is named by a base URL: `https`, or `http` only
@@ -3093,7 +3097,7 @@ needs these changes:
 | ID  | Question                                              | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | --- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | D1  | Verifier source                                       | **Decided 2026-12-10:** fork Everleaf `pq-verifiers` (ACVP-tested) as reference and test harness; build the deployed verifier in optimised Yul to the §7.2 target.                                                                                                                                                                                                                                                                                                                   |
-| D2  | Where the contracts live                              | **Decided 2026-12-10:** a new `parallax-pq-account` repository (Foundry), pinned through the deployment list (§7.5).                                                                                                                                                                                                                                                                                                                                                                 |
+| D2  | Where the contracts live                              | **Decided 2026-12-10:** a new `parallax-pq-account` repository (Foundry), pinned through the deployment list (§7.5). **Re-decided 2026-12-15 (owner):** the contracts moved, with their history, into the wallet's repository under `contracts/`; the reference relayer to its own public repository, `parallax-pq-relayer`.                                                                                                                                                         |
 | D3  | Hardware signing                                      | **Not needed for version 1** (hardware mode left out, D10). Before a later version adds it: the device test on current Ledger firmware, Trezor `EthereumSignTypedData`, and clear signing.                                                                                                                                                                                                                                                                                           |
 | D4  | Allow accounts without the ECDSA leg at creation?     | No. Only `rotate` can turn the leg off, as a deliberate later decision.                                                                                                                                                                                                                                                                                                                                                                                                              |
 | D5  | Deposit addresses on by default?                      | **Re-decided 2026-12-14 (owner): none in version 1.** Deposit addresses, their sweeps and pool mode are dropped; Receive warns about 21,000-gas senders instead (§9.1, §9.3). 1.1: shown when the user picks "receiving from an exchange or pool", and automatically for new users with no funds yet.                                                                                                                                                                                |

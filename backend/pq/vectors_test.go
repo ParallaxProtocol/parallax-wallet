@@ -23,8 +23,8 @@ import (
 // encoding, not SLH-DSA. The rotations do the same for Rotate's digest
 // and rotate's calldata: each is an execute whose one call is rotate, the
 // new keys' proof of possession signed over the wallet's Rotate digest.
-// Regenerate with PQ_UPDATE_VECTORS=1 and copy the file to
-// parallax-pq-account/test/vectors/.
+// Regenerate with PQ_UPDATE_VECTORS=1: contracts/test/WalletVectors.t.sol
+// reads this file.
 
 const vectorsFile = "testdata/eip712-vectors.json"
 

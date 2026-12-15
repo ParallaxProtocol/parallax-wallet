@@ -117,7 +117,7 @@ func callsWords(calls []Call) (uint64, error) {
 // for a batch of n calls of w words. The batch term is the figure measured
 // on the compiled contract that spec §8.4 asks for: execute's own frame
 // was measured at about 18 gas a word plus w²/128, and about 2,000 gas a
-// call (parallax-pq-account test/MemoryTerm.t.sol, which checks it).
+// call (contracts/test/MemoryTerm.t.sol, which checks it).
 // extraGas adds a batch's fixed allowances the estimate can't see
 // (ROTATE_GAS for a rotation, spec §7.1).
 func TotalGas(callsGas, verifyGasBound, baseGas, extraGas uint64, calls []Call) (uint64, error) {
