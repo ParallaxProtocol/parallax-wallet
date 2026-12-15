@@ -2,6 +2,7 @@
 pragma solidity 0.8.30;
 
 import {Base} from "./utils/Base.sol";
+import {VmSafe} from "forge-std/Vm.sol";
 import {SlhDsaSha2} from "../src/vendor/everleaf/SlhDsaSha2.sol";
 
 /// slh_verify_internal (FIPS 205 Algorithm 20) over any M', SLH-DSA-SHA2-128s.
@@ -162,6 +163,178 @@ contract VerifierTest is Base {
         uint256 i = bound(at, 0, 7855);
         sig[i] = sig[i] ^ bytes1(uint8(1) << (bit % 8));
         assertEq(slh.verify(pk, d, sig), INVALID);
+    }
+
+    // ---- Every byte of the signature, every bit of the key and digest ----
+    //
+    // A verifier that never reads some signature bytes, or compares only part
+    // of the root, would still accept these, and a sample of mutations would
+    // likely miss it. SLH-DSA-SHA2-128s lays the 7,856 bytes out as R (16),
+    // FORS (14 trees of 13 nodes of 16 bytes: 2,912), then 7 hypertree
+    // layers of a WOTS+ signature (35 x 16) and an authentication path
+    // (9 x 16): 704 bytes each. Split by section so the runs go in parallel.
+
+    uint256 constant FORS_END = 16 + 2912;
+    uint256 constant LAYER = 704;
+
+    function test_EveryByte_R_ForsFirstHalf() public {
+        _flipEveryByte(0, 1472);
+    }
+
+    function test_EveryByte_ForsSecondHalf() public {
+        _flipEveryByte(1472, FORS_END);
+    }
+
+    function test_EveryByte_Layer0() public {
+        _flipEveryByte(FORS_END, FORS_END + LAYER);
+    }
+
+    function test_EveryByte_Layer1() public {
+        _flipEveryByte(FORS_END + LAYER, FORS_END + 2 * LAYER);
+    }
+
+    function test_EveryByte_Layer2() public {
+        _flipEveryByte(FORS_END + 2 * LAYER, FORS_END + 3 * LAYER);
+    }
+
+    function test_EveryByte_Layer3() public {
+        _flipEveryByte(FORS_END + 3 * LAYER, FORS_END + 4 * LAYER);
+    }
+
+    function test_EveryByte_Layer4() public {
+        _flipEveryByte(FORS_END + 4 * LAYER, FORS_END + 5 * LAYER);
+    }
+
+    function test_EveryByte_Layer5() public {
+        _flipEveryByte(FORS_END + 5 * LAYER, FORS_END + 6 * LAYER);
+    }
+
+    function test_EveryByte_Layer6() public {
+        _flipEveryByte(FORS_END + 6 * LAYER, 7856);
+        assertEq(FORS_END + 7 * LAYER, 7856, "layout");
+    }
+
+    /// Flips one bit of each byte in [from, to), a different bit from one
+    /// byte to the next, and checks each signature is refused.
+    function _flipEveryByte(uint256 from, uint256 to) internal {
+        bytes memory pk = slhPk(seed);
+        bytes32 d = keccak256("every byte");
+        bytes memory sig = slhSign(seed, d);
+        assertEq(slh.verify(pk, d, sig), MAGIC);
+        // About a million gas a verify: past the per-test limit unmetered.
+        vm.pauseGasMetering();
+        for (uint256 i = from; i < to; ++i) {
+            bytes1 bit = bytes1(uint8(1) << (i % 8));
+            sig[i] ^= bit;
+            if (slh.verify(pk, d, sig) != INVALID) {
+                fail(string.concat("accepted with byte ", vm.toString(i), " changed"));
+            }
+            sig[i] ^= bit;
+        }
+        vm.resumeGasMetering();
+        assertEq(slh.verify(pk, d, sig), MAGIC, "signature restored");
+    }
+
+    /// Each of the key's 256 bits. A flip in PK.root leaves every hash the
+    /// signature computes unchanged, so only a full comparison with the
+    /// root refuses it.
+    function test_EveryKeyBit() public {
+        bytes memory pk = slhPk(seed);
+        bytes32 d = keccak256("every key bit");
+        bytes memory sig = slhSign(seed, d);
+        assertEq(slh.verify(pk, d, sig), MAGIC);
+        vm.pauseGasMetering();
+        for (uint256 i; i < 256; ++i) {
+            bytes1 bit = bytes1(uint8(1) << (i % 8));
+            pk[i / 8] ^= bit;
+            if (slh.verify(pk, d, sig) != INVALID) {
+                fail(string.concat("accepted with key bit ", vm.toString(i), " flipped"));
+            }
+            pk[i / 8] ^= bit;
+        }
+        vm.resumeGasMetering();
+    }
+
+    /// Each of the digest's 256 bits.
+    function test_EveryDigestBit() public {
+        bytes memory pk = slhPk(seed);
+        bytes32 d = keccak256("every digest bit");
+        bytes memory sig = slhSign(seed, d);
+        assertEq(slh.verify(pk, d, sig), MAGIC);
+        vm.pauseGasMetering();
+        for (uint256 i; i < 256; ++i) {
+            if (slh.verify(pk, d ^ bytes32(uint256(1) << i), sig) != INVALID) {
+                fail(string.concat("accepted with digest bit ", vm.toString(i), " flipped"));
+            }
+        }
+        vm.resumeGasMetering();
+    }
+
+    // ---- Against circl, over random keys ----
+
+    /// A random key, digest and randomizer: circl's signature is accepted,
+    /// and refused under another key and for another digest. The other tests
+    /// sign with one key; this one varies PK.seed and PK.root, the tree and
+    /// leaf indices and every chain length.
+    /// forge-config: default.fuzz.runs = 16
+    /// forge-config: ci.fuzz.runs = 256
+    function testFuzz_RandomKeysAgreeWithCircl(bytes32 s0, bytes16 s1, bytes32 d, bytes16 r) public {
+        bytes memory s = abi.encodePacked(s0, s1);
+        bytes memory pk = slhPk(s);
+        string[] memory cmd = new string[](5);
+        cmd[0] = PQSIGN;
+        cmd[1] = "sign";
+        cmd[2] = vm.toString(s);
+        cmd[3] = vm.toString(abi.encodePacked(d));
+        cmd[4] = vm.toString(abi.encodePacked(r));
+        bytes memory sig = vm.ffi(cmd);
+        assertEq(sig.length, 7856);
+        assertEq(slh.verify(pk, d, sig), MAGIC, "circl's signature refused");
+        assertEq(slh.verify(slhPk(abi.encodePacked(~s0, s1)), d, sig), INVALID, "another key");
+        assertEq(slh.verify(pk, ~d, sig), INVALID, "another digest");
+    }
+
+    // ---- Stateless ----
+
+    /// verify calls nothing but the SHA-256 precompile (0x02), touches no
+    /// storage, and answers the same whatever the block and transaction.
+    /// script/check_opcodes.py refuses the opcodes that could read state;
+    /// this checks what one verification actually does.
+    function test_StatelessAndPrecompileOnly() public {
+        bytes memory pk = slhPk(seed);
+        bytes32 d = keccak256("stateless");
+        bytes memory sig = slhSign(seed, d);
+        bytes memory bad = bytes.concat(sig);
+        bad[100] ^= 0x01;
+        for (uint256 round; round < 2; ++round) {
+            if (round == 1) {
+                vm.roll(block.number + 1_000_003);
+                vm.warp(block.timestamp + 86_400 * 365);
+                vm.chainId(2110);
+                vm.coinbase(address(0xC0FFEE));
+                vm.difficulty(7);
+                vm.txGasPrice(123 gwei);
+            }
+            vm.startStateDiffRecording();
+            bytes4 good = slh.verify(pk, d, sig);
+            bytes4 refused = slh.verify(pk, d, bad);
+            VmSafe.AccountAccess[] memory acc = vm.stopAndReturnStateDiff();
+            assertEq(good, MAGIC);
+            assertEq(refused, INVALID);
+            uint256 precompileCalls;
+            for (uint256 i; i < acc.length; ++i) {
+                assertEq(acc[i].storageAccesses.length, 0, "storage touched");
+                if (acc[i].kind == VmSafe.AccountAccessKind.Resume) continue;
+                assertEq(uint8(acc[i].kind), uint8(VmSafe.AccountAccessKind.StaticCall), "not a STATICCALL");
+                if (acc[i].account == address(2)) {
+                    assertEq(acc[i].accessor, address(slh), "precompile called by another");
+                    precompileCalls++;
+                } else {
+                    assertEq(acc[i].account, address(slh), "called another contract");
+                }
+            }
+            assertGt(precompileCalls, 1000, "hashes not through 0x02");
+        }
     }
 
     function test_Gas() public {
