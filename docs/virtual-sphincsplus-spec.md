@@ -699,7 +699,7 @@ without a branch.
 | Measure (Berlin, solc 0.8.30)                                    | Gas       |
 | ---------------------------------------------------------------- | --------- |
 | `verify`, average of 32 random signatures (a cold call)          | ≈ 589,000 |
-| `verify`, every chain forced to full length (510 hashes a layer) | 1,026,147 |
+| `verify`, every chain forced to full length (510 hashes a layer) | 1,027,602 |
 | `VERIFY_GAS_BOUND`                                               | 1,030,000 |
 
 `VERIFY_GAS_BOUND` is measured on a copy of the verifier generated with

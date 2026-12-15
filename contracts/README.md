@@ -56,7 +56,7 @@ hold no opcode that reads state or the block (`make check-opcodes`).
 | What                                             | Gas / size                |
 | ------------------------------------------------ | ------------------------- |
 | `verify`, average of 32 random signatures (cold) | ≈ 589k                    |
-| `verify`, forced worst case                      | 1,026,147                 |
+| `verify`, forced worst case                      | 1,027,602                 |
 | `VERIFY_GAS_BOUND`                               | 1,030,000                 |
 | one-call `execute`, used inside                  | ≈ 680k                    |
 | `PQAccount` runtime code                         | 5,572 bytes (budget 8 KB) |

@@ -7,9 +7,13 @@
 #              hashes per layer, the most any signature can need. The
 #              verifier's gas depends on nothing else a signature controls,
 #              so VERIFY_GAS_BOUND is measured on it (test/VerifierGas.t.sol,
-#              docs/virtual-sphincsplus-spec.md §8). The forced digits still go
-#              through wotsDigits, so it costs a few gas more than a real
-#              worst case, never less.
+#              docs/virtual-sphincsplus-spec.md §8). The forced digits are
+#              ORed into wotsDigits' result ANDed with calldataload past the
+#              calldata's end: 0 when it runs, but not a constant the
+#              optimizer can fold, so the copy still computes the digits and
+#              every entry from them as a real signature does. (Forced to a
+#              plain constant, the optimizer folds that work away and the
+#              copy costs 454 gas less than a real worst case.)
 #   rootDelta  the top layer's computed root XORed with the last 32 bytes of
 #              the calldata before it is compared with PK.root, so a test can
 #              check that a difference in any of the root's 128 bits is
@@ -53,7 +57,7 @@ copy() {
   echo "0x$(bin "$tmp/$1.yul")"
 }
 worst=$(copy worstCase 'let dd := wotsDigits(shr(128, mload(0x56)))' \
-  'let dd := or(and(wotsDigits(shr(128, mload(0x56))), 0), 480)')
+  'let dd := or(and(wotsDigits(shr(128, mload(0x56))), calldataload(calldatasize())), 480)')
 root=$(copy rootDelta 'ok := eq(shr(128, mload(0x56)), ' \
   'ok := eq(xor(shr(128, mload(0x56)), calldataload(sub(calldatasize(), 32))), ')
 printf '{\n  "generatedBy": "script/gen-test-copies.sh from %s: do not edit",\n  "worstCase": "%s",\n  "rootDelta": "%s"\n}\n' \
