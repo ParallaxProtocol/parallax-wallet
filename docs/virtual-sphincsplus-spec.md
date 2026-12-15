@@ -139,7 +139,7 @@ The design depends on these properties of Parallax (checked against
 | SHA-256 precompile (0x02) | 60 + 12 per word                                                                                                              | Used for every hash in the verifier                                                                                                                                 |
 | `ecrecover` (0x01)        | 3,000 gas                                                                                                                     | Used for the ECDSA leg                                                                                                                                              |
 | Calldata                  | 16 gas per non-zero byte, 4 per zero byte; no EIP-7623 floor                                                                  | A 7,856-byte SLH-DSA signature costs up to about 126k gas                                                                                                           |
-| Block gas limit           | 600,000,000                                                                                                                   | A worst-case verification uses about 0.17% of a block                                                                                                               |
+| Block gas limit           | 600,000,000                                                                                                                   | A worst-case verification uses about 0.16% of a block                                                                                                               |
 | Transaction size limit    | 128 KB in the transaction pool                                                                                                | Bounds the size of a batch                                                                                                                                          |
 | Contract code size        | 24,576 bytes (EIP-170)                                                                                                        | The verifier must fit, or be split into listed helper contracts (§8)                                                                                                |
 | Block timestamps          | Must exceed the median of the previous 11 (median time past, MTP) and be at most 5 minutes in the future. Not monotonic.      | Expiry is judged by MTP, never by a single timestamp (§15.3).                                                                                                       |
@@ -659,7 +659,7 @@ Errors: `Reentrant()`, `BadParams()`, `BadNonce()`, `Expired()`,
 ```solidity
 function verify(bytes key, bytes32 hash, bytes signature) external view returns (bytes4);
 function keyLength() external pure returns (uint256);   // 32; this project's extension
-function VERIFY_GAS_BOUND() external pure returns (uint256);   // 1,030,000
+function VERIFY_GAS_BOUND() external pure returns (uint256);   // 950,000
 function verifyInternal(bytes32 pk, bytes mPrime, bytes signature) external view returns (bool);
 ```
 
@@ -676,11 +676,20 @@ function verifyInternal(bytes32 pk, bytes mPrime, bytes signature) external view
 - No storage, no constructor arguments, no owner. Listed verifiers are
   immutable and stateless, so they behave the same in simulation as on chain.
 - **Implementation.** The verifier is written in Yul for this project
-  (`contracts/src/SlhDsaSha2_128sVerifier.yul`). It is held to NIST's ACVP
-  vectors for SLH-DSA-SHA2-128s; to signatures by circl, OpenSSL and the
-  wallet's own implementation (`slhref`); to differential fuzzing against
-  Everleaf's `pq-verifiers` library (MIT), kept as the reference; and to
-  the rest of §25 item 1.
+  (`contracts/src/SlhDsaSha2_128sVerifier.yul`). Each of a layer's 35
+  WOTS+ chains is raw EVM bytecode (Yul `verbatim`) that jumps straight to
+  the step its digit starts at and runs its steps as straight-line code;
+  `contracts/script/check_chains.py` requires every byte of it, and the Yul
+  around it, to be exactly an opcode-level template, which it prints.
+  Lean proofs (`contracts/proofs/`) show the verifier's word arithmetic is
+  FIPS 205's for every input: the digits and checksum, each chain's entry
+  offset for its digit, the digest's fields, every compressed address, each
+  tree level's index and node order, `H_msg`'s input and the comparison with
+  `PK.root`. The verifier is held to NIST's ACVP vectors for
+  SLH-DSA-SHA2-128s; to signatures by circl, OpenSSL and the wallet's own
+  implementation (`slhref`); to differential fuzzing against Everleaf's
+  `pq-verifiers` library (MIT), kept as the reference; and to the rest of
+  §25 item 1.
 - **Build pinning.** The wallet embeds the verifier's exact runtime code,
   and its code hash is pinned by a test: a different compiler or setting
   is a different verifier.
@@ -698,9 +707,9 @@ without a branch.
 
 | Measure (Berlin, solc 0.8.30)                                    | Gas       |
 | ---------------------------------------------------------------- | --------- |
-| `verify`, average of 32 random signatures (a cold call)          | ≈ 589,000 |
-| `verify`, every chain forced to full length (510 hashes a layer) | 1,027,602 |
-| `VERIFY_GAS_BOUND`                                               | 1,030,000 |
+| `verify`, average of 32 random signatures (a cold call)          | ≈ 524,000 |
+| `verify`, every chain forced to full length (510 hashes a layer) | 945,095   |
+| `VERIFY_GAS_BOUND`                                               | 950,000   |
 
 `VERIFY_GAS_BOUND` is measured on a copy of the verifier generated with
 every WOTS+ message digit forced to 0, the configuration that needs the
@@ -891,19 +900,19 @@ about 12 hours.
 
 ### 11.6 Costs
 
-Figures with the current verifier (`VERIFY_GAS_BOUND` 1,030,000) at 1 gwei,
+Figures with the current verifier (`VERIFY_GAS_BOUND` 950,000) at 1 gwei,
 with `maxGasPrice` = 1.25 gwei.
 
 | Action                                   | Gas reserved (`G`) | Most it can cost (`maxRefund`) | Typically charged          |
 | ---------------------------------------- | ------------------ | ------------------------------ | -------------------------- |
-| One-call LAX payment through the gas key | ≈ 1.5M             | ≈ 0.0018 LAX                   | ≈ 0.84M gas, ≈ 0.00084 LAX |
-| The same through a relay service         | ≈ 1.5M             | ≈ 0.0018 LAX + fee (≤ 25%)     | as above + fee             |
-| Cancel (empty batch)                     | ≈ 1.4M             | ≈ 0.0018 LAX                   | slightly less              |
-| `rotate` (two verifications)             | ≈ 2.8M             | ≈ 0.0035 LAX                   | ≈ 1.6M gas                 |
+| One-call LAX payment through the gas key | ≈ 1.43M            | ≈ 0.0018 LAX                   | ≈ 0.77M gas, ≈ 0.00077 LAX |
+| The same through a relay service         | ≈ 1.43M            | ≈ 0.0018 LAX + fee (≤ 25%)     | as above + fee             |
+| Cancel (empty batch)                     | ≈ 1.32M            | ≈ 0.0017 LAX                   | slightly less              |
+| `rotate` (two verifications)             | ≈ 2.64M            | ≈ 0.0033 LAX                   | ≈ 1.5M gas                 |
 | Deployment (`deployAndFund`)             | —                  | —                              | ≈ 1.36M gas, ≈ 0.0014 LAX  |
 | A plain transfer, for comparison         | 21,000             | —                              | 0.000021 LAX               |
 
-- A one-call `execute` uses about 680k gas inside the contract, plus
+- A one-call `execute` uses about 615k gas inside the contract, plus
   21,000 intrinsic and about 137k of calldata (an 8,580-byte call, almost
   all of it the SLH-DSA signature).
 - The refund pays for execution gas actually used. `baseGas` is paid in
@@ -928,7 +937,7 @@ the account once its fee reserve has its first funds (§16.4).
   `F = maxGasPrice × G` of the largest intent it submits: a full queue of
   payments, the one that joins it and the float's top-up, in one batch
   (§14.3), each payment allowed the gas of one to an account already on
-  chain. About 0.0027 LAX at 1 gwei. A one-call payment needs about 0.0015
+  chain. About 0.0026 LAX at 1 gwei. A one-call payment needs about 0.0014
   LAX of it.
 - **Level:** every refund puts back what was spent.
 - **Top-up:** if the gas key holds less than `F`, the next intent carries
@@ -1472,7 +1481,7 @@ Wallets ship, and the project publishes, a deployment list:
       "accountCodeHash": "0x…",
       "accountCreationCode": "0x…",
       "keyType": "SLH-DSA-SHA2-128s",
-      "verifyGasBound": 1030000,
+      "verifyGasBound": 950000,
       "deprecated": ""
     }
   ]
@@ -1715,7 +1724,7 @@ in `PQAccount` itself can't be patched in place.
 | Failure data kept       | 256 bytes outer; 128 bytes of the callee's error                                                             |
 | `baseGas` tail          | 15,000 (payee `tx.origin`) or 25,000 (other); +25,000 empty payee; +50,000 payee with code                   |
 | `G`                     | `⌈callsGas·64/63⌉ + 143,000 + VERIFY_GAS_BOUND + 3,000 + 60,000 + 2,500·n + 4·(7w + ⌊w²/512⌋) + baseGas`     |
-| `VERIFY_GAS_BOUND`      | 1,030,000 (current verifier)                                                                                 |
+| `VERIFY_GAS_BOUND`      | 950,000 (current verifier)                                                                                   |
 | `ROTATE_GAS`            | `VERIFY_GAS_BOUND(new verifier) + 150,000`                                                                   |
 | Fee policy              | `eth_gasPrice`, raised to the 25th percentile of non-miner prices over 144 blocks when there are at least 20 |
 | `maxGasPrice`           | `⌈1.25 × price⌉`                                                                                             |

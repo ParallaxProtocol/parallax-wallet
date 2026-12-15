@@ -20,6 +20,11 @@ disassembles every contract and fails on PUSH0, BASEFEE, BLOBHASH,
 BLOBBASEFEE, TLOAD, TSTORE and MCOPY.
 
 The verifier (`src/SlhDsaSha2_128sVerifier.yul`) is written in Yul for gas.
+Its 35 WOTS+ chains are raw bytecode (`verbatim`) that jumps straight to the
+step a chain's digit starts at: `script/check_chains.py` (`make
+check-chains`, run by `test-ci`) requires them, byte for byte, to be an
+opcode-level template it prints with `--show`, and `proofs/` proves the
+verifier's word arithmetic, the chains' entry offsets included, in Lean.
 Its tests compare it with Everleaf's
 [pq-verifiers](https://github.com/Everleafapp/pq-verifiers) (MIT), vendored
 unmodified in `test/vendor/everleaf` (commit in `COMMIT`) as the reference.
@@ -55,12 +60,12 @@ hold no opcode that reads state or the block (`make check-opcodes`).
 
 | What                                             | Gas / size                |
 | ------------------------------------------------ | ------------------------- |
-| `verify`, average of 32 random signatures (cold) | ≈ 589k                    |
-| `verify`, forced worst case                      | 1,027,602                 |
-| `VERIFY_GAS_BOUND`                               | 1,030,000                 |
-| one-call `execute`, used inside                  | ≈ 680k                    |
+| `verify`, average of 32 random signatures (cold) | ≈ 524k                    |
+| `verify`, forced worst case                      | 945,095                   |
+| `VERIFY_GAS_BOUND`                               | 950,000                   |
+| one-call `execute`, used inside                  | ≈ 615k                    |
 | `PQAccount` runtime code                         | 5,572 bytes (budget 8 KB) |
-| `SlhDsaSha2_128sVerifier` runtime code           | 7,767 bytes               |
+| `SlhDsaSha2_128sVerifier` runtime code           | 17,901 bytes              |
 
 ## Deploying (devnets)
 

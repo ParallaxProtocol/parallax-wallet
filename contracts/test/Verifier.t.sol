@@ -52,7 +52,7 @@ contract VerifierTest is Base {
     function test_BuildPinned() public view {
         assertEq(
             keccak256(address(slh).code),
-            0x4b2fec22ea5adbce77dd9e8abbcf34567ddf2372bef889106e0914f7a2f5db2a,
+            0xa8ad62e120dd8b95dfaee740a7b9f17992c4e57108d250dbed86310eaf0e6172,
             "the verifier's bytecode changed"
         );
     }

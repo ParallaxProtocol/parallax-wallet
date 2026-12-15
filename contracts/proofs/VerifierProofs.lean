@@ -3,3 +3,4 @@ import VerifierProofs.Wots
 import VerifierProofs.Digest
 import VerifierProofs.Adrs
 import VerifierProofs.Memory
+import VerifierProofs.Trees
