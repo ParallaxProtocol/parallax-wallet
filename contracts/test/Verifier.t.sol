@@ -270,6 +270,122 @@ contract VerifierTest is Base {
         vm.resumeGasMetering();
     }
 
+    // ---- The digest's bits (spec §8's pitfalls) ----
+    //
+    // Of the pitfalls docs/virtual-sphincsplus-spec.md §8 names, ADRSc, the
+    // padded PK.seed block and SHA-256 for H_msg and PRF_msg are in every
+    // hash: mishandled, no signature verifies, and every valid vector here
+    // fails. Pulling md, idx_tree and idx_leaf out of H_msg's output depends
+    // on its bits, so a wrong mask or bit offset can pass most signatures.
+    // These vectors are signed with randomizers chosen so the digest lands on
+    // the cases such a mistake gets wrong. The extraction below is written
+    // from FIPS 205 (Algorithms 4, 11 and 20), not from the verifier's code,
+    // and checks that each vector really is the case it claims to be.
+
+    /// Account context's M' for a digest.
+    function _mPrime(bytes32 d) internal pure returns (bytes memory) {
+        return abi.encodePacked(uint8(0), uint8(22), "parallax-pq-account/v1", d);
+    }
+
+    /// R = PRF_msg(SK.prf, opt_rand, M') = HMAC-SHA-256 truncated to 16
+    /// bytes (FIPS 205 §11.2.1). circl's 48-byte seed is SK.seed || SK.prf || PK.seed.
+    function _prfMsg(bytes memory s, bytes16 optRand, bytes32 d) internal pure returns (bytes16) {
+        bytes memory k = new bytes(64);
+        for (uint256 i; i < 16; ++i) {
+            k[i] = s[16 + i];
+        }
+        bytes memory ki = new bytes(64);
+        bytes memory ko = new bytes(64);
+        for (uint256 i; i < 64; ++i) {
+            ki[i] = k[i] ^ 0x36;
+            ko[i] = k[i] ^ 0x5c;
+        }
+        return bytes16(sha256(abi.encodePacked(ko, sha256(abi.encodePacked(ki, optRand, _mPrime(d))))));
+    }
+
+    struct Digest {
+        uint256[14] fors; // md as 14 indices of a = 12 bits
+        uint256 idxTree; // 54 bits
+        uint256 idxLeaf; // 9 bits
+        uint256 treeDropped; // the 2 bits of the 7-byte field idx_tree drops
+        uint256 leafDropped; // the 7 bits of the 2-byte field idx_leaf drops
+    }
+
+    /// H_msg(R, PK.seed, PK.root, M') = MGF1-SHA-256(R || PK.seed ||
+    /// SHA-256(R || PK.seed || PK.root || M'), 30), split as Algorithm 20:
+    /// md (21 bytes), then 7 bytes for idx_tree, 2 for idx_leaf.
+    function _digest(bytes16 r, bytes memory pk, bytes32 d) internal pure returns (Digest memory g) {
+        bytes16 pkSeed = bytes16(bytes32(pk));
+        bytes32 inner = sha256(abi.encodePacked(r, pk, _mPrime(d)));
+        uint256 x = uint256(sha256(abi.encodePacked(r, pkSeed, inner, uint32(0))));
+        // The first 30 of the block's 32 bytes, as one big-endian number.
+        x >>= 16;
+        uint256 tree7 = (x >> 16) & ((1 << 56) - 1);
+        uint256 leaf2 = x & 0xffff;
+        uint256 md = x >> 72; // 168 bits
+        for (uint256 i; i < 14; ++i) {
+            g.fors[i] = (md >> (168 - 12 * (i + 1))) & 0xfff;
+        }
+        g.idxTree = tree7 & ((1 << 54) - 1);
+        g.treeDropped = tree7 >> 54;
+        g.idxLeaf = leaf2 & 0x1ff;
+        g.leafDropped = leaf2 >> 9;
+    }
+
+    /// The leaf index the signature uses at hypertree layer `layer`.
+    function _leafAt(Digest memory g, uint256 layer) internal pure returns (uint256) {
+        return layer == 0 ? g.idxLeaf : (g.idxTree >> (9 * (layer - 1))) & 0x1ff;
+    }
+
+    /// Each vector: its randomizer (found by search; fixed here so the
+    /// vectors don't change) and the case it lands on, checked before it is
+    /// verified. All are with the test key and the digest keccak256("pitfall").
+    function test_DigestEdgeVectors() public {
+        bytes memory pk = slhPk(seed);
+        bytes32 d = keccak256("pitfall");
+        uint128[12] memory optRand = [uint128(2), 1, 45840, 46838, 22, 385, 690, 10837, 408, 87, 10968, 459];
+        string[12] memory name = [
+            "idx_tree: both dropped bits set, top bit set",
+            "idx_tree: no dropped bit set, top bit set",
+            "idx_leaf 0, every dropped bit set",
+            "idx_leaf 511, no dropped bit set",
+            "top layer's leaf 0",
+            "top layer's leaf 511",
+            "FORS tree 0, index 0",
+            "FORS tree 0, index 4095",
+            "FORS tree 1 (across a byte boundary), index 0",
+            "FORS tree 1 (across a byte boundary), index 4095",
+            "FORS tree 13, index 0",
+            "FORS tree 13, index 4095"
+        ];
+        for (uint256 i; i < 12; ++i) {
+            bytes16 o = bytes16(optRand[i]);
+            Digest memory g = _digest(_prfMsg(seed, o, d), pk, d);
+            bool hit;
+            if (i == 0) hit = g.treeDropped == 3 && g.idxTree >> 53 == 1;
+            else if (i == 1) hit = g.treeDropped == 0 && g.idxTree >> 53 == 1;
+            else if (i == 2) hit = g.idxLeaf == 0 && g.leafDropped == 0x7f;
+            else if (i == 3) hit = g.idxLeaf == 511 && g.leafDropped == 0;
+            else if (i == 4) hit = _leafAt(g, 6) == 0;
+            else if (i == 5) hit = _leafAt(g, 6) == 511;
+            else hit = g.fors[i < 8 ? 0 : i < 10 ? 1 : 13] == (i % 2 == 0 ? 0 : 4095);
+            assertTrue(hit, string.concat("not the case: ", name[i]));
+            assertEq(slh.verify(pk, d, _signWith(d, o)), MAGIC, name[i]);
+        }
+    }
+
+    function _signWith(bytes32 d, bytes16 optRand) internal returns (bytes memory sig) {
+        string[] memory cmd = new string[](5);
+        cmd[0] = PQSIGN;
+        cmd[1] = "sign";
+        cmd[2] = vm.toString(seed);
+        cmd[3] = vm.toString(abi.encodePacked(d));
+        cmd[4] = vm.toString(abi.encodePacked(optRand));
+        sig = vm.ffi(cmd);
+        assertEq(sig.length, 7856);
+        assertEq(bytes16(bytes32(sig)), _prfMsg(seed, optRand, d), "R isn't PRF_msg(SK.prf, opt_rand, M')");
+    }
+
     // ---- Against circl, over random keys ----
 
     /// A random key, digest and randomizer: circl's signature is accepted,
