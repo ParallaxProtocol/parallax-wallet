@@ -65,7 +65,7 @@ func pqTestEntry(t *testing.T) pq.Deployment {
 	return pq.Deployment{
 		ChainID: 2110, Factory: pqFactory, FactoryCodeHash: crypto.Keccak256Hash(fac), Verifier: pqVerif,
 		VerifierCodeHash: crypto.Keccak256Hash(ver), Helpers: []pq.Helper{}, AccountCodeHash: crypto.Keccak256Hash(runtime),
-		AccountCreationCode: creation, KeyType: pq.KeyTypeSLHDSA128s, VerifyGasBound: 1_030_000,
+		AccountCreationCode: creation, KeyType: pq.KeyTypeSLHDSA128s, VerifyGasBound: 950_000,
 	}
 }
 
