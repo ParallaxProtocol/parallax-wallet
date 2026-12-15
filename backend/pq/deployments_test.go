@@ -53,7 +53,7 @@ func testEntry(t *testing.T) Deployment {
 		ChainID: 2110, Factory: util.Address{0xfa}, FactoryCodeHash: crypto.Keccak256Hash(fac.Runtime),
 		Verifier: util.Address{0x5e}, VerifierCodeHash: crypto.Keccak256Hash(ver.Runtime), Helpers: []Helper{},
 		AccountCodeHash: crypto.Keccak256Hash(acct.Runtime), AccountCreationCode: acct.Creation,
-		KeyType: KeyTypeSLHDSA128s, VerifyGasBound: 1_570_000,
+		KeyType: KeyTypeSLHDSA128s, VerifyGasBound: 1_030_000,
 	}
 }
 

@@ -778,22 +778,51 @@ func (w *Wallet) pqPrice(ctx context.Context, ec *client.Client) (*big.Int, erro
 	return pq.PolicyPrice(base, samples)
 }
 
+// oneCallRoom is the callsGas a one-call intent is priced with before its
+// call is known.
+const oneCallRoom = 100_000
+
+// floatCallGas is the callsGas each call after the first is given in the
+// largest intent (floatGas): a LAX payment to an account already on chain,
+// cold, costs about 12,700 with callsGasMargin, rounded up.
+const floatCallGas = 15_000
+
 // oneCallGas is the gas a one-call intent reserves (G, with room for its
-// call): what the gas key's float is sized by.
+// call): the least the gas key sends a payment with (reserveFloor).
 func oneCallGas(e *pq.Deployment) (uint64, error) {
-	calls := []pq.Call{{Value: new(big.Int)}}
+	return intentGas(e, 1)
+}
+
+// floatGas is the gas the largest intent the gas key submits reserves (G,
+// spec §12.1): a full queue, the payment that joins it and the float's own
+// top-up, in one batch. A payment to an account that doesn't exist yet
+// costs 25,000 more than floatCallGas allows, so a full queue of those can
+// still need a relay service.
+func floatGas(e *pq.Deployment) (uint64, error) {
+	return intentGas(e, maxQueue+2)
+}
+
+// intentGas is G for n calls: the first with oneCallRoom, the others with
+// floatCallGas.
+func intentGas(e *pq.Deployment, n int) (uint64, error) {
+	calls := make([]pq.Call, n)
+	for i := range calls {
+		calls[i] = pq.Call{Value: new(big.Int)}
+	}
 	in := &pq.Intent{Calls: calls, RefundReceiver: util.Address{1}}
 	l, err := pq.ExecuteCalldataLen(in, true)
 	if err != nil {
 		return 0, err
 	}
-	return pq.TotalGas(100_000, e.VerifyGasBound, pq.BaseGas(l, pq.PayeeOrigin), 0, calls)
+	callsGas := uint64(oneCallRoom + floatCallGas*(n-1))
+	return pq.TotalGas(callsGas, e.VerifyGasBound, pq.BaseGas(l, pq.PayeeOrigin), 0, calls)
 }
 
-// pqFloat is F, what the gas key holds for one transaction (spec §12.1): a
-// one-call intent's up-front cost at the policy's maxGasPrice.
+// pqFloat is F, what the gas key holds (spec §12.1): the largest intent's
+// up-front cost (floatGas) at the policy's maxGasPrice, so that even a
+// full queue goes out through it.
 func pqFloat(e *pq.Deployment, price *big.Int) (*big.Int, error) {
-	g, err := oneCallGas(e)
+	g, err := floatGas(e)
 	if err != nil {
 		return nil, err
 	}

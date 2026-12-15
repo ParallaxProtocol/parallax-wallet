@@ -925,8 +925,11 @@ the account once its fee reserve has its first funds (§16.4).
 - The account's gas key (§6.4) submits through the user's own node. The
   intent is signed with `refundReceiver = gas key` and `relayerFee = 0`.
 - **Float:** the gas key needs one transaction's up-front cost,
-  `F = maxGasPrice × G` of the largest intent it submits: about 0.0018 LAX
-  for a one-call payment at 1 gwei.
+  `F = maxGasPrice × G` of the largest intent it submits: a full queue of
+  payments, the one that joins it and the float's top-up, in one batch
+  (§14.3), each payment allowed the gas of one to an account already on
+  chain. About 0.0027 LAX at 1 gwei. A one-call payment needs about 0.0015
+  LAX of it.
 - **Level:** every refund puts back what was spent.
 - **Top-up:** if the gas key holds less than `F`, the next intent carries
   `Call(gasKey, F − balance, "")`. If the gas key can't cover even the

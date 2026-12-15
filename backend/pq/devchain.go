@@ -79,6 +79,6 @@ func DevDeployments(chainID uint64) (*DeploymentList, error) {
 		ChainID: chainID, Factory: DevFactory, FactoryCodeHash: crypto.Keccak256Hash(code[DevFactory]),
 		Verifier: DevVerifier, VerifierCodeHash: crypto.Keccak256Hash(code[DevVerifier]), Helpers: []Helper{},
 		AccountCodeHash: crypto.Keccak256Hash(acct.Runtime), AccountCreationCode: acct.Creation,
-		KeyType: KeyTypeSLHDSA128s, VerifyGasBound: 1_570_000,
+		KeyType: KeyTypeSLHDSA128s, VerifyGasBound: 1_030_000,
 	}}}, nil
 }
