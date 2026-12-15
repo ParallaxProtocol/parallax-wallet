@@ -39,7 +39,9 @@ signed calldata (`../backend/pq/testdata/eip712-vectors.json`, generated
 by `backend/pq`). The SLH-DSA code under the verifier runs every NIST ACVP
 SHA2-128s vector without a pre-hash, sigVer and sigGen, from the wallet's
 copy (`../backend/pq/testdata/acvp-sha2-128s.json.gz`, served by
-`script/acvp_vector.py`). The verifier must refuse a change to any one
+`script/acvp_vector.py`), and OpenSSL's signatures with the account's
+context (`../backend/pq/testdata/openssl-sha2-128s.json`), which the wallet
+replays too. The verifier must refuse a change to any one
 byte of a signature or any bit of the key or digest, accept circl's
 signatures under random keys, call nothing but the SHA-256 precompile, and
 hold no opcode that reads state or the block (`make check-opcodes`).

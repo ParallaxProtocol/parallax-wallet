@@ -165,6 +165,30 @@ contract VerifierTest is Base {
         assertEq(slh.verify(pk, d, sig), INVALID);
     }
 
+    /// OpenSSL's signatures with the account's context, a third signer beside
+    /// circl and the wallet's slhref (../backend/pq/testdata/openssl-sha2-128s.json,
+    /// made by gen_openssl.py there; the wallet replays it too): the valid
+    /// ones accepted, the others (another context, no context, another
+    /// digest) refused.
+    function test_OpenSSLVectors() public {
+        string memory json = vm.readFile("../backend/pq/testdata/openssl-sha2-128s.json");
+        uint256 n = vm.parseJsonUint(json, ".count");
+        assertGt(n, 0);
+        uint256 valid;
+        for (uint256 i; i < n; ++i) {
+            string memory p = string.concat(".vectors[", vm.toString(i), "]");
+            bytes memory pk = vm.parseJsonBytes(json, string.concat(p, ".pk"));
+            bytes32 d = vm.parseJsonBytes32(json, string.concat(p, ".digest"));
+            bytes memory sig = vm.parseJsonBytes(json, string.concat(p, ".signature"));
+            bool want = vm.parseJsonBool(json, string.concat(p, ".valid"));
+            string memory note = vm.parseJsonString(json, string.concat(p, ".note"));
+            assertEq(slh.verify(pk, d, sig), want ? MAGIC : INVALID, note);
+            if (want) valid++;
+        }
+        assertGt(valid, 0);
+        assertLt(valid, n);
+    }
+
     // ---- Every byte of the signature, every bit of the key and digest ----
     //
     // A verifier that never reads some signature bytes, or compares only part
