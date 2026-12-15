@@ -5,8 +5,11 @@ import {IERC7913SignatureVerifier, IKeyLength} from "./interfaces/IERC7913.sol";
 
 /// @title Parallax quantum-safe account
 /// @notice One per user and key set. Funds move only when a call carries an
-///         SLH-DSA-SHA2-128s signature and a secp256k1 ECDSA signature over
-///         the same EIP-712 intent digest (PQ-ACCOUNT-SPEC.md §1, §5, §7.1).
+///         SLH-DSA-SHA2-128s signature over the EIP-712 intent digest and,
+///         while the ECDSA leg is on, a secp256k1 ECDSA signature over the
+///         same digest (PQ-ACCOUNT-SPEC.md §1, §5, §7.1). The leg is on at
+///         creation; only rotate, signed by the current keys, can turn it
+///         off, after which the SLH-DSA signature alone authorises.
 ///         The account refunds whoever submits the intent, from its own
 ///         balance, up to the signed caps (§8.4).
 /// @dev Immutable, no owner, admin, proxy, delegatecall or selfdestruct.

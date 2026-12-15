@@ -26,6 +26,23 @@ contract VerifierTest is Base {
         assertEq(slh.keyLength(), 32);
     }
 
+    /// The verifier's build is pinned. SlhDsaSha2's _hypertree reads PK.seed
+    /// and the digest that _indices and _fors left above the free-memory
+    /// pointer, across assembly blocks marked memory-safe. The compiler is free
+    /// to reuse that memory in between, and this build (solc 0.8.30, via-IR,
+    /// 200 runs, Berlin) happens not to. Another compiler or setting may, and
+    /// then every signature would be refused and funds locked. A build whose
+    /// hash differs must not ship until those blocks are rewritten to pass the
+    /// seed and digest explicitly (or reviewed again) and the ACVP vectors run
+    /// on it; then update this hash and the wallet's pinned artifacts together.
+    function test_BuildPinned() public view {
+        assertEq(
+            keccak256(address(slh).code),
+            0x4d8ec36c55c92451966e13ed3fccdb92a56b378d4ad72ef1c457dcbd8dce5def,
+            "the verifier's bytecode changed"
+        );
+    }
+
     /// NIST ACVP sigVer, SLH-DSA-SHA2-128s pure with contexts (tgId 19).
     function test_ACVPSigVer() public {
         LibHarness h = new LibHarness();
