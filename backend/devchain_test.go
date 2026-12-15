@@ -159,3 +159,59 @@ func TestProfiles(t *testing.T) {
 		}
 	}
 }
+
+// TestDevChainPeriod: the development chain's block time is devPeriod's,
+// blocks sealed with nothing sent once it's above 0, and a chain made with
+// another block time takes the new one when it starts again.
+func TestDevChainPeriod(t *testing.T) {
+	t.Setenv("PARALLAX_DEV", "1")
+	t.Setenv("PARALLAX_DEV_PERIOD", "")
+	if devPeriod() != devPeriodDefault {
+		t.Fatalf("block time = %d, want the default %d", devPeriod(), devPeriodDefault)
+	}
+
+	cfg := defaultGUIConfig()
+	cfg.DataDir = filepath.Join(t.TempDir(), "parallax")
+	cfg.HTTPRPCEnabled = false
+	cfg.IPCDisabled = true
+	cfg.DevChain = true
+	store, err := LoadConfigStore(filepath.Join(t.TempDir(), "gui.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	n := NewNodeController(store)
+	start := func(period string) {
+		t.Helper()
+		t.Setenv("PARALLAX_DEV_PERIOD", period)
+		if err := n.Start(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head := func() uint64 { return n.Parallax().BlockChain().CurrentBlock().NumberU64() }
+
+	// A block for each transaction: none without one
+	start("0")
+	if p := n.Parallax().BlockChain().Config().Clique.Period; p != 0 {
+		t.Fatalf("block time = %d, want 0", p)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	if h := head(); h != 0 {
+		t.Fatalf("head = %d with nothing sent, want 0", h)
+	}
+	n.Stop()
+
+	// The same chain, started again with a block every second
+	start("1")
+	defer n.Stop()
+	if p := n.Parallax().BlockChain().Config().Clique.Period; p != 1 {
+		t.Fatalf("block time after restart = %d, want 1", p)
+	}
+	for deadline := time.Now().Add(10 * time.Second); head() < 2; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("head = %d after 10s with nothing sent, want empty blocks every second", head())
+		}
+	}
+}

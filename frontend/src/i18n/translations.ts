@@ -2192,7 +2192,7 @@ export const en = {
     "Run a private chain instead of mainnet, like parallaxd --dev: no peers, and a block sealed for every transaction. Kept apart from your mainnet data.",
   "settings.devHold": "Hold blocks",
   "settings.devHold.desc":
-    "Stop sealing a block for each transaction, so sends wait in the pool: to try speeding them up or canceling them. Turning it off seals what waits.",
+    "Stop sealing blocks, so sends wait in the pool for as long as you like: to try speeding them up or canceling them. Turning it off seals what waits into the next block.",
   "settings.devFund": "Funded address",
   "settings.devFund.desc":
     "Starts with 1,000,000 LAX. Each address gets its own chain, so changing it starts a fresh one.",

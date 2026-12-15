@@ -2319,10 +2319,10 @@ function AvatarPreview({ style }: { style: AvatarStyle }) {
 }
 
 /**
- * DevHold stops the running development chain sealing a block for each
- * transaction, so what is sent waits in the pool as it would between
- * mainnet blocks: to see it pending, speed it up or cancel it. Letting go
- * seals what waits. Not kept across restarts.
+ * DevHold stops the running development chain sealing blocks, so what is
+ * sent waits in the pool as it would between mainnet blocks, for as long
+ * as needed: to see it pending, speed it up or cancel it. Letting go seals
+ * what waits into the next block. Not kept across restarts.
  */
 function DevHold() {
   const t = useT();

@@ -2199,7 +2199,7 @@ const ptBR: LocaleDict = {
     "Roda uma blockchain privada em vez da mainnet, como parallaxd --dev: sem peers, e um bloco selado para cada transação. Fica separada dos seus dados da mainnet.",
   "settings.devHold": "Segurar blocos",
   "settings.devHold.desc":
-    "Para de selar um bloco a cada transação, para que os envios aguardem no pool: para testar acelerá-los ou cancelá-los. Desativar sela o que estiver aguardando.",
+    "Para de selar blocos, para que os envios aguardem no pool pelo tempo que você quiser: para testar acelerá-los ou cancelá-los. Desativar sela o que estiver aguardando no próximo bloco.",
   "settings.devFund": "Endereço com fundos",
   "settings.devFund.desc":
     "Começa com 1.000.000 LAX. Cada endereço tem a própria blockchain, então alterá-lo começa uma nova.",

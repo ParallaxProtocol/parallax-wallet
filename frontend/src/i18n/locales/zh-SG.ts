@@ -2019,7 +2019,7 @@ const zhSG: LocaleDict = {
     "运行私有链而非主网，类似 parallaxd --dev：没有对等节点，每笔交易都会立即出一个区块。与主网数据分开保存。",
   "settings.devHold": "暂停出块",
   "settings.devHold.desc":
-    "不再为每笔交易出块，让发送的交易停留在交易池中，以便试用加速或取消功能。关闭后会将等待中的交易打包出块。",
+    "暂停出块，让发送的交易一直停留在交易池中，以便试用加速或取消功能。关闭后会将等待中的交易打包进下一个区块。",
   "settings.devFund": "预置资金地址",
   "settings.devFund.desc": "初始拥有 1,000,000 LAX。每个地址都有自己的链，因此更改地址会创建一条新链。",
   "settings.logLevel.1": "错误",

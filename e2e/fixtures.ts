@@ -118,6 +118,8 @@ export async function launchApp(home: string): Promise<ElectronApplication> {
       }),
       // The development build: the development chain may run (backend/devchain.go)
       PARALLAX_DEV: "1",
+      // A block for each transaction, at once, rather than every few seconds
+      PARALLAX_DEV_PERIOD: "0",
       // Electron's own folder (its window state, its single-instance lock) in the home too,
       // which macOS wouldn't take from $HOME
       PARALLAX_USER_DATA: path.join(home, "Electron"),

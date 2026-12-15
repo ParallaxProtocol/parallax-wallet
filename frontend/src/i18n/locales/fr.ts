@@ -2226,7 +2226,7 @@ const fr: LocaleDict = {
     "Exécute une chaîne privée au lieu du mainnet, comme parallaxd --dev : aucun pair, et un bloc scellé pour chaque transaction. Séparée de vos données du mainnet.",
   "settings.devHold": "Retenir les blocs",
   "settings.devHold.desc":
-    "Cesse de sceller un bloc pour chaque transaction, afin que les envois attendent dans la mempool : pour essayer de les accélérer ou de les annuler. La désactivation scelle ce qui attend.",
+    "Cesse de sceller des blocs, afin que les envois attendent dans la mempool aussi longtemps que vous le souhaitez : pour essayer de les accélérer ou de les annuler. La désactivation scelle ce qui attend dans le bloc suivant.",
   "settings.devFund": "Adresse approvisionnée",
   "settings.devFund.desc":
     "Démarre avec 1 000 000 LAX. Chaque adresse a sa propre chaîne : la modifier en démarre une nouvelle.",

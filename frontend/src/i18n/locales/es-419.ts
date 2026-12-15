@@ -2218,7 +2218,7 @@ const es: LocaleDict = {
     "Ejecuta una cadena privada en lugar de la mainnet, como parallaxd --dev: sin pares y con un bloque sellado por cada transacción. Se mantiene separada de tus datos de la mainnet.",
   "settings.devHold": "Retener bloques",
   "settings.devHold.desc":
-    "Deja de sellar un bloque por cada transacción, para que los envíos esperen en la mempool: así puedes probar a acelerarlos o cancelarlos. Al desactivarlo se sella lo que está en espera.",
+    "Deja de sellar bloques, para que los envíos esperen en la mempool todo el tiempo que quieras: así puedes probar a acelerarlos o cancelarlos. Al desactivarlo, lo que está en espera se sella en el siguiente bloque.",
   "settings.devFund": "Dirección con fondos",
   "settings.devFund.desc":
     "Empieza con 1,000,000 LAX. Cada dirección tiene su propia cadena, así que cambiarla empieza una nueva.",

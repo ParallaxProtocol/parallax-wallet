@@ -322,8 +322,8 @@ func (n *NodeController) Start(ctx context.Context) (err error) {
 	n.startedWith = guiCfg
 	n.mu.Unlock()
 
-	// The development chain seals a block for each transaction, as
-	// `parallaxd --dev` does
+	// The development chain seals a block every devPeriod seconds, as
+	// `parallaxd --dev --dev.period` does
 	if dev {
 		if err := parallax.StartMining(1); err != nil {
 			logging.Error("Failed to start sealing the development chain", "err", err)

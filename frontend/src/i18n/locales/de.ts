@@ -2256,7 +2256,7 @@ const de: LocaleDict = {
     "Eine private Chain statt des Mainnets ausführen, wie parallaxd --dev: keine Peers, und für jede Transaktion wird ein Block erzeugt. Getrennt von Ihren Mainnet-Daten.",
   "settings.devHold": "Blöcke zurückhalten",
   "settings.devHold.desc":
-    "Nicht mehr für jede Transaktion einen Block erzeugen, sodass Transaktionen im Pool warten: zum Ausprobieren von Beschleunigen oder Stornieren. Beim Abschalten werden die wartenden in einen Block aufgenommen.",
+    "Keine Blöcke mehr erzeugen, sodass Transaktionen beliebig lange im Pool warten: zum Ausprobieren von Beschleunigen oder Stornieren. Beim Abschalten werden die wartenden in den nächsten Block aufgenommen.",
   "settings.devFund": "Finanzierte Adresse",
   "settings.devFund.desc":
     "Startet mit 1.000.000 LAX. Jede Adresse erhält ihre eigene Chain, eine Änderung startet also eine neue.",

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/ParallaxProtocol/parallax/v2/node"
@@ -17,14 +18,16 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/node/nodeconfig"
 	"github.com/ParallaxProtocol/parallax/v2/util"
 	"github.com/ParallaxProtocol/parallax/v2/validation"
+	"github.com/ParallaxProtocol/parallax/v2/validation/rawdb"
 	"github.com/ParallaxProtocol/parallax/v2/wallet/keystore"
 )
 
 // The development chain: in development builds (make dev) the embedded node
 // can run the equivalent of `parallaxd --dev` instead of joining mainnet. A
-// private clique chain sealed by a signer key of its own, a block for each
-// transaction, no peers, and a genesis that funds an address of the
-// developer's choosing so the wallet has something to send.
+// private clique chain sealed by a signer key of its own, a block every
+// devPeriod seconds whether or not anything was sent, no peers, and a
+// genesis that funds an address of the developer's choosing so the wallet
+// has something to send.
 
 // devNetworkID is the network ID `parallaxd --dev` uses; the chain ID comes
 // from its genesis (chainparams.AllCliqueProtocolChanges).
@@ -32,6 +35,21 @@ const devNetworkID = 1337
 
 // devGasLimit is --dev.gaslimit's default.
 const devGasLimit = 11_500_000
+
+// devPeriodDefault is the development chain's block time in seconds, as
+// --dev.period sets it: often enough not to wait long for a confirmation,
+// seldom enough to see a sent transaction pending before it's sealed.
+const devPeriodDefault = 5
+
+// devPeriod is the development chain's block time in seconds:
+// PARALLAX_DEV_PERIOD when set, else devPeriodDefault. 0 seals a block for
+// each transaction and none without one, as the tests and e2e run it.
+func devPeriod() uint64 {
+	if v, err := strconv.ParseUint(strings.TrimSpace(os.Getenv("PARALLAX_DEV_PERIOD")), 10, 32); err == nil {
+		return v
+	}
+	return devPeriodDefault
+}
 
 // devFunds is what the genesis gives the funded address: a million LAX.
 var devFunds = new(big.Int).Mul(big.NewInt(1_000_000), big.NewInt(1e18))
@@ -141,7 +159,8 @@ func applyDevChain(nodeCfg *node.Config, prlCfg *nodeconfig.Config) {
 // `parallaxd --dev` does: it unlocks the signer (made on first use, with no
 // password) to seal with, and on a fresh data directory supplies the
 // genesis, which pre-funds the signer and the configured address. An
-// existing chain keeps the genesis it was made with.
+// existing chain keeps the genesis it was made with, its block time set to
+// devPeriod's.
 func prepareDevChain(stack *node.Node, ks *keystore.KeyStore, g GUIConfig, prlCfg *nodeconfig.Config) error {
 	fund, err := devFundAddress(g)
 	if err != nil {
@@ -161,9 +180,9 @@ func prepareDevChain(stack *node.Node, ks *keystore.KeyStore, g GUIConfig, prlCf
 	prlCfg.Miner.Coinbase = signer[0].Address
 
 	if util.FileExist(stack.ResolvePath("chaindata")) {
-		return nil
+		return setDevPeriod(stack, devPeriod())
 	}
-	genesis := validation.DeveloperGenesisBlock(0, devGasLimit, signer[0].Address)
+	genesis := validation.DeveloperGenesisBlock(devPeriod(), devGasLimit, signer[0].Address)
 	if fund != (util.Address{}) {
 		genesis.Alloc[fund] = validation.GenesisAccount{Balance: new(big.Int).Set(devFunds)}
 	}
@@ -180,10 +199,35 @@ func prepareDevChain(stack *node.Node, ks *keystore.KeyStore, g GUIConfig, prlCf
 	return nil
 }
 
+// setDevPeriod sets an existing development chain's block time: the
+// clique period in the chain config stored with its genesis, which the
+// node reads on start (the genesis block's hash doesn't cover it). The
+// blocks sealed before keep their times; the next follows the new period.
+func setDevPeriod(stack *node.Node, period uint64) error {
+	db, err := stack.OpenDatabase("chaindata", 16, 16, "", false)
+	if err != nil {
+		return fmt.Errorf("development chain: open chain: %w", err)
+	}
+	defer db.Close()
+	stored := rawdb.ReadCanonicalHash(db, 0)
+	if stored == (util.Hash{}) {
+		return nil
+	}
+	cfg := rawdb.ReadChainConfig(db, stored)
+	if cfg == nil || cfg.Clique == nil || cfg.Clique.Period == period {
+		return nil
+	}
+	clique := *cfg.Clique
+	clique.Period = period
+	cfg.Clique = &clique
+	rawdb.WriteChainConfig(db, stored, cfg)
+	return nil
+}
+
 // SetDevHold stops the development chain sealing blocks, or lets it seal
 // again, so sent transactions wait in the pool as they would on mainnet
-// between blocks: to see them pending, and to speed them up or cancel
-// them. Letting go seals what waits into the next block. Not kept across
+// between blocks for as long as needed: to see them pending, and to speed
+// them up or cancel them. Letting go seals what waits into the next block. Not kept across
 // restarts: the chain starts sealing again.
 func (n *NodeController) SetDevHold(hold bool) error {
 	n.mu.RLock()
