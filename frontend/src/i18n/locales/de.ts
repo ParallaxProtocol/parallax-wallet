@@ -101,8 +101,6 @@ const de: LocaleDict = {
     "Eine Zahlung dieses Kontos, die ein Relay-Dienst abgelehnt hat, kann noch ausgeführt werden, darum wurde nichts gesendet. Die Wallet weiß es in wenigen Sekunden oder sobald die Zahlung an ihrer Stelle in einem Block und endgültig ist. Senden Sie dies dann erneut, wenn es noch fällig ist.",
   "pq.err.noRelayerCancel":
     "Kein Relay-Dienst konnte die Stornierung übernehmen, daher wurde nichts gesendet. Die Zahlung wartet weiterhin auf einen Block.",
-  "pq.send.timing": "Geht im nächsten Block hinaus (etwa 10 Minuten). Endgültig in etwa {time}.",
-  "pq.send.needFees": "Fügen Sie LAX für Gebühren hinzu. Dieses Konto braucht Betrag und Gebühr, um zu senden.",
   "pq.send.willQueue":
     "Eine Zahlung dieses Kontos wartet schon auf einen Block. Diese geht direkt danach hinaus, zusammen mit weiteren, die Sie hinzufügen.",
   "pq.send.blocked":
@@ -110,7 +108,6 @@ const de: LocaleDict = {
   "pq.send.refusedMayRun":
     "Eine Zahlung dieses Kontos, die ein Relay-Dienst abgelehnt hat, kann noch ausgeführt werden, darum kann diese hier noch nicht gesendet oder in die Warteschlange gestellt werden. Die Wallet weiß es in wenigen Sekunden oder sobald die Zahlung an ihrer Stelle in einem Block und endgültig ist.",
   "pq.send.addToQueue": "Zur Warteschlange hinzufügen",
-  "pq.send.signing": "Wird sicher signiert…",
   "pq.send.queuedDone": "In der Warteschlange. Geht mit der nächsten Zahlung hinaus, direkt nach der wartenden.",
   "pq.payments.queued": "In Warteschlange",
   "pq.payments.unqueue": "Aus Warteschlange entfernen",
@@ -156,8 +153,6 @@ const de: LocaleDict = {
   "pq.review.fee": "Bis zu {max} LAX, meist etwa {typical} LAX",
   "pq.review.reserve": "Aufstockung der Gebührenreserve",
   "pq.review.reserveValue": "{amount} LAX, die das Konto für seine Netzwerkgebühren bereithält",
-  "pq.sent.wait":
-    "Geht im nächsten Block hinaus, in etwa 10 Minuten, und ist in etwa {time} endgültig. Sie können das schließen.",
   "pq.sent.queuedTitle": "In Warteschlange",
   "pq.explain":
     "Ein quantensicheres Konto ist durch eine zweite, quantensichere Signatur geschützt, sodass sein Guthaben sicher bleibt, selbst wenn heutige Schlüssel gebrochen werden. Nur seine kleine Gebührenreserve, die seine Netzwerkgebühren zahlt, schützt allein ein Standardschlüssel. Zahlungen kosten etwas mehr und werden nach etwa {time} endgültig.",
@@ -215,6 +210,8 @@ const de: LocaleDict = {
     "Der Node hat noch keinen Gebührenpreis, nach dem er sich richten kann, daher wurde nichts gesendet. Versuchen Sie es erneut, sobald er synchronisiert ist.",
   "pq.relays.tooMany": "Es können höchstens 8 Relay-Dienste festgelegt werden.",
   "settings.confirmations.range": "Die benötigten Bestätigungen müssen zwischen 1 und 100 liegen.",
+  "pq.send.aboveReserve":
+    "Die Gebührenreserve kann für diese Zahlung höchstens {price} zahlen. Gehen Sie zurück und senken Sie die Gebühr.",
   "pq.send.noRouteTitle": "Kann jetzt nicht gesendet werden",
   "pq.send.drainedNoRoute":
     "Die Gebührenreserve dieses Kontos ist zurückgestellt, und kein Relay-Dienst ist eingerichtet, daher kann dies nicht gesendet werden. Ihr Guthaben ist sicher. Vertrauen Sie der Reserve in der Übersicht des Kontos wieder, oder fügen Sie unter Einstellungen › Allgemein › Relay-Dienste einen hinzu.",

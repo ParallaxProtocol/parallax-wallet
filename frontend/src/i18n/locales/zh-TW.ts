@@ -84,14 +84,11 @@ const zhTW: LocaleDict = {
   "pq.err.refusedMayHaveRun":
     "此帳戶有一筆被中繼服務拒絕的付款仍可能完成，因此未傳送任何內容。錢包會在幾秒內，或在佔據其位置的付款進入區塊並最終確認後得知結果。屆時如果仍需支付，請重新傳送。",
   "pq.err.noRelayerCancel": "沒有中繼服務能接下這次取消，因此未傳送任何內容。這筆付款仍在等待區塊。",
-  "pq.send.timing": "將在下一個區塊送出（約 10 分鐘），約 {time}後最終確認。",
-  "pq.send.needFees": "請加入 LAX 用於手續費。此帳戶需持有金額和手續費才能傳送。",
   "pq.send.willQueue": "此帳戶已有一筆付款在等待區塊。這筆會緊隨其後，與你新增的其他付款一起送出。",
   "pq.send.blocked": "取消後，此帳戶須等取消最終確認（約 {time}）才能再次傳送。這筆付款會在佇列中等待到那時。",
   "pq.send.refusedMayRun":
     "此帳戶有一筆被中繼服務拒絕的付款仍可能完成，因此這筆付款暫時無法傳送或加入佇列。錢包會在幾秒內，或在佔據其位置的付款進入區塊並最終確認後得知結果。",
   "pq.send.addToQueue": "加入佇列",
-  "pq.send.signing": "正在安全簽署…",
   "pq.send.queuedDone": "已加入佇列，將在等待中的付款之後隨下一筆付款送出。",
   "pq.payments.queued": "已排隊",
   "pq.payments.unqueue": "移出佇列",
@@ -135,7 +132,6 @@ const zhTW: LocaleDict = {
   "pq.review.fee": "最多 {max} LAX，通常約 {typical} LAX",
   "pq.review.reserve": "手續費儲備加值",
   "pq.review.reserveValue": "{amount} LAX，由帳戶留作支付網路手續費",
-  "pq.sent.wait": "約 10 分鐘後在下一個區塊送出，約 {time}後最終確認。你可以關閉此處。",
   "pq.sent.queuedTitle": "已排隊",
   "pq.explain":
     "抗量子帳戶受第二個抗量子簽章保護，即使現今的金鑰被破解，其資金也依然安全。只有用來支付網路手續費的少量手續費儲備，僅由標準金鑰保護。付款費用稍高，約 {time}後最終確認。",
@@ -186,6 +182,7 @@ const zhTW: LocaleDict = {
   "pq.err.noPrice": "節點還沒有可參照的手續費價格，因此未傳送任何內容。請在其同步後再試。",
   "pq.relays.tooMany": "最多可設定 8 個中繼服務。",
   "settings.confirmations.range": "所需確認數必須介於 1 到 100 之間。",
+  "pq.send.aboveReserve": "手續費儲備最多可為這筆付款支付 {price}。請返回並降低手續費。",
   "pq.send.noRouteTitle": "目前無法傳送",
   "pq.send.drainedNoRoute":
     "此帳戶的手續費儲備已暫停使用，且尚未設定中繼服務，因此無法傳送此筆付款。你的資金是安全的。請在帳戶的總覽中重新信任儲備，或在「設定 › 一般 › 中繼服務」中新增中繼服務。",

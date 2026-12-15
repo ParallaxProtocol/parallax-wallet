@@ -97,8 +97,6 @@ const ptBR: LocaleDict = {
     "Um pagamento desta conta que um serviço de retransmissão recusou ainda pode ser feito, então nada foi enviado. A carteira saberá em alguns segundos ou quando o pagamento no lugar dele estiver em um bloco e for definitivo. Então envie de novo se ainda for devido.",
   "pq.err.noRelayerCancel":
     "Nenhum serviço de retransmissão pôde aceitar o cancelamento, então nada foi enviado. O pagamento continua aguardando um bloco.",
-  "pq.send.timing": "Sai no próximo bloco (cerca de 10 minutos). Definitivo em cerca de {time}.",
-  "pq.send.needFees": "Adicione LAX para taxas. Esta conta precisa ter o valor e a taxa para enviar.",
   "pq.send.willQueue":
     "Um pagamento desta conta já está aguardando um bloco. Este sairá logo depois, junto com outros que você adicionar.",
   "pq.send.blocked":
@@ -106,7 +104,6 @@ const ptBR: LocaleDict = {
   "pq.send.refusedMayRun":
     "Um pagamento desta conta que um serviço de retransmissão recusou ainda pode ser feito, então este ainda não pode ser enviado nem entrar na fila. A carteira saberá em alguns segundos ou quando o pagamento no lugar dele estiver em um bloco e for definitivo.",
   "pq.send.addToQueue": "Adicionar à fila",
-  "pq.send.signing": "Assinando com segurança…",
   "pq.send.queuedDone": "Na fila. Sai com o próximo pagamento, logo depois do que está aguardando.",
   "pq.payments.queued": "Na fila",
   "pq.payments.unqueue": "Remover da fila",
@@ -152,8 +149,6 @@ const ptBR: LocaleDict = {
   "pq.review.fee": "Até {max} LAX, normalmente cerca de {typical} LAX",
   "pq.review.reserve": "Recarga da reserva de taxas",
   "pq.review.reserveValue": "{amount} LAX, guardados pela conta para pagar as taxas de rede dela",
-  "pq.sent.wait":
-    "Sai no próximo bloco, em cerca de 10 minutos, e fica definitivo em cerca de {time}. Você pode fechar isto.",
   "pq.sent.queuedTitle": "Na fila",
   "pq.explain":
     "Uma conta resistente à computação quântica é protegida por uma segunda assinatura, também resistente à computação quântica, então os fundos dela continuam seguros mesmo se as chaves de hoje forem quebradas. Só a pequena reserva de taxas, que paga as taxas de rede dela, depende apenas de uma chave padrão. Os pagamentos custam um pouco mais e levam cerca de {time} para ficar definitivos.",
@@ -211,6 +206,7 @@ const ptBR: LocaleDict = {
     "O nó ainda não tem um preço de taxa de referência, então nada foi enviado. Tente de novo quando ele tiver sincronizado.",
   "pq.relays.tooMany": "É possível definir no máximo 8 serviços de retransmissão.",
   "settings.confirmations.range": "As confirmações necessárias devem estar entre 1 e 100.",
+  "pq.send.aboveReserve": "A reserva de taxas pode pagar até {price} por este pagamento. Volte e diminua a taxa.",
   "pq.send.noRouteTitle": "Não pode ser enviado agora",
   "pq.send.drainedNoRoute":
     "A reserva de taxas desta conta foi deixada de lado e não há serviço de retransmissão, então nada pode enviar isto. Seus fundos estão seguros. Volte a confiar na reserva na Visão geral da conta ou adicione um serviço em Configurações › Geral › Serviços de retransmissão.",

@@ -146,6 +146,68 @@ func TestPQSendThroughGasKey(t *testing.T) {
 	}
 }
 
+// TestPQSendAtCustomPrice: a payment can be priced and sent at a gas
+// price chosen on the Send page, never below the policy price; one queued
+// at a price takes the batch it goes out in to it.
+func TestPQSendAtCustomPrice(t *testing.T) {
+	w, n, v, rec := deployedPQ(t)
+	auto, err := w.PQQuote(v.ID, bob.Hex(), lax(1, 10).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, _ := new(big.Int).SetString(auto.SuggestedPriceWei, 10)
+	if auto.GasPriceWei != auto.SuggestedPriceWei || auto.GasLimit == 0 || auto.ToContract || auto.ToSelf {
+		t.Fatalf("auto quote %+v", auto)
+	}
+	if want := new(big.Int).Mul(policy, new(big.Int).SetUint64(auto.GasLimit)).String(); auto.FeeWei != want {
+		t.Fatalf("fee %s, want gas × price %s", auto.FeeWei, want)
+	}
+	below := new(big.Int).Sub(policy, big.NewInt(1)).String()
+	if _, err := w.PQQuoteAt(v.ID, bob.Hex(), lax(1, 10).String(), below); !errors.Is(err, ErrFeeTooLow) {
+		t.Fatalf("below the policy price: %v", err)
+	}
+	// Above what the fee reserve holds, with no relay service: how high it can go
+	if q, err := w.PQQuoteAt(v.ID, bob.Hex(), lax(1, 10).String(), new(big.Int).Mul(policy, big.NewInt(3)).String()); err != nil || !q.NoRoute || mustWei(q.ReserveMaxPriceWei).Cmp(policy) < 0 {
+		t.Fatalf("above the fee reserve: %+v, %v", q, err)
+	}
+	higher := new(big.Int).Div(new(big.Int).Mul(policy, big.NewInt(11)), big.NewInt(10))
+	q, err := w.PQQuoteAt(v.ID, bob.Hex(), lax(1, 10).String(), higher.String())
+	if err != nil || q.NoRoute || q.GasPriceWei != higher.String() || q.SuggestedPriceWei != policy.String() {
+		t.Fatalf("custom quote %+v, %v", q, err)
+	}
+	if mustWei(q.MaxFeeWei).Cmp(mustWei(auto.MaxFeeWei)) <= 0 {
+		t.Fatal("a higher price isn't dearer")
+	}
+	if self, _ := w.PQQuote(v.ID, rec.Address, "1"); !self.ToSelf {
+		t.Fatal("a payment to itself isn't told")
+	}
+	res, err := w.PQSendAt(v.ID, bob.Hex(), lax(1, 10).String(), q.MaxFeeWei, higher.String(), testPassword)
+	if err != nil || res.Queued {
+		t.Fatalf("PQSendAt = %+v, %v", res, err)
+	}
+	if pool := poolTxs(n); len(pool) != 1 || pool[0].GasPrice().Cmp(higher) != 0 {
+		t.Fatal("the gas key's transaction isn't at the chosen price")
+	}
+	// Queued at a higher price still: the batch goes out at it
+	higherStill := new(big.Int).Div(new(big.Int).Mul(policy, big.NewInt(12)), big.NewInt(10))
+	res, err = w.PQSendAt(v.ID, carol.Hex(), lax(1, 10).String(), "", higherStill.String(), testPassword)
+	if err != nil || !res.Queued {
+		t.Fatalf("queued at a price: %+v, %v", res, err)
+	}
+	minePool(t, n)
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if pool := poolTxs(n); len(pool) != 1 || pool[0].GasPrice().Cmp(higherStill) != 0 {
+		t.Fatal("the queued payment didn't go out at its price")
+	}
+}
+
+func mustWei(s string) *big.Int {
+	v, _ := new(big.Int).SetString(s, 10)
+	return v
+}
+
 // TestPQQueueMergesAndUnqueues: payments asked for while one waits go out
 // together in the next intent; a queued one can be taken out (§8.8).
 func TestPQQueueMergesAndUnqueues(t *testing.T) {

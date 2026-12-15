@@ -97,8 +97,6 @@ const es: LocaleDict = {
     "Es posible que aún se realice un pago de esta cuenta que un servicio de retransmisión rechazó, así que no se envió nada. La billetera lo sabrá en unos segundos o cuando el pago que ocupa su lugar esté en un bloque y sea definitivo. Entonces vuelve a enviarlo si aún corresponde.",
   "pq.err.noRelayerCancel":
     "Ningún servicio de retransmisión pudo tomar la cancelación, así que no se envió nada. El pago sigue esperando un bloque.",
-  "pq.send.timing": "Sale en el próximo bloque (unos 10 minutos). Definitivo en aproximadamente {time}.",
-  "pq.send.needFees": "Agrega LAX para comisiones. Esta cuenta necesita el monto y la comisión para enviar.",
   "pq.send.willQueue":
     "Un pago de esta cuenta ya está esperando un bloque. Este saldrá justo después, junto con cualquier otro que agregues.",
   "pq.send.blocked":
@@ -106,7 +104,6 @@ const es: LocaleDict = {
   "pq.send.refusedMayRun":
     "Es posible que aún se realice un pago de esta cuenta que un servicio de retransmisión rechazó, así que este todavía no se puede enviar ni poner en cola. La billetera lo sabrá en unos segundos o cuando el pago que ocupa su lugar esté en un bloque y sea definitivo.",
   "pq.send.addToQueue": "Agregar a la cola",
-  "pq.send.signing": "Firmando de forma segura…",
   "pq.send.queuedDone": "En la cola. Sale con el próximo pago, justo después del que espera.",
   "pq.payments.queued": "En cola",
   "pq.payments.unqueue": "Quitar de la cola",
@@ -152,8 +149,6 @@ const es: LocaleDict = {
   "pq.review.fee": "Hasta {max} LAX, normalmente unos {typical} LAX",
   "pq.review.reserve": "Recarga de la reserva para comisiones",
   "pq.review.reserveValue": "{amount} LAX, que la cuenta guarda para pagar sus comisiones de red",
-  "pq.sent.wait":
-    "Sale en el próximo bloque, en unos 10 minutos, y es definitivo en aproximadamente {time}. Puedes cerrar esto.",
   "pq.sent.queuedTitle": "En cola",
   "pq.explain":
     "Una cuenta resistente a la computación cuántica está protegida por una segunda firma que resiste a la computación cuántica, así que sus fondos siguen seguros aunque las claves actuales se rompan. Solo su pequeña reserva para comisiones, que paga sus comisiones de red, depende únicamente de una clave estándar. Los pagos cuestan un poco más y tardan aproximadamente {time} en ser definitivos.",
@@ -211,6 +206,8 @@ const es: LocaleDict = {
     "El nodo todavía no tiene un precio de comisión de referencia, así que no se envió nada. Vuelve a intentarlo cuando se haya sincronizado.",
   "pq.relays.tooMany": "Se pueden configurar como máximo 8 servicios de retransmisión.",
   "settings.confirmations.range": "Las confirmaciones necesarias deben estar entre 1 y 100.",
+  "pq.send.aboveReserve":
+    "La reserva para comisiones puede pagar hasta {price} por este pago. Vuelve y baja la comisión.",
   "pq.send.noRouteTitle": "No se puede enviar ahora",
   "pq.send.drainedNoRoute":
     "La reserva para comisiones de esta cuenta está apartada y no hay servicios de retransmisión, así que nada puede enviar esto. Tus fondos están seguros. Vuelve a confiar en la reserva en el Resumen de la cuenta o agrega un servicio en Configuración › General › Servicios de retransmisión.",

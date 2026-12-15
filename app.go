@@ -929,21 +929,23 @@ func (a *App) PQAvailable() bool {
 }
 
 // PQQuote prices a payment from a quantum-safe account.
-func (a *App) PQQuote(id, to, valueWei string) (backend.PQQuoteView, error) {
+// gasPriceWei is the price chosen on the Send page, "" for the policy price.
+func (a *App) PQQuote(id, to, valueWei, gasPriceWei string) (backend.PQQuoteView, error) {
 	w, err := a.walletOrErr()
 	if err != nil {
 		return backend.PQQuoteView{}, err
 	}
-	return w.PQQuote(id, to, valueWei)
+	return w.PQQuoteAt(id, to, valueWei, gasPriceWei)
 }
 
 // PQSend pays from a quantum-safe account, or queues the payment while one
 // waits for its block. maxFeeWei is the most fee the review showed (the
 // quote's maxFeeWei), "" for no bound: a dearer one is refused with
-// pq.err.priceChanged.
-func (a *App) PQSend(id, to, valueWei, maxFeeWei string) (backend.PQSendResult, error) {
+// pq.err.priceChanged. gasPriceWei is the price chosen on the Send page, ""
+// for the policy price.
+func (a *App) PQSend(id, to, valueWei, maxFeeWei, gasPriceWei string) (backend.PQSendResult, error) {
 	res, err := withPassword(a, func(w *backend.Wallet, password string) (backend.PQSendResult, error) {
-		return w.PQSend(id, to, valueWei, maxFeeWei, password)
+		return w.PQSendAt(id, to, valueWei, maxFeeWei, gasPriceWei, password)
 	})
 	// Paid or queued to go out: a contact paid rises in Recent, as a plain
 	// send's does

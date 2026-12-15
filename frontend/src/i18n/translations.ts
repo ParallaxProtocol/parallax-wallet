@@ -117,8 +117,6 @@ export const en = {
     "A payment from this account that a relay service refused may still be made, so nothing was sent. The wallet knows within a few seconds, or once the payment in its place is in a block and final. Then send this again if it's still due.",
   "pq.err.noRelayerCancel":
     "No relay service could take the cancel, so nothing was sent. The payment still waits for its block.",
-  "pq.send.timing": "Goes out in the next block (about 10 minutes). Final in about {time}.",
-  "pq.send.needFees": "Add LAX for fees. This account needs to hold the amount and the fee to send.",
   "pq.send.willQueue":
     "A payment from this account is already waiting for a block. This one will go out right after, together with any others you add.",
   "pq.send.blocked":
@@ -126,7 +124,6 @@ export const en = {
   "pq.send.refusedMayRun":
     "A payment from this account that a relay service refused may still be made, so this one can't be sent or queued yet. The wallet knows within a few seconds, or once the payment in its place is in a block and final.",
   "pq.send.addToQueue": "Add to queue",
-  "pq.send.signing": "Signing securely…",
   "pq.send.queuedDone": "Queued. It goes out with the next payment, right after the one waiting.",
   "pq.payments.queued": "Queued",
   "pq.payments.unqueue": "Remove from queue",
@@ -171,8 +168,6 @@ export const en = {
   "pq.review.fee": "Up to {max} LAX, usually about {typical} LAX",
   "pq.review.reserve": "Fee reserve top-up",
   "pq.review.reserveValue": "{amount} LAX, kept by the account to pay its network fees",
-  "pq.sent.wait":
-    "It goes out in the next block, in about 10 minutes, and is final in about {time}. You can close this.",
   "pq.sent.queuedTitle": "Queued",
   "pq.explain":
     "A quantum-safe account is protected by a second, quantum-resistant signature, so its funds stay safe even if today's keys are broken. Only its small fee reserve, which pays its network fees, is guarded by a standard key alone. Payments cost a little more and take about {time} to become final.",
@@ -227,6 +222,7 @@ export const en = {
   "pq.err.noPrice": "The node has no fee price to go by yet, so nothing was sent. Try again once it has synced.",
   "pq.relays.tooMany": "At most 8 relay services can be set.",
   "settings.confirmations.range": "Confirmations needed must be between 1 and 100.",
+  "pq.send.aboveReserve": "The fee reserve can pay up to {price} for this payment. Go back and lower the fee.",
   "pq.send.noRouteTitle": "Can't be sent now",
   "pq.send.drainedNoRoute":
     "This account's fee reserve is set aside, and no relay service is set up, so nothing can send this. Your funds are safe. Trust the reserve again on the account's Overview, or add a relay service in Settings › General › Relay services.",

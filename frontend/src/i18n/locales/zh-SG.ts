@@ -83,14 +83,11 @@ const zhSG: LocaleDict = {
   "pq.err.refusedMayHaveRun":
     "此账户有一笔被中继服务拒绝的付款仍可能完成，因此未发送任何内容。钱包会在几秒内，或在占据其位置的付款进入区块并最终确认后得知结果。届时如果仍需支付，请重新发送。",
   "pq.err.noRelayerCancel": "没有中继服务能接下这次取消，因此未发送任何内容。这笔付款仍在等待区块。",
-  "pq.send.timing": "将在下一个区块发出（约 10 分钟），约 {time}后最终确认。",
-  "pq.send.needFees": "请添加 LAX 用于手续费。此账户需持有金额和手续费才能发送。",
   "pq.send.willQueue": "此账户已有一笔付款在等待区块。这笔会紧随其后，与您添加的其他付款一起发出。",
   "pq.send.blocked": "取消后，此账户须等取消最终确认（约 {time}）才能再次发送。这笔付款会在队列中等待到那时。",
   "pq.send.refusedMayRun":
     "此账户有一笔被中继服务拒绝的付款仍可能完成，因此这笔付款暂时无法发送或加入队列。钱包会在几秒内，或在占据其位置的付款进入区块并最终确认后得知结果。",
   "pq.send.addToQueue": "加入队列",
-  "pq.send.signing": "正在安全签名…",
   "pq.send.queuedDone": "已加入队列，将在等待中的付款之后随下一笔付款发出。",
   "pq.payments.queued": "已排队",
   "pq.payments.unqueue": "移出队列",
@@ -134,7 +131,6 @@ const zhSG: LocaleDict = {
   "pq.review.fee": "最多 {max} LAX，通常约 {typical} LAX",
   "pq.review.reserve": "手续费储备充值",
   "pq.review.reserveValue": "{amount} LAX，由账户留作支付网络手续费",
-  "pq.sent.wait": "约 10 分钟后在下一个区块发出，约 {time}后最终确认。您可以关闭此处。",
   "pq.sent.queuedTitle": "已排队",
   "pq.explain":
     "抗量子账户受第二个抗量子签名保护，即使今天的密钥被破解，其资金也依然安全。只有用来支付网络手续费的少量手续费储备，仅由标准密钥保护。付款费用稍高，约 {time}后最终确认。",
@@ -185,6 +181,7 @@ const zhSG: LocaleDict = {
   "pq.err.noPrice": "节点还没有可参照的手续费价格，因此未发送任何内容。请在其同步后再试。",
   "pq.relays.tooMany": "最多可设置 8 个中继服务。",
   "settings.confirmations.range": "所需确认数必须在 1 到 100 之间。",
+  "pq.send.aboveReserve": "手续费储备最多可为这笔付款支付 {price}。请返回并降低手续费。",
   "pq.send.noRouteTitle": "目前无法发送",
   "pq.send.drainedNoRoute":
     "此账户的手续费储备已暂停使用，且尚未设置中继服务，因此无法发送此笔付款。您的资金是安全的。请在账户的概览中重新信任储备，或在“设置 › 通用 › 中继服务”中添加中继服务。",

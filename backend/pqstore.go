@@ -146,6 +146,10 @@ type pqQueued struct {
 	// MaxFeeWei is the most fee the user reviewed for the batch it was
 	// queued into (PQSend); "" for no bound
 	MaxFeeWei string `json:"maxFeeWei,omitempty"`
+	// GasPriceWei is the gas price the user chose on the Send page for it,
+	// above the policy price; "" for the policy price. The batch it goes
+	// out in pays the highest its entries chose (queuePrice)
+	GasPriceWei string `json:"gasPriceWei,omitempty"`
 }
 
 // queueStuck notes, in memory, why queued payments couldn't go out on the

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Clock, ListPlus, Loader2, OctagonAlert, Send as SendIcon } from "lucide-react";
+import { ArrowLeft, Clock, Info, ListPlus, Loader2, OctagonAlert, Send as SendIcon, TriangleAlert } from "lucide-react";
 import { api, BackendError, walletError, type PQQuote, type PQSendResult, type WalletAccount } from "../../lib/api";
-import { formatUnits } from "../../lib/format";
+import { formatGwei, formatInt, formatUnits } from "../../lib/format";
 import { useT } from "../../i18n";
 import { Property, Rows } from "../../components/ui/Panel";
+import { TechnicalDetails } from "../../components/ui/TechnicalDetails";
 import { CardRow, CardRows } from "../../components/ui/CardRow";
 import { GlowCard } from "../../components/ui/GlowCard";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
@@ -23,17 +24,25 @@ const REFUSED_POLL_MS = 5000;
  * PQReview is the Send page's review of a payment from a quantum-safe
  * account, made in its own way: an intent (PQ-ACCOUNT-SPEC.md §8).
  */
-export type PQReview = { from: WalletAccount; to: string; valueWei: string; quote: PQQuote };
+export type PQReview = {
+  from: WalletAccount;
+  to: string;
+  valueWei: string;
+  /** The gas price chosen on the Send page, "" for Auto. */
+  gasPriceWei: string;
+  quote: PQQuote;
+};
 
 /** PQDone is what a PQReview sent: the payment, or one queued behind the one waiting. */
 export type PQDone = { to: string; valueWei: string; result: PQSendResult };
 
 /**
- * PQReviewStep reviews a payment from a quantum-safe account as the
- * standard review is laid out: what leaves the account, large, and exactly
- * where it goes; across the card's foot what to know before it goes (not
- * enough to cover it, a payment it waits behind, when it's final); then
- * from where and what it costs, and Back or send. While nothing can send
+ * PQReviewStep reviews a payment from a quantum-safe account laid out as
+ * the standard review is, row for row: what leaves the account, large, and
+ * exactly where it goes; across the card's foot what to know before it
+ * goes (not enough to cover it, a dear price, a contract or itself, a
+ * payment it waits behind); then from where, the fee and the total, how
+ * the fee is worked out, and Back or send. While nothing can send
  * it, it's priced again with each block: a fee reserve funded meanwhile
  * sends it. What can be done then follows the account: fund its fee
  * reserve, or, set aside, trust it again on its Overview; a transfer to
@@ -85,7 +94,7 @@ export function PQReviewStep({
     if (!noRoute && !refused) return;
     let alive = true;
     const price = () =>
-      api.pqQuote(review.from.id, review.to, review.valueWei).then(
+      api.pqQuote(review.from.id, review.to, review.valueWei, review.gasPriceWei).then(
         (q) => alive && setQuote(q),
         () => {},
       );
@@ -95,7 +104,7 @@ export function PQReviewStep({
       alive = false;
       clearInterval(timer);
     };
-  }, [noRoute, refused, head, review.from.id, review.to, review.valueWei]);
+  }, [noRoute, refused, head, review.from.id, review.to, review.valueWei, review.gasPriceWei]);
 
   // Why nothing can send it, as its fee reserve stands
   const noRouteDesc = drained
@@ -103,6 +112,14 @@ export function PQReviewStep({
     : cancelling
       ? `${t(held ? "pq.fund.heldDesc" : "pq.fund.cancelledDesc")} ${t("pq.fund.cancelledNoRelay")}`
       : t("pq.err.feeReserve");
+  // The price chosen is above what the fee reserve holds: lower it, back on the form
+  const aboveReserve = noRoute && !!quote.reserveMaxPriceWei && !drained && !cancelling;
+
+  // As the standard review: what leaves the account, the fee reserve's top-up among it
+  const price = BigInt(quote.gasPriceWei);
+  const suggested = BigInt(quote.suggestedPriceWei);
+  const dear = suggested > 0n && price > suggested * 3n;
+  const total = BigInt(review.valueWei) + BigInt(quote.feeWei) + BigInt(quote.topUpWei ?? "0");
 
   const send = async () => {
     if (busy || !canGo) return;
@@ -111,7 +128,7 @@ export function PQReviewStep({
     setNeedsRelay(false);
     setNeedsReserve(false);
     try {
-      const result = await api.pqSend(review.from.id, review.to, review.valueWei, quote.maxFeeWei);
+      const result = await api.pqSend(review.from.id, review.to, review.valueWei, quote.maxFeeWei, review.gasPriceWei);
       onDone({ to: review.to, valueWei: review.valueWei, result });
     } catch (e) {
       const code = e instanceof BackendError ? e.code : undefined;
@@ -124,7 +141,7 @@ export function PQReviewStep({
       if (code === "pq.err.feeReserve") reload();
       // Held for a refused payment since it was priced: priced again, the review says so and waits
       if (code === "pq.err.priceChanged" || code === "pq.err.refusedMayHaveRun") {
-        await api.pqQuote(review.from.id, review.to, review.valueWei).then(setQuote, () => {});
+        await api.pqQuote(review.from.id, review.to, review.valueWei, review.gasPriceWei).then(setQuote, () => {});
       }
     } finally {
       setBusy(false);
@@ -144,17 +161,45 @@ export function PQReviewStep({
               tone="critical"
               icon={OctagonAlert}
               title={t("wallet.review.insufficientTitle")}
-              desc={t("pq.send.needFees")}
+              desc={t("wallet.err.insufficient")}
+            />
+          )}
+          {dear && (
+            <CardRow
+              tone="warn"
+              icon={TriangleAlert}
+              title={t("wallet.review.dearTitle")}
+              desc={t("wallet.review.dear", { price: formatGwei(quote.suggestedPriceWei) })}
+            />
+          )}
+          {quote.toContract && (
+            <CardRow
+              tone="warn"
+              icon={TriangleAlert}
+              title={t("wallet.review.toContractTitle")}
+              desc={t("wallet.review.toContract")}
+            />
+          )}
+          {quote.toSelf && (
+            <CardRow tone="info" icon={Info} title={t("wallet.review.toSelfTitle")} desc={t("wallet.review.toSelf")} />
+          )}
+          {/* The price chosen is more than the fee reserve holds: lowered on the form, it goes */}
+          {aboveReserve && !error && (
+            <CardRow
+              tone="critical"
+              icon={OctagonAlert}
+              title={t("pq.send.noRouteTitle")}
+              desc={t("pq.send.aboveReserve", { price: formatGwei(quote.reserveMaxPriceWei!) })}
             />
           )}
           {/* Neither its fee reserve nor a relay service can send it: a transfer to the reserve on
               its way to wait for; else the way to add a relay service, and to fund the reserve
               unless it's set aside (trusted again on the account's Overview) or a transfer to it
               was cancelled (funded again once the cancel is final) */}
-          {quote.noRoute && !error && coming && (
+          {quote.noRoute && !aboveReserve && !error && coming && (
             <CardRow tone="info" icon={Clock} title={t("pq.fund.comingTitle")} desc={t("pq.fund.comingDesc")} />
           )}
-          {quote.noRoute && !error && !coming && (
+          {quote.noRoute && !aboveReserve && !error && !coming && (
             <CardRow
               tone="critical"
               icon={OctagonAlert}
@@ -168,14 +213,6 @@ export function PQReviewStep({
           {quote.blocked && !refused && <CardRow tone="info" icon={Clock} desc={t("pq.send.blocked", { time })} />}
           {quote.queued && !quote.blocked && !refused && (
             <CardRow tone="info" icon={ListPlus} desc={t("pq.send.willQueue")} />
-          )}
-          {/* When it goes out: the next block, or after what it waits behind, as the row above says; not when it can't */}
-          {canGo && (
-            <CardRow
-              tone="info"
-              icon={Clock}
-              desc={queues ? t("pq.send.timingQueued", { time }) : t("pq.send.timing", { time })}
-            />
           )}
           {/* Refused for want of a fee reserve that can pay it, said as the account stands: set
               aside, or a transfer to it on its way (since it was priced), with nothing but to wait */}
@@ -211,7 +248,7 @@ export function PQReviewStep({
           setNeedsReserve(false);
           // Priced again: funded, its reserve may send it now; else the transfer shows on its way
           reload();
-          api.pqQuote(review.from.id, review.to, review.valueWei).then(setQuote, () => {});
+          api.pqQuote(review.from.id, review.to, review.valueWei, review.gasPriceWei).then(setQuote, () => {});
         }}
       />
 
@@ -220,17 +257,29 @@ export function PQReviewStep({
           <AddressAvatar address={review.from.address} size={20} />
           <span className="truncate">{label}</span>
         </Property>
-        <Property label={t("wallet.review.fee")}>
-          {t("pq.review.fee", { max: lax(quote.maxFeeWei), typical: lax(quote.typicalFeeWei) })}
-        </Property>
-        {/* Its fee reserve can't send it: a relay service does, its fee in the above */}
-        {quote.relayed && <Property label={t("pq.review.route")}>{t("pq.review.relayed")}</Property>}
+        <Property label={t("wallet.review.fee")}>{lax(quote.feeWei)} LAX</Property>
+        {/* Below its float, the fee reserve is topped up in the same payment: the user's still */}
         {quote.topUpWei && (
           <Property label={t("pq.review.reserve")}>
             {t("pq.review.reserveValue", { amount: lax(quote.topUpWei) })}
           </Property>
         )}
+        <Property label={t("wallet.review.total")}>
+          <span className="font-semibold text-foreground">{lax(total.toString())} LAX</span>
+        </Property>
       </Rows>
+      <TechnicalDetails>
+        <Rows as="dl">
+          {/* A relay service picks its own price, up to the most the payment allows: its fee is in the above */}
+          {quote.relayed ? (
+            <Property label={t("pq.review.route")}>{t("pq.review.relayed")}</Property>
+          ) : (
+            <Property label={t("wallet.review.feeHow")}>
+              {t("wallet.review.feeDetail", { gas: formatInt(quote.gasLimit), price: formatGwei(quote.gasPriceWei) })}
+            </Property>
+          )}
+        </Rows>
+      </TechnicalDetails>
 
       <form
         className="flex justify-center gap-3"
@@ -251,7 +300,7 @@ export function PQReviewStep({
           ) : (
             <SendIcon className="size-4" />
           )}
-          {busy ? t("pq.send.signing") : queues ? t("pq.send.addToQueue") : t("wallet.review.cta")}
+          {busy ? t("wallet.review.signing") : queues ? t("pq.send.addToQueue") : t("wallet.review.cta")}
         </button>
       </form>
     </div>
@@ -287,9 +336,9 @@ function RouteActions({ relays, onFund }: { relays?: boolean; onFund?: () => voi
 }
 
 /**
- * PQSentStep confirms a payment from a quantum-safe account, as the
- * standard Sent step does: on its way, and when it's final; or queued
- * behind the payment waiting.
+ * PQSentStep confirms a payment from a quantum-safe account as the
+ * standard Sent step does, in its words: on its way, with its transaction
+ * and nonce; or queued behind the payment waiting, and when it's final.
  */
 export function PQSentStep({ done }: { done: PQDone }) {
   const t = useT();
@@ -307,12 +356,20 @@ export function PQSentStep({ done }: { done: PQDone }) {
             ? t("pq.sent.unsureDesc")
             : t("wallet.sent.desc", { amount: lax(done.valueWei) })
       }
-      wait={queued || unsure ? t("pq.send.timingQueued", { time }) : t("pq.sent.wait", { time })}
+      wait={queued || unsure ? t("pq.send.timingQueued", { time }) : t("wallet.sent.wait")}
     >
       <Rows as="dl" className="w-full text-left">
         <SentTo address={done.to} />
         {done.result.hash && <SentHash hash={done.result.hash} />}
       </Rows>
+      {/* Queued, it has no nonce yet: it takes the next payment's */}
+      {!queued && (
+        <TechnicalDetails className="mt-3">
+          <Rows as="dl" className="w-full text-left">
+            <Property label={t("wallet.sent.nonce")}>{formatInt(done.result.nonce)}</Property>
+          </Rows>
+        </TechnicalDetails>
+      )}
     </SentLayout>
   );
 }

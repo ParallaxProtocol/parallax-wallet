@@ -237,22 +237,25 @@ test("pays from a quantum-safe account, queues while one waits, and cancels", as
   expect(((await accounts(page))[0] as PQAccount & { reserveUnfunded?: boolean }).reserveUnfunded).toBeFalsy();
   await expect(call(page, "PQFundReserveQuote", acct.id, FUNDED.address)).rejects.toThrow(/holds enough/);
 
-  // Blocks held: what's sent waits for one. The Send page, as from any
-  // account: details, then a review with its fee and when it's final
+  // Blocks held: what's sent waits for one. The Send page, exactly as from
+  // any account: details with the fee to choose, then a review with the
+  // fee, the total and how the fee is worked out
   await call(page, "DevSetHold", true);
   await openSend(page);
-  // Its fee is priced for the review: no fee to choose
-  await expect(page.getByRole("radiogroup", { name: "Network fee" })).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Network fee" })).toBeVisible();
   await fillSend(page, OTHER.address, "1");
   await page.getByRole("button", { name: "Review" }).click();
-  await expect(page.getByText(/^Up to .* LAX, usually about/)).toBeVisible();
-  // A payment as any other: nothing to say of where it goes
+  await expect(page.getByText("Network fee", { exact: true })).toBeVisible();
+  await expect(page.getByText("Total", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Technical details" }).click();
+  await expect(page.getByText(/ gas at /)).toBeVisible();
+  // A payment as any other: nothing to say of where it goes, nor of when it's final
   await expect(page.getByRole("switch")).toHaveCount(0);
-  // Final at the confirmations set: 3 by default, about 30 minutes
-  await expect(page.getByText(/Final in about 30 minutes/)).toBeVisible();
+  await expect(page.getByText(/Final in about/)).toHaveCount(0);
   await page.getByRole("button", { name: "Sign and send" }).click();
   await expect(page.getByRole("heading", { name: "Sent" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("1 LAX is on its way")).toBeVisible();
+  await expect(page.getByText(/Your node is relaying it/)).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
   // On its Overview, in the Pending section as any account's waiting send
   await expect(page.getByRole("heading", { name: "Pending" })).toBeVisible();
@@ -263,11 +266,10 @@ test("pays from a quantum-safe account, queues while one waits, and cancels", as
   await fillSend(page, OTHER.address, "2");
   await page.getByRole("button", { name: "Review" }).click();
   await expect(page.getByText(/already waiting for a block/)).toBeVisible();
-  // It goes out after that one, not in the next block: its review says so
-  await expect(page.getByText(/after it goes out/)).toBeVisible();
-  await expect(page.getByText(/^Goes out in the next block/)).toHaveCount(0);
   await page.getByRole("button", { name: "Add to queue" }).click();
   await expect(page.getByRole("heading", { name: "Queued" })).toBeVisible();
+  // It goes out after that one: when it's final counts from then
+  await expect(page.getByText(/after it goes out/)).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByText("Queued", { exact: true }).first()).toBeVisible();
   // Clicked twice in a row: taken off once, the second click waiting on the first, no error
@@ -520,7 +522,7 @@ test("sets a fee reserve aside when its key sends what the wallet can't account 
   await mine(page, 11);
   await call(page, "PQRefresh");
   // A payment through its fee reserve: the wallet knows what the reserve's key has sent
-  await call(page, "PQSend", made.id, OTHER.address, LAX.toString(), "");
+  await call(page, "PQSend", made.id, OTHER.address, LAX.toString(), "", "");
   await mine(page, 1);
   await call(page, "PQRefresh");
 
@@ -589,7 +591,7 @@ test("shows a quantum-safe account's activity: its activation, LAX received, and
   const acct = await activatedAccount(page);
   // LAX sent straight to it, and a payment from it (each sealed in a block of its own)
   await sendRaw(page, FUNDED.address, acct.address, 2n);
-  await call(page, "PQSend", acct.id, OTHER.address, LAX.toString(), "");
+  await call(page, "PQSend", acct.id, OTHER.address, LAX.toString(), "", "");
   await call(page, "PQRefresh");
   // On the History page, as any account's
   await call(page, "WalletSelect", acct.id);
@@ -693,7 +695,9 @@ test("restores a quantum-safe account with its phrase, from Find accounts and fr
   await expect(page.getByText("Restored on this computer", { exact: true })).toBeVisible();
   // Its Send isn't offered meanwhile, in the sidebar or on its card
   await expect(page.getByRole("link", { name: "Send", exact: true })).toHaveCount(0);
-  await expect(call(page, "PQSend", restored.id, OTHER.address, LAX.toString(), "")).rejects.toThrow(/cancel anything/);
+  await expect(call(page, "PQSend", restored.id, OTHER.address, LAX.toString(), "", "")).rejects.toThrow(
+    /cancel anything/,
+  );
   await page.getByRole("button", { name: "Cancel anything pending" }).click();
   await expect(page.getByText(/Canceling anything pending from another computer/)).toBeVisible();
   await expect.poll(async () => (await accounts(page))[0].restore).toBe("waiting");
@@ -715,6 +719,7 @@ test("restores a quantum-safe account with its phrase, from Find accounts and fr
     restored.id,
     OTHER.address,
     LAX.toString(),
+    "",
     "",
   );
   expect(sent.queued).toBe(false);
@@ -763,7 +768,7 @@ test("removes a quantum-safe account from Settings, not while it's activating or
 
   // A payment held out of a block: the account can't be removed yet
   await call(page, "DevSetHold", true);
-  await call(page, "PQSend", acct.id, OTHER.address, LAX.toString(), "");
+  await call(page, "PQSend", acct.id, OTHER.address, LAX.toString(), "", "");
   await page.reload();
   await openSettings(page, "Accounts");
   await rowAction(page, "Vault", "Remove account");

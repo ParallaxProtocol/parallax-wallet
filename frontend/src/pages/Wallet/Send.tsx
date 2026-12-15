@@ -455,7 +455,7 @@ function SendForm({
   const notReady = useNotReady();
   const { info } = useWallet();
   const from = account.address;
-  // A quantum-safe account pays in its own way: priced by the backend, its fee no choice to make
+  // A quantum-safe account pays in its own way (an intent), at the fee chosen as any account's
   const pqFrom = account.kind === "pq";
   // Its recent counterparties, and its balance, a quantum-safe account's too
   const { view } = useSummary(from);
@@ -475,7 +475,7 @@ function SendForm({
   const toOk = isAddress(toTrim) && toTrim.startsWith("0x");
   const valueWei = parseUnits(amount, LAX_DECIMALS);
   const priceWei = feeMode === "custom" ? parseUnits(gwei, GWEI_DECIMALS) : null;
-  const feeOk = pqFrom || feeMode === "suggested" || (priceWei !== null && priceWei > 0n);
+  const feeOk = feeMode === "suggested" || (priceWei !== null && priceWei > 0n);
   const ready = !notReady && toOk && valueWei !== null && valueWei > 0n && feeOk;
 
   const price = () => (feeMode === "custom" && priceWei !== null ? priceWei.toString() : "");
@@ -486,7 +486,7 @@ function SendForm({
     setBusy("max");
     setError(null);
     try {
-      const q = pqFrom ? await api.pqQuote(account.id, toTrim, "1") : null;
+      const q = pqFrom ? await api.pqQuote(account.id, toTrim, "1", price()) : null;
       const most = q ? q.maxValueWei : (await api.walletQuote(from, toTrim, "0", price())).maxValueWei;
       if (current.current === asked) {
         const shown = formatUnits(most, LAX_DECIMALS);
@@ -508,8 +508,9 @@ function SendForm({
     const asked = account.id;
     try {
       if (pqFrom) {
-        const quote = await api.pqQuote(account.id, toTrim, value);
-        if (current.current === asked) onPQReview({ from: account, to: toTrim, valueWei: value, quote });
+        const gasPriceWei = price();
+        const quote = await api.pqQuote(account.id, toTrim, value, gasPriceWei);
+        if (current.current === asked) onPQReview({ from: account, to: toTrim, valueWei: value, gasPriceWei, quote });
       } else {
         const quote = await api.walletQuote(from, toTrim, value, price());
         if (current.current === asked) onQuote(quote);
@@ -612,17 +613,14 @@ function SendForm({
             {(id) => <RecipientInput id={id} value={to} onChange={set.setTo} from={from} view={view} />}
           </Field>
         </div>
-        {/* A quantum-safe account's fee is priced for its review */}
-        {!pqFrom && (
-          <div className="p-4">
-            <Field
-              label={t("wallet.send.fee")}
-              hint={feeMode === "suggested" ? t("wallet.send.feeSuggested") : t("wallet.send.feeCustom")}
-            >
-              {(id) => <FeeSwitch id={id} mode={feeMode} onMode={set.setFeeMode} gwei={gwei} onGwei={set.setGwei} />}
-            </Field>
-          </div>
-        )}
+        <div className="p-4">
+          <Field
+            label={t("wallet.send.fee")}
+            hint={feeMode === "suggested" ? t("wallet.send.feeSuggested") : t("wallet.send.feeCustom")}
+          >
+            {(id) => <FeeSwitch id={id} mode={feeMode} onMode={set.setFeeMode} gwei={gwei} onGwei={set.setGwei} />}
+          </Field>
+        </div>
       </Panel>
 
       <SendButton notReady={notReady} ready={ready} busy={busy !== null} />

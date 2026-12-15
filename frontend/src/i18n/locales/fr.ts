@@ -98,8 +98,6 @@ const fr: LocaleDict = {
     "Un paiement de ce compte qu'un service de relais a refusé peut encore être effectué : rien n'a donc été envoyé. Le portefeuille le saura d'ici quelques secondes, ou une fois que le paiement à sa place sera dans un bloc et définitif. Renvoyez-le alors s'il est toujours dû.",
   "pq.err.noRelayerCancel":
     "Aucun service de relais n'a pu prendre l'annulation, rien n'a donc été envoyé. Le paiement attend toujours un bloc.",
-  "pq.send.timing": "Part dans le prochain bloc (environ 10 minutes). Définitif dans environ {time}.",
-  "pq.send.needFees": "Ajoutez des LAX pour les frais. Ce compte doit détenir le montant et les frais pour envoyer.",
   "pq.send.willQueue":
     "Un paiement de ce compte attend déjà un bloc. Celui-ci partira juste après, avec tous ceux que vous ajoutez.",
   "pq.send.blocked":
@@ -107,7 +105,6 @@ const fr: LocaleDict = {
   "pq.send.refusedMayRun":
     "Un paiement de ce compte qu'un service de relais a refusé peut encore être effectué : celui-ci ne peut donc pas encore être envoyé ni mis en file. Le portefeuille le saura d'ici quelques secondes, ou une fois que le paiement à sa place sera dans un bloc et définitif.",
   "pq.send.addToQueue": "Ajouter à la file",
-  "pq.send.signing": "Signature sécurisée…",
   "pq.send.queuedDone": "En file d'attente. Il partira avec le prochain paiement, juste après celui en attente.",
   "pq.payments.queued": "En file d'attente",
   "pq.payments.unqueue": "Retirer de la file",
@@ -154,8 +151,6 @@ const fr: LocaleDict = {
   "pq.review.fee": "Jusqu'à {max} LAX, en général environ {typical} LAX",
   "pq.review.reserve": "Recharge de la réserve de frais",
   "pq.review.reserveValue": "{amount} LAX, gardés par le compte pour payer ses frais de réseau",
-  "pq.sent.wait":
-    "Part dans le prochain bloc, dans environ 10 minutes, et devient définitif dans environ {time}. Vous pouvez fermer ceci.",
   "pq.sent.queuedTitle": "En file d'attente",
   "pq.explain":
     "Un compte résistant au quantique est protégé par une seconde signature, résistante au quantique : ses fonds restent sûrs même si les clés d'aujourd'hui sont cassées. Seule sa petite réserve de frais, qui paie ses frais de réseau, repose sur une simple clé standard. Les paiements coûtent un peu plus et deviennent définitifs en environ {time}.",
@@ -213,6 +208,8 @@ const fr: LocaleDict = {
     "Le nœud n'a pas encore de prix de frais de référence, donc rien n'a été envoyé. Réessayez une fois qu'il sera synchronisé.",
   "pq.relays.tooMany": "Vous pouvez définir au plus 8 services de relais.",
   "settings.confirmations.range": "Les confirmations nécessaires doivent être comprises entre 1 et 100.",
+  "pq.send.aboveReserve":
+    "La réserve de frais peut payer jusqu’à {price} pour ce paiement. Revenez en arrière et baissez les frais.",
   "pq.send.noRouteTitle": "Impossible à envoyer pour l'instant",
   "pq.send.drainedNoRoute":
     "La réserve de frais de ce compte est mise de côté et aucun service de relais n'est configuré : rien ne peut donc envoyer ceci. Vos fonds sont en sécurité. Refaites confiance à la réserve dans la vue d’ensemble du compte, ou ajoutez un service de relais dans Paramètres › Général › Services de relais.",

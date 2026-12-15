@@ -702,6 +702,21 @@ type PQQuoteView struct {
 	// PQSend would refuse this one now (ErrPQRefusedMayHaveRun,
 	// refusedHolds) rather than sign or queue it (R76)
 	RefusedMayRun bool `json:"refusedMayRun,omitempty"`
+	// What the Send page shows as it shows a standard send's (SendQuote):
+	// the gas price the payment goes out at, the policy price beside it,
+	// the gas it reserves, and FeeWei, the most its network fee comes to
+	// (GasLimit × GasPriceWei when the fee reserve sends it; MaxFeeWei
+	// through a relay service, which picks its own price)
+	GasPriceWei       string `json:"gasPriceWei"`
+	SuggestedPriceWei string `json:"suggestedPriceWei"`
+	GasLimit          uint64 `json:"gasLimit"`
+	FeeWei            string `json:"feeWei"`
+	ToContract        bool   `json:"toContract"`
+	ToSelf            bool   `json:"toSelf"`
+	// ReserveMaxPriceWei, with NoRoute, is the highest gas price the fee
+	// reserve could send it at, when that's at least the policy price: the
+	// price chosen is above what it holds
+	ReserveMaxPriceWei string `json:"reserveMaxPriceWei,omitempty"`
 }
 
 // routeAPossible reports whether the gas key can submit an intent
@@ -1023,7 +1038,8 @@ func probeValue(bal *big.Int, n int) *big.Int {
 // has committed (PQQuoteView).
 type pqSpendable struct {
 	bal, committed, max *big.Int
-	b                   *built // the batch priced: the queue and the payment
+	gasBal              *big.Int // the fee reserve's balance
+	b                   *built   // the batch priced: the queue and the payment
 	relayed, noRoute    bool
 }
 
@@ -1043,7 +1059,7 @@ func (w *Wallet) spendable(sc *pqSendContext, a *pqAccount, entry *pq.Deployment
 	if err != nil {
 		return nil, err
 	}
-	out := &pqSpendable{bal: bal, committed: pendingSpend(intents, nonce)}
+	out := &pqSpendable{bal: bal, gasBal: gasBal, committed: pendingSpend(intents, nonce)}
 	queue := waitingQueue(a, intents)
 	pv := probeValue(bal, len(queue)+1)
 	calls := make([]pq.Call, 0, len(queue)+1)
@@ -1095,8 +1111,61 @@ func (w *Wallet) spendable(sc *pqSendContext, a *pqAccount, entry *pq.Deployment
 	return out, nil
 }
 
-// PQQuote prices a payment of valueWei to to from a quantum-safe account.
+// PQQuote prices a payment of valueWei to to from a quantum-safe account,
+// at the policy price.
 func (w *Wallet) PQQuote(id, to, valueWei string) (PQQuoteView, error) {
+	return w.PQQuoteAt(id, to, valueWei, "")
+}
+
+// customPrice reads the gas price the user chose on the Send page: nil for
+// none (""). Like a standard send's custom fee it may pay more, never less
+// than the price the account's payments are signed for (ErrFeeTooLow).
+func customPrice(gasPriceWei string, policy *big.Int) (*big.Int, error) {
+	if strings.TrimSpace(gasPriceWei) == "" {
+		return nil, nil
+	}
+	p, err := parseWei(gasPriceWei, ErrBadFee)
+	if err != nil {
+		return nil, err
+	}
+	if p.Sign() <= 0 {
+		return nil, ErrBadFee
+	}
+	if p.Cmp(policy) < 0 {
+		return nil, ErrFeeTooLow
+	}
+	return p, nil
+}
+
+// queuePrice is the highest gas price the entries chose (GasPriceWei), nil
+// when none did: the batch they go out in pays it.
+func queuePrice(queue []pqQueued) *big.Int {
+	var out *big.Int
+	for _, e := range queue {
+		if e.GasPriceWei == "" {
+			continue
+		}
+		if v, ok := new(big.Int).SetString(e.GasPriceWei, 10); ok && (out == nil || v.Cmp(out) > 0) {
+			out = v
+		}
+	}
+	return out
+}
+
+// atPrice is sc at price when that's above sc's own, else sc.
+func atPrice(sc *pqSendContext, price *big.Int) *pqSendContext {
+	if price == nil || price.Cmp(sc.price) <= 0 {
+		return sc
+	}
+	c := *sc
+	c.price = new(big.Int).Set(price)
+	return &c
+}
+
+// PQQuoteAt prices a payment of valueWei to to from a quantum-safe account
+// at gasPriceWei, the price chosen on the Send page ("" for the policy
+// price), or what the payments queued before it chose, if higher.
+func (w *Wallet) PQQuoteAt(id, to, valueWei, gasPriceWei string) (PQQuoteView, error) {
 	if err := w.requireOpen(); err != nil {
 		return PQQuoteView{}, err
 	}
@@ -1111,6 +1180,11 @@ func (w *Wallet) PQQuote(id, to, valueWei string) (PQQuoteView, error) {
 		return PQQuoteView{}, err
 	}
 	defer done()
+	policy := sc.price
+	custom, err := customPrice(gasPriceWei, policy)
+	if err != nil {
+		return PQQuoteView{}, err
+	}
 	// Read only: priced on a copy, under no lock while it asks the node
 	a, entry, err := w.pqReady(id)
 	if err != nil {
@@ -1128,11 +1202,16 @@ func (w *Wallet) PQQuote(id, to, valueWei string) (PQQuoteView, error) {
 	if err != nil {
 		return PQQuoteView{}, err
 	}
+	sc = atPrice(atPrice(sc, custom), queuePrice(waitingQueue(a, intents)))
 	s, err := w.spendable(sc, a, &entry, intents, call.Target)
 	if err != nil {
 		return PQQuoteView{}, err
 	}
 	b := s.b
+	code, err := sc.ec.CodeAt(sc.ctx, call.Target, nil)
+	if err != nil {
+		return PQQuoteView{}, err
+	}
 	typical := new(big.Int).Mul(sc.price, new(big.Int).SetUint64(b.g*6/10)) // §8.4: about 60% of G is used
 	if s.relayed {
 		// A relay service's usual fee: an open intent's
@@ -1143,6 +1222,20 @@ func (w *Wallet) PQQuote(id, to, valueWei string) (PQQuoteView, error) {
 		CommittedWei: s.committed.String(), MaxValueWei: s.max.String(),
 		Queued: waiting, Blocked: blocked, Relayed: s.relayed, NoRoute: s.noRoute,
 		RefusedMayRun: refusedHolds(intents, nonce),
+		GasPriceWei:   sc.price.String(), SuggestedPriceWei: policy.String(), GasLimit: b.g,
+		FeeWei: new(big.Int).Mul(sc.price, new(big.Int).SetUint64(b.g)).String(),
+		// One of the user's own quantum-safe accounts is theirs, named so in
+		// the review, not a contract to be warned of (as Quote has it)
+		ToContract: len(code) > 0 && !w.isOwnPQ(call.Target),
+		ToSelf:     call.Target == util.HexToAddress(a.Address),
+	}
+	if s.relayed {
+		q.FeeWei = q.MaxFeeWei
+	}
+	if s.noRoute && custom != nil && b.g > 0 && !a.Drained && a.Settings.FeeReserve {
+		if most := new(big.Int).Quo(s.gasBal, new(big.Int).SetUint64(b.g)); most.Cmp(policy) >= 0 {
+			q.ReserveMaxPriceWei = most.String()
+		}
 	}
 	if b.topUp != nil {
 		q.TopUpWei = b.topUp.String()
@@ -1197,6 +1290,13 @@ func (w *Wallet) pqOperation(d time.Duration) (*pqSendContext, func(), error) {
 // payment keeps the bound until it goes out. A queued payment the account can't pay after what's
 // committed is refused (ErrPQNoFunds).
 func (w *Wallet) PQSend(id, to, valueWei, maxFeeWei, password string) (PQSendResult, error) {
+	return w.PQSendAt(id, to, valueWei, maxFeeWei, "", password)
+}
+
+// PQSendAt is PQSend at gasPriceWei, the gas price chosen on the Send page
+// ("" for the policy price): kept with the payment should it queue, the
+// batch it goes out in paying the highest its payments chose.
+func (w *Wallet) PQSendAt(id, to, valueWei, maxFeeWei, gasPriceWei, password string) (PQSendResult, error) {
 	if err := w.requireOpen(); err != nil {
 		return PQSendResult{}, err
 	}
@@ -1223,6 +1323,10 @@ func (w *Wallet) PQSend(id, to, valueWei, maxFeeWei, password string) (PQSendRes
 		return PQSendResult{}, err
 	}
 	defer done()
+	custom, err := customPrice(gasPriceWei, sc.price)
+	if err != nil {
+		return PQSendResult{}, err
+	}
 	// What the background signer sends again while locked, as it is now
 	defer func() { go w.BackgroundRefresh() }()
 	a, entry, err := w.pqReady(id)
@@ -1248,10 +1352,13 @@ func (w *Wallet) PQSend(id, to, valueWei, maxFeeWei, password string) (PQSendRes
 	if bound != nil {
 		fresh.MaxFeeWei = bound.String()
 	}
+	if custom != nil {
+		fresh.GasPriceWei = custom.String()
+	}
 	// Queued only if it can be paid after what's committed, at no more
 	// than was reviewed
 	queue := func() (PQSendResult, error) {
-		s, err := w.spendable(sc, a, &entry, intents, call.Target)
+		s, err := w.spendable(atPrice(atPrice(sc, custom), queuePrice(a.Queue)), a, &entry, intents, call.Target)
 		if err != nil {
 			return PQSendResult{}, err
 		}
@@ -1405,6 +1512,9 @@ func (w *Wallet) sendQueue(sc *pqSendContext, a *pqAccount, entry *pq.Deployment
 	if len(a.Queue) == 0 {
 		return PQSendResult{}, nil
 	}
+	// At the highest price its payments chose on the Send page, if above
+	// the policy price
+	sc = atPrice(sc, queuePrice(a.Queue))
 	account := util.HexToAddress(a.Address)
 	gasKey := util.HexToAddress(a.GasKey)
 	nonce, err := sc.accountNonce(account, nil)

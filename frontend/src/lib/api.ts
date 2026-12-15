@@ -688,6 +688,17 @@ export type PQQuote = {
    * made: pqSend would refuse this one now (pq.err.refusedMayHaveRun).
    */
   refusedMayRun?: boolean;
+  /** What the review shows as a standard send's (SendQuote): the price it goes out at, the policy price beside it. */
+  gasPriceWei: string;
+  suggestedPriceWei: string;
+  /** The gas it reserves. */
+  gasLimit: number;
+  /** The most its network fee comes to: gasLimit × gasPriceWei, or maxFeeWei through a relay service. */
+  feeWei: string;
+  toContract: boolean;
+  toSelf: boolean;
+  /** With noRoute: the highest price the fee reserve could send it at, the price chosen being above it. */
+  reserveMaxPriceWei?: string;
 };
 
 /**
@@ -1578,10 +1589,12 @@ export const api = {
    * pq.err.reserveFull, pq.err.reserveDrained or pq.err.priceChanged.
    */
   pqFundReserve: (id: string, from: string, maxTotalWei = "") => call<SentTx>("PQFundReserve", id, from, maxTotalWei),
-  pqQuote: (id: string, to: string, valueWei: string) => call<PQQuote>("PQQuote", id, to, valueWei),
-  /** maxFeeWei: the reviewed quote's maxFeeWei; "" for no bound. */
-  pqSend: (id: string, to: string, valueWei: string, maxFeeWei = "") =>
-    call<PQSendResult>("PQSend", id, to, valueWei, maxFeeWei),
+  /** gasPriceWei: the price chosen on the Send page; "" for the policy price. */
+  pqQuote: (id: string, to: string, valueWei: string, gasPriceWei = "") =>
+    call<PQQuote>("PQQuote", id, to, valueWei, gasPriceWei),
+  /** maxFeeWei: the reviewed quote's maxFeeWei; "" for no bound. gasPriceWei as pqQuote's. */
+  pqSend: (id: string, to: string, valueWei: string, maxFeeWei = "", gasPriceWei = "") =>
+    call<PQSendResult>("PQSend", id, to, valueWei, maxFeeWei, gasPriceWei),
   pqReconcile: (id: string) => call<PQReconcile>("PQReconcile", id),
   pqIntents: (id: string) => call<{ intents: PQIntent[]; queue: PQQueued[] }>("PQIntents", id),
   pqUnqueue: (id: string, queueId: string) => call<void>("PQUnqueue", id, queueId),
