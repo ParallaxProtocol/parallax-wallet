@@ -112,7 +112,7 @@ test("makes a quantum-safe account and activates it from another account, Send a
   await expect(page.getByText("Not activated yet")).toBeVisible();
   // Its address shows from the start, with who can't pay it (21,000-gas senders)
   await expect(page.getByText("Some exchanges and mining pools can't pay this account")).toBeVisible();
-  // Messages aren't signed with it: the sidebar doesn't offer signing while it's shown; verifying is no account's
+  // Messages aren't signed with it: the sidebar greys signing out while it's shown, no link; verifying is no account's
   await expect(page.getByRole("link", { name: "Sign message" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Verify message" })).toBeVisible();
   await expect(page.getByText(/^[\d.]+ LAX required to activate$/)).toBeVisible();
