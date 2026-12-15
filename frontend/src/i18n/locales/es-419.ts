@@ -152,6 +152,8 @@ const es: LocaleDict = {
   "pq.sent.queuedTitle": "En cola",
   "pq.explain":
     "Una cuenta resistente a la computación cuántica está protegida por una segunda firma que resiste a la computación cuántica, así que sus fondos siguen seguros aunque las claves actuales se rompan. Solo su pequeña reserva para comisiones, que paga sus comisiones de red, depende únicamente de una clave estándar. Los pagos cuestan un poco más y tardan aproximadamente {time} en ser definitivos.",
+  "pq.badge.desc":
+    "Firmada con una clave resistente a la computación cuántica: sus fondos siguen seguros aunque las claves actuales se rompan.",
   "pq.upgradeOnlyInApp":
     "Parallax Wallet solo te pide mover fondos a una cuenta resistente a la computación cuántica dentro de la app. Nunca escribas tu frase de recuperación en un sitio web ni en respuesta a un mensaje.",
   "pq.state.created": "Sin activar",

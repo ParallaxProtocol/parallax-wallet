@@ -6,7 +6,6 @@ import { useT } from "../../i18n";
 import { Counter } from "./Counter";
 import { Pill } from "./Pill";
 import { Tooltip } from "./Tooltip";
-import { useFinality } from "../../lib/finality";
 
 /**
  * The parts an account is shown by in the account pickers (the sidebar's
@@ -100,12 +99,11 @@ export function HardwareBadge({ kind, className = "" }: { kind: HardwareKind; cl
   );
 }
 
-/** QuantumSafeBadge marks a quantum-safe account, the one-line explanation on hover. */
+/** QuantumSafeBadge marks a quantum-safe account, what that means in a line on hover. */
 export function QuantumSafeBadge({ className = "" }: { className?: string }) {
   const t = useT();
-  const { time } = useFinality();
   return (
-    <Tooltip content={t("pq.explain", { time })}>
+    <Tooltip content={t("pq.badge.desc")}>
       <Pill tone="good" className={`shrink-0 gap-1 ${className}`}>
         <ShieldCheck aria-hidden className="size-[1.1em]" />
         {t("pq.kind")}

@@ -135,6 +135,7 @@ const zhTW: LocaleDict = {
   "pq.sent.queuedTitle": "已排隊",
   "pq.explain":
     "抗量子帳戶受第二個抗量子簽章保護，即使現今的金鑰被破解，其資金也依然安全。只有用來支付網路手續費的少量手續費儲備，僅由標準金鑰保護。付款費用稍高，約 {time}後最終確認。",
+  "pq.badge.desc": "使用抗量子金鑰簽署：即使現今的金鑰被破解，其資金也依然安全。",
   "pq.upgradeOnlyInApp":
     "Parallax Wallet 只會在應用程式內請你把資金轉入抗量子帳戶。切勿在網站上或回覆訊息時輸入你的助記詞。",
   "pq.state.created": "未啟用",

@@ -927,3 +927,27 @@ func TestPQGasNonceTakenOver(t *testing.T) {
 		}
 	})
 }
+
+// TestQuantumSafeAddresses: an activated quantum-safe account is told by
+// its code, anyone's, for the Send page's badge; a key's address, another
+// contract and what isn't an address are not. Its code is a known
+// account's, not a contract the review warns of.
+func TestQuantumSafeAddresses(t *testing.T) {
+	w, n, _, rec := deployedPQ(t)
+	funder := crypto.PubkeyToAddress(pqFunder.PublicKey)
+	got := w.node.QuantumSafeAddresses([]string{strings.ToLower(rec.Address), funder.Hex(), pqFactory.Hex(), "junk"})
+	if len(got) != 1 || got[0] != util.HexToAddress(rec.Address).Hex() {
+		t.Fatalf("quantum-safe addresses: %v", got)
+	}
+	st, err := n.BC.StateAt(n.Head().Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	chainID := n.Prl.BlockChain().Config().ChainID
+	if !w.node.isPQAccountCode(st.GetCode(util.HexToAddress(rec.Address)), chainID) {
+		t.Fatal("the account's code isn't told for a quantum-safe account's")
+	}
+	if w.node.isPQAccountCode(st.GetCode(pqFactory), chainID) {
+		t.Fatal("the factory's code is told for an account's")
+	}
+}

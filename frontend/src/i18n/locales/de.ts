@@ -156,6 +156,8 @@ const de: LocaleDict = {
   "pq.sent.queuedTitle": "In Warteschlange",
   "pq.explain":
     "Ein quantensicheres Konto ist durch eine zweite, quantensichere Signatur geschützt, sodass sein Guthaben sicher bleibt, selbst wenn heutige Schlüssel gebrochen werden. Nur seine kleine Gebührenreserve, die seine Netzwerkgebühren zahlt, schützt allein ein Standardschlüssel. Zahlungen kosten etwas mehr und werden nach etwa {time} endgültig.",
+  "pq.badge.desc":
+    "Mit einem quantenresistenten Schlüssel signiert: Sein Guthaben bleibt sicher, selbst wenn heutige Schlüssel gebrochen werden.",
   "pq.upgradeOnlyInApp":
     "Parallax Wallet fordert Sie nur in der App auf, Guthaben auf ein quantensicheres Konto zu übertragen. Geben Sie Ihre Wiederherstellungsphrase nie auf einer Website oder als Antwort auf eine Nachricht ein.",
   "pq.state.created": "Nicht aktiviert",

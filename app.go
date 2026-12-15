@@ -1058,6 +1058,12 @@ func (a *App) WalletSummary(address string) (backend.AddressView, error) {
 	return w.Summary(address)
 }
 
+// QuantumSafeAddresses reports which of addrs are activated quantum-safe
+// accounts, anyone's, for the Send page to badge them.
+func (a *App) QuantumSafeAddresses(addrs []string) []string {
+	return a.node.QuantumSafeAddresses(addrs)
+}
+
 // WalletHistory reads a page of an account's history: from a cursor or a
 // block, filtered, or with one counterparty, as q asks.
 func (a *App) WalletHistory(q backend.HistoryQuery) (backend.HistoryPage, error) {

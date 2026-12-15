@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, walletError, type PQAccount, type PQCall, type PQIntent } from "./api";
+import { api, walletError, type PQAccount, type PQCall, type PQIntent, type WalletAccount } from "./api";
+import { isAddress, sameAddress } from "./format";
 import { useNode } from "./live";
 import { useT } from "../i18n";
 
@@ -91,4 +92,37 @@ export function putAwayNotMade(key: string) {
 /** notMadeAccount is the account a payment not made is of, by its key (notMadeKey); null for anything else. */
 export function notMadeAccount(key: string): string | null {
   return NOT_MADE_KEY.exec(key)?.[1] ?? null;
+}
+
+/**
+ * useQuantumSafe tells which of addresses are quantum-safe accounts, for
+ * a badge: the wallet's own by their kind, anyone's activated one by its
+ * code on the chain (QuantumSafeAddresses), asked again as blocks come in
+ * so one activated meanwhile is badged too. Nothing is told without the
+ * node.
+ */
+export function useQuantumSafe(addresses: string[], own: WalletAccount[] = []): (address: string) => boolean {
+  const head = useNode()?.currentBlock ?? 0;
+  const [found, setFound] = useState<ReadonlySet<string>>(new Set());
+  const key = [...new Set(addresses.map((a) => a.toLowerCase()).filter(isAddress))].sort().join(",");
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    api
+      .quantumSafeAddresses(key.split(","))
+      .then((got) => {
+        if (!live) return;
+        const next = new Set(got.map((a) => a.toLowerCase()));
+        setFound((prev) => (prev.size === next.size && [...next].every((a) => prev.has(a)) ? prev : next));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [key, head]);
+  return useCallback(
+    (address: string) =>
+      found.has(address.toLowerCase()) || own.some((a) => a.kind === "pq" && sameAddress(a.address, address)),
+    [found, own],
+  );
 }

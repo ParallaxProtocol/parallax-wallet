@@ -46,7 +46,7 @@ import { NODE_BAR_ROOM } from "./NodeBar";
 import { TOP_BAR_HEIGHT } from "./TopBar";
 import { useSettingsSheet } from "../../lib/settingsSheet";
 import { SettingsButton } from "./SettingsSheet";
-import { AccountBadge, Balance, GroupedAddress, hasBadge } from "../ui/AccountParts";
+import { AccountBadge, Balance, GroupedAddress, hasBadge, QuantumSafeBadge } from "../ui/AccountParts";
 import { CopyButton } from "../ui/bits";
 import { Tooltip } from "../ui/Tooltip";
 import { AddressAvatar } from "../ui/AddressAvatar";
@@ -428,7 +428,13 @@ function AccountSwitcher() {
                                 </span>
                               )}
                             </span>
-                            <CardAddress address={a.address} />
+                            {/* A quantum-safe account is told by its badge, under its balance; the group's header names the others' kind */}
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="min-w-0 flex-1">
+                                <CardAddress address={a.address} />
+                              </span>
+                              {a.kind === "pq" && <QuantumSafeBadge className="h-4 px-1.5 text-[10px]" />}
+                            </span>
                           </span>
                         </Reorder.Item>
                       );

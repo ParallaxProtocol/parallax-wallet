@@ -134,6 +134,7 @@ const zhSG: LocaleDict = {
   "pq.sent.queuedTitle": "已排队",
   "pq.explain":
     "抗量子账户受第二个抗量子签名保护，即使今天的密钥被破解，其资金也依然安全。只有用来支付网络手续费的少量手续费储备，仅由标准密钥保护。付款费用稍高，约 {time}后最终确认。",
+  "pq.badge.desc": "使用抗量子密钥签名：即使今天的密钥被破解，其资金也依然安全。",
   "pq.upgradeOnlyInApp":
     "Parallax Wallet 只会在应用内请您把资金转入抗量子账户。切勿在网站上或回复消息时输入您的助记词。",
   "pq.state.created": "未激活",

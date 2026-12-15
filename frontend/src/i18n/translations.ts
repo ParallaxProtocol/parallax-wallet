@@ -171,6 +171,7 @@ export const en = {
   "pq.sent.queuedTitle": "Queued",
   "pq.explain":
     "A quantum-safe account is protected by a second, quantum-resistant signature, so its funds stay safe even if today's keys are broken. Only its small fee reserve, which pays its network fees, is guarded by a standard key alone. Payments cost a little more and take about {time} to become final.",
+  "pq.badge.desc": "Signed with a quantum-resistant key: its funds stay safe even if today's keys are broken.",
   "pq.upgradeOnlyInApp":
     "Parallax Wallet only asks you to move funds to a quantum-safe account inside the app. Never enter your recovery phrase on a website or in reply to a message.",
   "pq.state.created": "Not activated",

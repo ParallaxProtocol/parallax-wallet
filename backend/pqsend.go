@@ -1225,8 +1225,9 @@ func (w *Wallet) PQQuoteAt(id, to, valueWei, gasPriceWei string) (PQQuoteView, e
 		GasPriceWei:   sc.price.String(), SuggestedPriceWei: policy.String(), GasLimit: b.g,
 		FeeWei: new(big.Int).Mul(sc.price, new(big.Int).SetUint64(b.g)).String(),
 		// One of the user's own quantum-safe accounts is theirs, named so in
-		// the review, not a contract to be warned of (as Quote has it)
-		ToContract: len(code) > 0 && !w.isOwnPQ(call.Target),
+		// the review, and anyone's is badged as one: neither is a contract
+		// to be warned of (as Quote has it)
+		ToContract: len(code) > 0 && !w.isOwnPQ(call.Target) && !w.node.isPQAccountCode(code, sc.chainID),
 		ToSelf:     call.Target == util.HexToAddress(a.Address),
 	}
 	if s.relayed {

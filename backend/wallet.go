@@ -1277,8 +1277,9 @@ func (w *Wallet) Quote(from, to, valueWei, gasPriceWei string) (SendQuote, error
 		MaxValueWei:       maxValue.String(),
 		Sufficient:        balance.Cmp(total) >= 0,
 		// One of its own quantum-safe accounts is the user's own, named as
-		// such in the review, not a contract to be warned of
-		ToContract: len(code) > 0 && !ownPQ,
+		// such in the review, and anyone's is a quantum-safe account, badged
+		// so: neither is a contract to be warned of
+		ToContract: len(code) > 0 && !ownPQ && !w.node.isPQAccountCode(code, chainID),
 		ToSelf:     recipient == acc.Address,
 		ChainID:    chainID.Uint64(),
 	}, nil

@@ -76,7 +76,7 @@ import { AddressAvatar } from "../../components/ui/AddressAvatar";
 import { GroupedAddress, QuantumSafeBadge, ShortAddress } from "../../components/ui/AccountParts";
 import { usePopup } from "../../components/ui/popup";
 import { PQReviewStep, PQSentStep, type PQDone, type PQReview } from "./SendQuantumSafe";
-import { notMadeAccount, putAwayNotMade } from "../../lib/pqAccount";
+import { notMadeAccount, putAwayNotMade, useQuantumSafe } from "../../lib/pqAccount";
 import { toActivity } from "./Activity";
 import { Tooltip } from "../../components/ui/Tooltip";
 
@@ -657,6 +657,7 @@ export function ReviewRecipient({ address }: { address: string }) {
   const t = useT();
   const { byAddress } = useContacts();
   const { info } = useWallet();
+  const quantumSafe = useQuantumSafe([address], info?.accounts);
   // Named where the wallet knows it: one of its own accounts first, as Sent names it, else a contact
   const own = info?.accounts.find((a) => sameAddress(a.address, address));
   const named =
@@ -683,7 +684,7 @@ export function ReviewRecipient({ address }: { address: string }) {
               <Pill tone="brand" className="shrink-0">
                 {named.kind}
               </Pill>
-              {own?.kind === "pq" && <QuantumSafeBadge />}
+              {quantumSafe(address) && <QuantumSafeBadge />}
             </span>
             <Address value={address} className="text-left text-sm text-muted-foreground" />
           </span>
@@ -693,6 +694,7 @@ export function ReviewRecipient({ address }: { address: string }) {
           <span className="flex items-center gap-3 rounded-2xl bg-muted px-4 py-3">
             <AddressAvatar address={address} size={28} />
             <Address value={address} className="text-left text-[15px] leading-relaxed" />
+            {quantumSafe(address) && <QuantumSafeBadge />}
           </span>
           <span className="text-sm text-muted-foreground">{t("wallet.review.checkAddress")}</span>
         </>
@@ -1144,6 +1146,12 @@ function RecipientInput({
   const tab: SuggestionTab = chosen ?? (recent.length > 0 ? "recent" : "contacts");
   const all = tab === "recent" ? recent : tab === "contacts" ? book : mine;
   const offered = recent.length + book.length + mine.length;
+  // Which are quantum-safe accounts, badged: the wallet's own by their kind, anyone's by the chain
+  const toContact = isAddress(value.trim()) ? byAddress(value.trim()) : undefined;
+  const quantumSafe = useQuantumSafe(
+    [...recent, ...book].map((s) => s.address).concat(toContact ? [toContact.address] : []),
+    info?.accounts,
+  );
   // Open while any tab has something to offer; a tab with nothing says so
   const showing = open && offered > 0;
 
@@ -1164,7 +1172,6 @@ function RecipientInput({
   // A contact's address shows as the contact, by name, as the From field
   // shows its account; clicked, it opens to its address to change
   const [editing, setEditing] = useState(false);
-  const toContact = isAddress(value.trim()) ? byAddress(value.trim()) : undefined;
   useEffect(() => {
     if (!editing) return;
     field.current?.focus();
@@ -1197,6 +1204,7 @@ function RecipientInput({
               {s.name ?? (s.recent ? t(`wallet.kind.${s.recent.kind}`) : shortHex(s.address, 8, 6))}
             </span>
             {s.contact && <ContactMark />}
+            {quantumSafe(s.address) && <QuantumSafeBadge className="h-4 px-1.5 text-[10px]" />}
           </span>
           {!s.contact && (
             <>
@@ -1231,6 +1239,7 @@ function RecipientInput({
           <AddressAvatar address={toContact.address} size={28} />
           <span className="truncate font-medium">{toContact.name}</span>
           <ContactMark />
+          {quantumSafe(toContact.address) && <QuantumSafeBadge className="h-4 px-1.5 text-[10px]" />}
         </button>
         <Tooltip content={t("common.clear")}>
           <button
@@ -1387,22 +1396,36 @@ function ContactMark() {
   );
 }
 
-/** RecipientHint names the recipient once a full address is in: a contact, or one of the wallet's own accounts. */
+/**
+ * RecipientHint names the recipient once a full address is in: a contact,
+ * or one of the wallet's own accounts; a quantum-safe account, anyone's,
+ * badged.
+ */
 function RecipientHint({ address }: { address: string }) {
   const t = useT();
   const { byAddress } = useContacts();
   const { info } = useWallet();
+  const quantumSafe = useQuantumSafe(address ? [address] : [], info?.accounts);
   if (!address) return <>{t("wallet.send.toHint")}</>;
+  const badge = quantumSafe(address) && <QuantumSafeBadge className="h-4 px-1.5 text-[10px]" />;
   const contact = byAddress(address);
   if (contact) {
     return (
       <span className="flex items-center gap-1.5 text-good-ink">
         <Check className="size-3.5" />
         {t("contacts.recipient", { name: contact.name })}
+        {badge}
       </span>
     );
   }
   const own = info?.accounts.find((a) => sameAddress(a.address, address));
-  if (own && info) return <>{t("contacts.ownAccount", { name: accountLabel(own, info.accounts, t) })}</>;
-  return <>{t("wallet.send.toHint")}</>;
+  const text =
+    own && info ? t("contacts.ownAccount", { name: accountLabel(own, info.accounts, t) }) : t("wallet.send.toHint");
+  if (!badge) return <>{text}</>;
+  return (
+    <span className="flex items-center gap-1.5">
+      {text}
+      {badge}
+    </span>
+  );
 }

@@ -154,6 +154,8 @@ const fr: LocaleDict = {
   "pq.sent.queuedTitle": "En file d'attente",
   "pq.explain":
     "Un compte résistant au quantique est protégé par une seconde signature, résistante au quantique : ses fonds restent sûrs même si les clés d'aujourd'hui sont cassées. Seule sa petite réserve de frais, qui paie ses frais de réseau, repose sur une simple clé standard. Les paiements coûtent un peu plus et deviennent définitifs en environ {time}.",
+  "pq.badge.desc":
+    "Signé avec une clé résistante au quantique : ses fonds restent sûrs même si les clés d'aujourd'hui sont cassées.",
   "pq.upgradeOnlyInApp":
     "Parallax Wallet ne vous demande de déplacer des fonds vers un compte résistant au quantique que dans l'appli. Ne saisissez jamais votre phrase de récupération sur un site web ni en réponse à un message.",
   "pq.state.created": "Non activé",

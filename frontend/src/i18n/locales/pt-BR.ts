@@ -152,6 +152,8 @@ const ptBR: LocaleDict = {
   "pq.sent.queuedTitle": "Na fila",
   "pq.explain":
     "Uma conta resistente à computação quântica é protegida por uma segunda assinatura, também resistente à computação quântica, então os fundos dela continuam seguros mesmo se as chaves de hoje forem quebradas. Só a pequena reserva de taxas, que paga as taxas de rede dela, depende apenas de uma chave padrão. Os pagamentos custam um pouco mais e levam cerca de {time} para ficar definitivos.",
+  "pq.badge.desc":
+    "Assinada com uma chave resistente à computação quântica: os fundos dela continuam seguros mesmo se as chaves de hoje forem quebradas.",
   "pq.upgradeOnlyInApp":
     "A Parallax Wallet só pede que você mova fundos para uma conta resistente à computação quântica dentro do app. Nunca digite sua frase de recuperação em um site nem em resposta a uma mensagem.",
   "pq.state.created": "Não ativada",

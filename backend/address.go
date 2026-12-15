@@ -12,7 +12,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 	"github.com/ParallaxProtocol/parallax/v2"
+	"github.com/ParallaxProtocol/parallax/v2/crypto"
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
 	"github.com/ParallaxProtocol/parallax/v2/rpc/client"
 	"github.com/ParallaxProtocol/parallax/v2/util"
@@ -260,4 +262,52 @@ func historySeen(ctx context.Context, bc *validation.BlockChain, idx *historyInd
 			return false, false, err
 		}
 	}
+}
+
+// QuantumSafeAddresses reports which of addrs are quantum-safe accounts:
+// those holding a genuine account's code at the chain head (spec §7.3),
+// checksummed. An account not yet activated holds no code, so isn't
+// among them; nor is any without the node or the head's state (a snap
+// sync still downloading it). For a badge only: what is sent is checked
+// again where it's quoted.
+func (n *NodeController) QuantumSafeAddresses(addrs []string) []string {
+	out := []string{}
+	prl := n.Parallax()
+	if prl == nil {
+		return out
+	}
+	bc := prl.BlockChain()
+	codes := n.accountCodes(bc)
+	if len(codes) == 0 {
+		return out
+	}
+	st, err := bc.State()
+	if err != nil {
+		return out
+	}
+	for _, s := range addrs {
+		s = strings.TrimSpace(s)
+		if !util.IsHexAddress(s) {
+			continue
+		}
+		addr := util.HexToAddress(s)
+		if codes[st.GetCodeHash(addr)] && st.Error() == nil {
+			out = append(out, addr.Hex())
+		}
+	}
+	return out
+}
+
+// isPQAccountCode reports whether code, read from chain chainID, is a
+// genuine quantum-safe account's: a contract the wallet knows, not one to
+// warn of.
+func (n *NodeController) isPQAccountCode(code []byte, chainID *big.Int) bool {
+	if len(code) == 0 || chainID == nil {
+		return false
+	}
+	var list *pq.DeploymentList
+	if n != nil {
+		list = n.pqList.Load()
+	}
+	return pqAccountCodes(list, chainID.Uint64())[crypto.Keccak256Hash(code)]
 }

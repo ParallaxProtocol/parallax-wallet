@@ -1570,6 +1570,8 @@ export const api = {
   walletNotices: () => call<KeptNotice[]>("WalletNotices"),
   pqNewWords: () => call<string[]>("PQNewWords"),
   pqAvailable: () => call<boolean>("PQAvailable"),
+  /** Which of addresses are activated quantum-safe accounts, anyone's, checksummed. */
+  quantumSafeAddresses: (addresses: string[]) => call<string[]>("QuantumSafeAddresses", addresses),
   pqCreate: (req: PQCreateRequest) => call<PQAccount>("PQCreate", req),
   pqRestore: (req: PQRestoreRequest) =>
     call<PQRestoreResult>("PQRestore", { seedId: "", words: "", passphrase: "", ...req }),
