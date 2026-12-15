@@ -190,8 +190,12 @@ The design depends on these properties of Parallax (checked against
   randomized (hedged) signing.
   - The message `M` is the 32-byte intent digest (§10.3).
   - The context string `ctx` is the ASCII string
-    `"parallax-pq-account/v1"` (22 bytes), so
-    `M' = 0x00 ‖ 0x16 ‖ ctx ‖ M`.
+    `"parallax/account/v1"` (19 bytes), so
+    `M' = 0x00 ‖ 0x13 ‖ ctx ‖ M`.
+  - The account's key (`pqKey`, §7.2) is the public key followed by the
+    context, `PK.seed ‖ PK.root ‖ ctx` (51 bytes): the verifier reads the
+    context from the key (§8). The wallet makes only keys ending in this
+    context and accepts no other.
 - The scheme is **stateless**: the same key can be used on several
   computers, restored from backup, and used without limit. Stateful
   hash-based schemes (XMSS, LMS, WOTS chains) were rejected because reusing
@@ -441,7 +445,7 @@ wallets rely on this to recognise genuine accounts (§19.1).
 | Slot | Field                   | Notes                                                                                              |
 | ---- | ----------------------- | -------------------------------------------------------------------------------------------------- |
 | 0    | `address verifier`      | ERC-7913 verifier for the post-quantum leg                                                         |
-| 1    | `bytes pqKey`           | `PK.seed ‖ PK.root` (32 bytes) for 128s; `bytes` so a rotation to a scheme with a longer key works |
+| 1    | `bytes pqKey`           | `PK.seed ‖ PK.root ‖ ctx` (51 bytes) for 128s (§5.1); `bytes` so any verifier's key fits          |
 | 2    | `address ecdsaSigner`   | `address(0)` means the ECDSA leg is off                                                            |
 | 3    | `uint256 nonce`         | Sequential, starts at 0                                                                            |
 | 4    | `uint256 lock`          | Reentrancy lock: 1 unlocked, 2 locked                                                              |
@@ -451,10 +455,11 @@ wallets rely on this to recognise genuine accounts (§19.1).
 
 `constructor(address verifier, bytes pqKey, address ecdsaSigner, uint256 keyGeneration)`
 
-- Reverts `BadVerifier()` unless `verifier` has code and its `keyLength()`
-  (§8) answers with one word.
-- Reverts `BadKey()` unless `pqKey.length == keyLength()`, and if
-  `ecdsaSigner == address(0)`.
+- Reverts `BadVerifier()` unless `verifier` has code and its
+  `validKey(pqKey)` (§8) answers with one word, 0 or 1.
+- Reverts `BadKey()` if `validKey(pqKey)` is false, and if
+  `ecdsaSigner == address(0)`. The account doesn't look at the key's
+  context: the wallet is what insists on its own (§5.1).
 - Sets `lock = 1`. A lock left at 0 would make every `execute` revert, and
   with no admin the funds would be stuck for good.
 - There is no proof of possession at deployment. Funds are protected by the
@@ -658,38 +663,48 @@ Errors: `Reentrant()`, `BadParams()`, `BadNonce()`, `Expired()`,
 
 ```solidity
 function verify(bytes key, bytes32 hash, bytes signature) external view returns (bytes4);
-function keyLength() external pure returns (uint256);   // 32; this project's extension
+function validKey(bytes key) external pure returns (bool);   // this project's extension
 function VERIFY_GAS_BOUND() external pure returns (uint256);   // 950,000
 function verifyInternal(bytes32 pk, bytes mPrime, bytes signature) external view returns (bool);
 ```
 
-- `key` MUST be 32 bytes and `signature` exactly 7,856 bytes; anything else
-  returns `0xffffffff`, as does a signature that doesn't verify, or an
-  argument not ABI-encoded wholly within the calldata. The verifier never
-  reverts on its input. An unknown function or a call with value reverts.
-- It builds `M' = 0x00 ‖ 0x16 ‖ "parallax-pq-account/v1" ‖ hash` and runs
-  FIPS 205 Algorithm 20 (`slh_verify_internal`). Every SHA-256 call goes
-  through the `0x02` precompile, and no other contract is called.
+- `key` is `PK.seed ‖ PK.root ‖ ctx`: the 32-byte public key, then the
+  signing context, 0 to 255 bytes. `key` MUST be 32 to 287 bytes and
+  `signature` exactly 7,856 bytes; anything else returns `0xffffffff`, as
+  does a signature that doesn't verify, or an argument not ABI-encoded
+  wholly within the calldata. The verifier never reverts on its input. An
+  unknown function or a call with value reverts.
+- It builds `M' = 0x00 ‖ len(ctx) ‖ ctx ‖ hash`, for the account's key
+  `0x00 ‖ 0x13 ‖ "parallax/account/v1" ‖ hash`, and runs FIPS 205
+  Algorithm 20 (`slh_verify_internal`). Every SHA-256 call goes through the
+  `0x02` precompile, and no other contract is called. One deployed verifier
+  serves every context; a signature made under one context is refused
+  under a key carrying any other.
+- `validKey(key)` is true exactly for keys of 32 to 287 bytes, so the
+  account refuses one `verify` would never accept before storing it.
 - `verifyInternal` runs Algorithm 20 over any `M'`, so that NIST's test
   vectors, which use other contexts and messages, run on the deployed code.
   Accounts never call it.
 - No storage, no constructor arguments, no owner. Listed verifiers are
   immutable and stateless, so they behave the same in simulation as on chain.
-- **Implementation.** The verifier is written in Yul for this project
-  (`contracts/src/SlhDsaSha2_128sVerifier.yul`). Each of a layer's 35
+- **Implementation.** The verifier is written in Yul for this project and
+  published on its own, under MIT, as the `slh-dsa-sha2-128s-evm`
+  repository; the wallet vendors it at a pinned commit
+  (`contracts/src/SlhDsaSha2_128sVerifier.yul`, the commit in
+  `SlhDsaSha2_128sVerifier.COMMIT` beside it). Each of a layer's 35
   WOTS+ chains is raw EVM bytecode (Yul `verbatim`) that jumps straight to
   the step its digit starts at and runs its steps as straight-line code;
-  `contracts/script/check_chains.py` requires every byte of it, and the Yul
-  around it, to be exactly an opcode-level template, which it prints.
-  Lean proofs (`contracts/proofs/`) show the verifier's word arithmetic is
+  that repository's `script/check_chains.py` requires every byte of it, and
+  the Yul around it, to be exactly an opcode-level template, which it
+  prints. Its Lean proofs (`proofs/`) show the verifier's word arithmetic is
   FIPS 205's for every input: the digits and checksum, each chain's entry
   offset for its digit, the digest's fields, every compressed address, each
   tree level's index and node order, `H_msg`'s input and the comparison with
   `PK.root`. The verifier is held to NIST's ACVP vectors for
   SLH-DSA-SHA2-128s; to signatures by circl, OpenSSL and the wallet's own
-  implementation (`slhref`); to differential fuzzing against Everleaf's
-  `pq-verifiers` library (MIT), kept as the reference; and to the rest of
-  §25 item 1.
+  implementation (`slhref`, in the wallet's own tests); to differential
+  fuzzing against Everleaf's `pq-verifiers` library (MIT), kept there as the
+  reference; and to the rest of §25 item 1.
 - **Build pinning.** The wallet embeds the verifier's exact runtime code,
   and its code hash is pinned by a test: a different compiler or setting
   is a different verifier.
@@ -711,8 +726,8 @@ without a branch.
 | `verify`, every chain forced to full length (510 hashes a layer) | 945,095   |
 | `VERIFY_GAS_BOUND`                                               | 950,000   |
 
-`VERIFY_GAS_BOUND` is measured on a copy of the verifier generated with
-every WOTS+ message digit forced to 0, the configuration that needs the
+`VERIFY_GAS_BOUND` is measured, in the verifier's repository, on a copy of
+the verifier generated with every WOTS+ message digit forced to 0, the configuration that needs the
 most hashes, and is within 2% above it. Every implementation takes it from
 the deployment list (§17) when computing `G` (§11.2).
 
@@ -1537,13 +1552,15 @@ generation is read from `signer()`).
 
 1. **Find used indexes.** For each `i = 0, 1, …` and for every deployment-list
    entry, compute the generation-0 address
-   `predict(verifier, pk(i, 0), ecdsa(i, 0), 0)`. An index is used if, under
+   `predict(verifier, pk(i, 0), ecdsa(i, 0), 0)`, `pk` the account's key
+   (§5.1: public key and context). An index is used if, under
    **any** entry, the address has code, a LAX balance, a nonce or any
    history (a token received included), or if its gas key has any of these.
    Funds can arrive before deployment (§16.6); they count as use. Stop after
    20 indexes in a row unused under every entry.
 2. **Find the current keys.** For a deployed account, read `signer()`,
-   derive the generation it names, and check that the keys match `pqKey` and
+   derive the generation it names, and check that the keys match `pqKey`
+   (public key and the account's context) and
    `ecdsaSigner`. If they don't, try every generation `g < 1000`. If none
    matches, show the account as watch-only: its keys came from elsewhere.
 3. **Tokens.** An undeployed account may hold tokens and no LAX. Restore
@@ -1709,7 +1726,8 @@ in `PQAccount` itself can't be patched in place.
 | Name                    | Value                                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------ |
 | SLH-DSA parameter set   | SLH-DSA-SHA2-128s; public key 32 bytes, signature 7,856 bytes                                                |
-| SLH-DSA context         | `"parallax-pq-account/v1"` (22 bytes)                                                                        |
+| SLH-DSA context         | `"parallax/account/v1"` (19 bytes)                                                                           |
+| Account key (`pqKey`)   | `PK.seed ‖ PK.root ‖ "parallax/account/v1"` (51 bytes; the verifier reads the context from the key)          |
 | HKDF                    | SHA-512; salt `"HBKD/v1"`; info `0x01 ‖ be32(account) ‖ be16(48) ‖ 0x11 ‖ "SLH-DSA-SHA2-128s"`               |
 | ERC-8499 account number | `net·2^30 + b·2^29 + g·2^10 + x`; `net` 0 mainnet, 1 testnet, 2 other                                        |
 | Index bounds            | `i, r, g < 1000`                                                                                             |

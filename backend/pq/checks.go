@@ -123,6 +123,10 @@ type AccountKeys struct {
 // LegAddress is the ECDSA leg's address, the account's ecdsaSigner.
 func (k AccountKeys) LegAddress() util.Address { return crypto.PubkeyToAddress(k.Leg.PublicKey) }
 
+// PQKey is the account's pqKey: the SLH-DSA public key, then Context
+// (AccountKey).
+func (k AccountKeys) PQKey() []byte { return AccountKey(k.SLH.Public()) }
+
 // digestFn is the digest the checks sign; a test breaks it to check the
 // dry run catches a digest the contract builds differently.
 var digestFn = func(in *Intent, chainID *big.Int, account util.Address) [32]byte {
@@ -182,14 +186,18 @@ func LivenessCheck(ctx context.Context, c Caller, e *Deployment, k AccountKeys, 
 // the last.
 func LivenessCheckProgress(ctx context.Context, c Caller, e *Deployment, k AccountKeys, n int, progress func(done int)) error {
 	// The verifier is the one listed, and takes these keys
-	kl, err := c.Call(ctx, CallMsg{To: e.Verifier, Data: VerifierABI.Methods["keyLength"].ID}, nil)
+	pk := k.PQKey()
+	vk, err := VerifierABI.Pack("validKey", pk)
+	if err != nil {
+		return err
+	}
+	valid, err := c.Call(ctx, CallMsg{To: e.Verifier, Data: vk}, nil)
 	if err != nil {
 		return fmt.Errorf("%w: the verifier didn't answer: %v", ErrLiveness, err)
 	}
-	if len(kl) != 32 || new(big.Int).SetBytes(kl).Cmp(big.NewInt(SLHPublicKeyLen)) != 0 {
-		return fmt.Errorf("%w: the verifier takes another key length", ErrLiveness)
+	if len(valid) != 32 || new(big.Int).SetBytes(valid).Cmp(big.NewInt(1)) != 0 {
+		return fmt.Errorf("%w: the verifier doesn't take the account's key", ErrLiveness)
 	}
-	pk := k.SLH.Public()
 	leg := k.LegAddress()
 	workers := max(1, min(runtime.NumCPU()/2, 8))
 	jobs := make(chan struct{}, n)
@@ -319,7 +327,7 @@ var dryRunFrom = util.HexToAddress("0x000000000000000000000000000000000000dEaD")
 // pay within their caps. Their signatures are real but harmless: they
 // pay only the gas key, 0.001 LAX at most, until a deadline 15 minutes on.
 func PreDeployDryRun(ctx context.Context, c Caller, e *Deployment, k AccountKeys, chainID *big.Int, generation *big.Int, gasKey util.Address, price *big.Int, now time.Time) error {
-	pk := k.SLH.Public()
+	pk := k.PQKey()
 	account, err := e.Predict(pk, k.LegAddress(), generation)
 	if err != nil {
 		return err

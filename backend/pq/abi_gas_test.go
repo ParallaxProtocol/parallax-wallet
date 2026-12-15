@@ -35,7 +35,7 @@ func TestSelectors(t *testing.T) {
 		{FactoryABI, "predict", "predict(address,bytes,address,uint256)"},
 		{FactoryABI, "deployAndFund", "deployAndFund(address,bytes,address,uint256)"},
 		{VerifierABI, "verify", "verify(bytes,bytes32,bytes)"},
-		{VerifierABI, "keyLength", "keyLength()"},
+		{VerifierABI, "validKey", "validKey(bytes)"},
 	} {
 		if got := string(c.a.Methods[c.method].ID); got != selector(c.sig) {
 			t.Errorf("%s selector differs from %s", c.method, c.sig)

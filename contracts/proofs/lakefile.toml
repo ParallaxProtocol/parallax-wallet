@@ -1,5 +1,0 @@
-name = "VerifierProofs"
-defaultTargets = ["VerifierProofs"]
-
-[[lean_lib]]
-name = "VerifierProofs"

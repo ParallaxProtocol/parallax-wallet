@@ -64,7 +64,7 @@ const factoryABIJSON = `[
 
 const verifierABIJSON = `[
 {"type":"function","name":"verify","stateMutability":"view","inputs":[{"name":"key","type":"bytes"},{"name":"hash","type":"bytes32"},{"name":"signature","type":"bytes"}],"outputs":[{"name":"","type":"bytes4"}]},
-{"type":"function","name":"keyLength","stateMutability":"pure","inputs":[],"outputs":[{"name":"","type":"uint256"}]}
+{"type":"function","name":"validKey","stateMutability":"pure","inputs":[{"name":"key","type":"bytes"}],"outputs":[{"name":"","type":"bool"}]}
 ]`
 
 // harnessABIJSON is DryRunHarness's (contracts repo src/DryRunHarness.sol).

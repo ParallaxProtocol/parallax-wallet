@@ -9,8 +9,8 @@ libs = ["lib"]
 evm_version = "berlin"
 # Don't change the compiler or the optimizer settings without rebuilding what
 # depends on them: the wallet pins the exact code they build (make
-# check-artifacts), and script/gen-test-copies.sh compiles the verifier's
-# test copies with them, after checking it reproduces this build.
+# check-artifacts), and the verifier's pinned hash (test/VerifierPinned.t.sol)
+# is its upstream build with these same settings.
 solc_version = "0.8.30"
 optimizer = true
 optimizer_runs = 200

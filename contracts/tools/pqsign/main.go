@@ -18,7 +18,7 @@ import (
 	"github.com/cloudflare/circl/sign/slhdsa"
 )
 
-const context = "parallax-pq-account/v1"
+const context = "parallax/account/v1"
 
 func decode(s string, n int) []byte {
 	b, err := hex.DecodeString(strings.TrimPrefix(s, "0x"))

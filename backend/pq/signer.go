@@ -30,13 +30,14 @@ import (
 // again until it restarts. Deterministic ECDSA leaks its key from one
 // faulty signature too, so it is likewise signed twice and compared.
 
-// Context is the SLH-DSA context string (spec §5.1), 22 bytes.
-const Context = "parallax-pq-account/v1"
+// Context is the SLH-DSA context string (spec §5.1), 19 bytes.
+const Context = "parallax/account/v1"
 
 // Sizes of the version 1 scheme's keys and signatures.
 const (
-	SLHPublicKeyLen = slhref.PublicKeyLen // 32
-	SLHSignatureLen = slhref.SignatureLen // 7,856
+	SLHPublicKeyLen = slhref.PublicKeyLen            // 32
+	AccountKeyLen   = SLHPublicKeyLen + len(Context) // 51
+	SLHSignatureLen = slhref.SignatureLen            // 7,856
 	ECDSASigLen     = 65
 	optRandLen      = slhref.N
 )
@@ -246,10 +247,28 @@ func (k *SLHKey) Sign(digest [32]byte, optRand []byte) ([]byte, error) {
 	return sigA, nil
 }
 
-// VerifySLH checks an SLH-DSA-SHA2-128s signature over a digest with the
-// spec's context.
-func VerifySLH(pub []byte, digest [32]byte, sig []byte) bool {
-	return len(pub) == SLHPublicKeyLen && len(sig) == SLHSignatureLen && verifyFn(pub, digest[:], sig)
+// AccountKey is the key an account stores and the verifier takes (spec
+// §8): the SLH-DSA public key PK.seed ‖ PK.root, then Context. The
+// verifier signs under whatever context the key carries; the wallet only
+// ever makes, and only accepts, keys that carry its own.
+func AccountKey(slhPub []byte) []byte {
+	return append(bytes.Clone(slhPub[:len(slhPub):len(slhPub)]), Context...)
+}
+
+// SplitAccountKey returns the SLH-DSA public key of an account key, and
+// false unless it is AccountKeyLen bytes ending in Context.
+func SplitAccountKey(key []byte) (slhPub []byte, ok bool) {
+	if len(key) != AccountKeyLen || string(key[SLHPublicKeyLen:]) != Context {
+		return nil, false
+	}
+	return key[:SLHPublicKeyLen], true
+}
+
+// VerifySLH checks an SLH-DSA-SHA2-128s signature over a digest under an
+// account key (AccountKey): false for a key with any context but Context.
+func VerifySLH(key []byte, digest [32]byte, sig []byte) bool {
+	pub, ok := SplitAccountKey(key)
+	return ok && len(sig) == SLHSignatureLen && verifyFn(pub, digest[:], sig)
 }
 
 var (

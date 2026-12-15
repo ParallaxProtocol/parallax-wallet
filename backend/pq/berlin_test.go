@@ -78,7 +78,7 @@ func newPQFixture(t *testing.T) *pqFixture {
 	if err := f.entry.CheckCode(func(a util.Address) ([]byte, error) { return f.state().GetCode(a), nil }); err != nil {
 		t.Fatalf("the genesis contracts aren't the listed ones: %v", err)
 	}
-	f.account, err = f.entry.Predict(slh.Public(), f.legAddr(), big.NewInt(0))
+	f.account, err = f.entry.Predict(AccountKey(slh.Public()), f.legAddr(), big.NewInt(0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestPQAccountOnBerlin(t *testing.T) {
 	f := newPQFixture(t)
 
 	// First funding deploys it: deployAndFund at the predicted address
-	data, err := PackFactory("deployAndFund", f.entry.Verifier, f.slh.Public(), f.legAddr(), big.NewInt(0))
+	data, err := PackFactory("deployAndFund", f.entry.Verifier, AccountKey(f.slh.Public()), f.legAddr(), big.NewInt(0))
 	if err != nil {
 		t.Fatal(err)
 	}

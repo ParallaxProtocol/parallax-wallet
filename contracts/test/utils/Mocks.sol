@@ -4,8 +4,9 @@ pragma solidity 0.8.30;
 /// Fast stand-in for the SLH-DSA verifier: a signature is valid iff it is
 /// keccak256(key || hash). The account can't tell the difference.
 contract MockVerifier {
-    function keyLength() external pure returns (uint256) {
-        return 32;
+    /// The real verifier's: 32 to 287 bytes.
+    function validKey(bytes calldata key) external pure returns (bool) {
+        return key.length >= 32 && key.length <= 287;
     }
 
     function verify(bytes calldata key, bytes32 hash, bytes calldata sig) external pure returns (bytes4) {
@@ -34,8 +35,8 @@ contract BadVerifier {
         len = keyLen;
     }
 
-    function keyLength() external view returns (uint256) {
-        return len;
+    function validKey(bytes calldata key) external view returns (bool) {
+        return key.length == len;
     }
 
     function verify(bytes calldata, bytes32, bytes calldata) external view returns (bytes4) {
@@ -73,7 +74,18 @@ contract BadVerifier {
     }
 }
 
-contract NoKeyLength {
+/// validKey answers a word that isn't a bool.
+contract OddKeyCheck {
+    function validKey(bytes calldata) external pure returns (uint256) {
+        return 2;
+    }
+
+    function verify(bytes calldata, bytes32, bytes calldata) external pure returns (bytes4) {
+        return 0x024ad318;
+    }
+}
+
+contract NoKeyCheck {
     function verify(bytes calldata, bytes32, bytes calldata) external pure returns (bytes4) {
         return 0x024ad318;
     }

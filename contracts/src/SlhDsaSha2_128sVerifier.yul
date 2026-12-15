@@ -1,24 +1,33 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
-// SLH-DSA-SHA2-128s verifier for Parallax quantum-safe accounts
-// (docs/virtual-sphincsplus-spec.md §8): ERC-7913 verify for pure SLH-DSA
-// (FIPS 205 Algorithm 24) over a 32-byte digest, with the fixed context
-// "parallax-pq-account/v1". Stateless and immutable: no storage, no
+// SLH-DSA-SHA2-128s verifier (FIPS 205) for the EVM, written in Yul: ERC-7913
+// verify for pure SLH-DSA (Algorithm 24) over a 32-byte digest, under the
+// context the key carries. Stateless and immutable: no storage, no
 // constructor arguments, no owner. Every SHA-256 goes through the 0x02
 // precompile, and no other contract is called.
 //
+// A key is PK.seed || PK.root || ctx: the 32-byte SLH-DSA public key, then
+// the signing context, 0 to 255 bytes, its length the key's less 32. The
+// context is part of the key, so whoever stores the key fixes it, and a
+// caller passing only a hash can't choose it: a signature made under one
+// context is refused under a key with any other.
+//
 //   verify(bytes key, bytes32 hash, bytes signature) view returns (bytes4)
-//       0x024ad318 when the signature verifies, otherwise 0xffffffff, also
-//       for a key that isn't 32 bytes, a signature that isn't 7,856 bytes,
+//       0x024ad318 when the signature verifies, M' being
+//       0x00 || len(ctx) || ctx || hash, otherwise 0xffffffff, also for a
+//       key that isn't 32 to 287 bytes, a signature that isn't 7,856 bytes,
 //       or arguments not ABI-encoded within the calldata. Never reverts on
 //       its input.
-//   keyLength() pure returns (uint256)              32
+//   validKey(bytes key) pure returns (bool)
+//       whether verify takes a key of this length (32 to 287 bytes), so a
+//       caller can refuse one before storing it.
 //   VERIFY_GAS_BOUND() pure returns (uint256)       the worst case of verify
 //   verifyInternal(bytes32 pk, bytes mPrime, bytes signature) view
 //       returns (bool)
 //       slh_verify_internal (Algorithm 20) over any M', so that NIST's
 //       vectors, which use other contexts and messages, run on this code
-//       (contracts/test/Verifier.t.sol). The account never calls it.
+//       (test/Verifier.t.sol). A caller verifying signatures needs only
+//       verify.
 //
 // Written in Yul so every hash costs little more than the precompile call
 // itself (208 of the 234 gas a chain step costs). To that end:
@@ -109,25 +118,36 @@ object "SlhDsaSha2_128sVerifier" {
             // verify(bytes,bytes32,bytes)
             case 0x024ad318 {
                 // bytesArg(4) and bytesArg(0x44) written out, with their
-                // lengths compared to 32 and 7,856 at once: both offsets under
-                // 2^32 (so nothing below wraps), each length word the one
-                // wanted, and each argument ending within the calldata.
+                // lengths checked at once: both offsets under 2^32 (so
+                // nothing below wraps), the key 32 to 287 bytes, the
+                // signature 7,856, and each argument ending within the
+                // calldata.
                 let kRel := calldataload(4)
                 let sRel := calldataload(0x44)
                 let kOff := add(kRel, 0x24)
                 sOff := add(sRel, 0x24)
+                let kLen := calldataload(add(kRel, 4))
+                // The context's length: wraps for a key under 32 bytes, so
+                // lt(cLen, 256) takes exactly the keys of 32 to 287 bytes,
+                // and add(kOff, kLen) below can't wrap once it holds.
+                let cLen := sub(kLen, 32)
                 go := and(
                     and(lt(or(kRel, sRel), 0x100000000), iszero(gt(add(sOff, 7856), calldatasize()))),
                     and(
-                        and(eq(calldataload(add(kRel, 4)), 32), eq(calldataload(add(sRel, 4)), 7856)),
-                        iszero(gt(add(kOff, 32), calldatasize()))
+                        and(lt(cLen, 256), eq(calldataload(add(sRel, 4)), 7856)),
+                        iszero(gt(add(kOff, kLen), calldatasize()))
                     )
                 )
-                // M' = 0x00 || 22 || "parallax-pq-account/v1" || hash
-                mstore(0x82e, 0x0016706172616c6c61782d70712d6163636f756e742f76310000000000000000)
-                mstore(0x846, calldataload(0x24))
-                key := calldataload(kOff)
-                msgLen := 56
+                // M' = 0x00 || len(ctx) || ctx || hash, the context copied
+                // from the key's end. Only for a well-formed call: a copy of
+                // an unchecked length could run out of gas.
+                if go {
+                    mstore(0x82e, shl(240, cLen))
+                    calldatacopy(0x830, add(kOff, 32), cLen)
+                    mstore(add(0x830, cLen), calldataload(0x24))
+                    key := calldataload(kOff)
+                    msgLen := add(cLen, 34)
+                }
                 // 0xffffffff, and 0xffffffff ^ 0x024ad318, as bytes4.
                 no := 0xffffffff00000000000000000000000000000000000000000000000000000000
                 flip := 0xfdb52ce700000000000000000000000000000000000000000000000000000000
@@ -142,9 +162,10 @@ object "SlhDsaSha2_128sVerifier" {
                 if go { calldatacopy(0x82e, mOff, msgLen) }
                 key := calldataload(4)
             }
-            // keyLength()
-            case 0xf7de87ae {
-                mstore(0, 32)
+            // validKey(bytes)
+            case 0xd8e8010e {
+                let kOff, kLen := bytesArg(4)
+                mstore(0, lt(sub(kLen, 32), 256))
                 return(0, 32)
             }
             // VERIFY_GAS_BOUND()

@@ -79,10 +79,10 @@ func TestSignVerify(t *testing.T) {
 	if bytes.Equal(s1, s3) {
 		t.Fatal("a fresh randomizer gave the same signature")
 	}
-	if !VerifySLH(k.Public(), digest, s1) || !VerifySLH(k.Public(), digest, s3) {
+	if !VerifySLH(AccountKey(k.Public()), digest, s1) || !VerifySLH(AccountKey(k.Public()), digest, s3) {
 		t.Fatal("signature doesn't verify")
 	}
-	if VerifySLH(k.Public(), [32]byte{1, 2, 4}, s1) {
+	if VerifySLH(AccountKey(k.Public()), [32]byte{1, 2, 4}, s1) {
 		t.Fatal("verified another digest")
 	}
 	// The context is part of what's signed: plain FIPS 205 with no context
@@ -171,7 +171,7 @@ func TestConcurrentSigning(t *testing.T) {
 		wg.Go(func() {
 			d := [32]byte{byte(i)}
 			s, err := k.Sign(d, nil)
-			if err != nil || !VerifySLH(k.Public(), d, s) {
+			if err != nil || !VerifySLH(AccountKey(k.Public()), d, s) {
 				t.Errorf("concurrent sign %d: %v", i, err)
 			}
 		})

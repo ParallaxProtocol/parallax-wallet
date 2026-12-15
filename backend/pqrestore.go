@@ -399,7 +399,7 @@ func (s *restoreScan) ownAt(seed []byte, i uint32) (found, bool, error) {
 	var activeEntry *pq.Deployment
 	for idx := range s.entries {
 		e := s.entries[idx]
-		addr, err := e.Predict(k.SLH.Public(), k.LegAddress(), big.NewInt(0))
+		addr, err := e.Predict(k.PQKey(), k.LegAddress(), big.NewInt(0))
 		if err != nil {
 			return found{}, false, err
 		}
@@ -432,7 +432,7 @@ func (s *restoreScan) ownAt(seed []byte, i uint32) (found, bool, error) {
 	} else {
 		f.entry = s.newest()
 	}
-	if f.address, err = f.entry.Predict(k.SLH.Public(), k.LegAddress(), big.NewInt(0)); err != nil {
+	if f.address, err = f.entry.Predict(k.PQKey(), k.LegAddress(), big.NewInt(0)); err != nil {
 		return found{}, false, err
 	}
 	return f, true, nil
@@ -465,7 +465,7 @@ func (s *restoreScan) receivedAt(seed []byte, r uint32) (found, bool, error) {
 	if err != nil {
 		return found{}, false, err
 	}
-	pk := key.Public()
+	pk := pq.AccountKey(key.Public())
 	hash := crypto.Keccak256Hash(pk)
 	key.Wipe()
 	legPath, err := pq.ECDSALegPath(s.chainID, pq.Received, r, 0)
@@ -569,7 +569,7 @@ func (s *restoreScan) resolve(seed []byte, f found) (pqAccount, error) {
 			return pqAccount{}, err
 		}
 		defer k.wipe()
-		rec.PQKey, rec.ECDSASigner = k.SLH.Public(), k.LegAddress().Hex()
+		rec.PQKey, rec.ECDSASigner = k.PQKey(), k.LegAddress().Hex()
 		return rec, nil
 	}
 
@@ -649,7 +649,7 @@ func (s *restoreScan) generationOf(seed []byte, f found, signer *pq.Signer) (uin
 			return false, err
 		}
 		defer k.Wipe()
-		return bytes.Equal(k.Public(), signer.PQKey), nil
+		return bytes.Equal(pq.AccountKey(k.Public()), signer.PQKey), nil
 	}
 	if kg := signer.KeyGeneration; kg != nil && kg.IsUint64() && kg.Uint64() < pqMaxIndex {
 		if ok, err := matches(uint32(kg.Uint64())); err != nil || ok {

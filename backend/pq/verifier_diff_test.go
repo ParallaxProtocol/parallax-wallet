@@ -95,8 +95,8 @@ func (v *evmVerifier) verify(t testing.TB, pub []byte, digest [32]byte, sig []by
 func (v *evmVerifier) agree(t testing.TB, what string, pub []byte, digest [32]byte, sig []byte, want bool) {
 	t.Helper()
 	got := map[string]bool{
-		"contract": v.verify(t, pub, digest, sig),
-		"circl":    VerifySLH(pub, digest, sig),
+		"contract": v.verify(t, AccountKey(pub), digest, sig),
+		"circl":    VerifySLH(AccountKey(pub), digest, sig),
 		"slhref":   slhref.Verify(pub, digest[:], sig, []byte(Context)),
 	}
 	for name, ok := range got {
@@ -167,9 +167,21 @@ func TestVerifiersAgree(t *testing.T) {
 		badDigest := digest
 		badDigest[k/8] ^= 1 << (k % 8)
 		v.agree(t, what("digest bit "+strconv.Itoa(k)+" flipped"), pub, badDigest, sig, false)
-		_, other := circlSign(t, seed, opt, digest, "parallax-pq-account/v2")
+		_, other := circlSign(t, seed, opt, digest, "parallax/account/v2")
 		v.agree(t, what("signed with context v2"), pub, digest, other, false)
 		v.agree(t, what("signature cut short"), pub, digest, sig[:len(sig)-1], false)
+		// The key carries the context: the bare public key (the empty
+		// context), or one carrying another, refuses the signature, the
+		// contract and VerifySLH alike, and the contract takes the
+		// signature made under v2 with the key that carries v2.
+		for _, key := range [][]byte{pub, append(bytes.Clone(pub), "parallax/account/v2"...)} {
+			if v.verify(t, key, digest, sig) || VerifySLH(key, digest, sig) {
+				t.Errorf("%s: a key with context %q took the account context's signature", what(""), key[SLHPublicKeyLen:])
+			}
+		}
+		if !v.verify(t, append(bytes.Clone(pub), "parallax/account/v2"...), digest, other) {
+			t.Error(what("the contract refused v2's signature under the key carrying v2"))
+		}
 	}
 }
 

@@ -7,7 +7,8 @@ import {PQAccount} from "../src/PQAccount.sol";
 import {
     MockVerifier,
     BadVerifier,
-    NoKeyLength,
+    NoKeyCheck,
+    OddKeyCheck,
     Recorder,
     Reverter,
     GasBurner,
@@ -58,13 +59,16 @@ contract PQAccountTest is Base {
     function test_ConstructorChecks() public {
         vm.expectRevert(PQAccount.BadVerifier.selector);
         new PQAccount(address(0xdead), mockKey, ecdsaAddr, 0);
-        address noLen = address(new NoKeyLength());
+        address noCheck = address(new NoKeyCheck());
         vm.expectRevert(PQAccount.BadVerifier.selector);
-        new PQAccount(noLen, mockKey, ecdsaAddr, 0);
+        new PQAccount(noCheck, mockKey, ecdsaAddr, 0);
+        address odd = address(new OddKeyCheck());
+        vm.expectRevert(PQAccount.BadVerifier.selector);
+        new PQAccount(odd, mockKey, ecdsaAddr, 0);
         vm.expectRevert(PQAccount.BadKey.selector);
         new PQAccount(address(mock), abi.encodePacked(bytes31(0)), ecdsaAddr, 0);
         vm.expectRevert(PQAccount.BadKey.selector);
-        new PQAccount(address(mock), bytes.concat(mockKey, hex"00"), ecdsaAddr, 0);
+        new PQAccount(address(mock), new bytes(288), ecdsaAddr, 0);
         vm.expectRevert(PQAccount.BadKey.selector);
         new PQAccount(address(mock), mockKey, address(0), 0);
     }

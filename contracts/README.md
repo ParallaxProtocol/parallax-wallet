@@ -12,56 +12,50 @@ external audits and the devnet soak in the spec's §25.
 | ------------------------- | -------------------------------------------------------------------------------------------- |
 | `PQAccount`               | One per user. Immutable, no owner. `execute`, `rotate`, refunds its submitter.               |
 | `PQAccountFactory`        | CREATE2 deployment (`predict`, `deploy`, `deployAndFund`). No owner, no state.               |
-| `SlhDsaSha2_128sVerifier` | ERC-7913 verifier, context `"parallax-pq-account/v1"`. Stateless. Written in Yul.            |
+| `SlhDsaSha2_128sVerifier` | ERC-7913 verifier; the key carries the context. Stateless. Written in Yul.                   |
 | `DryRunHarness`           | Never deployed: placed by `eth_call` state override for the wallet's pre-deployment dry run. |
 
 Everything is compiled for **Berlin** (Parallax has no London): CI
 disassembles every contract and fails on PUSH0, BASEFEE, BLOBHASH,
 BLOBBASEFEE, TLOAD, TSTORE and MCOPY.
 
-The verifier (`src/SlhDsaSha2_128sVerifier.yul`) is written in Yul for gas.
-Its 35 WOTS+ chains are raw bytecode (`verbatim`) that jumps straight to the
-step a chain's digit starts at: `script/check_chains.py` (`make
-check-chains`, run by `test-ci`) requires them, byte for byte, to be an
-opcode-level template it prints with `--show`, and `proofs/` proves the
-verifier's word arithmetic, the chains' entry offsets included, in Lean.
-Its tests compare it with Everleaf's
-[pq-verifiers](https://github.com/Everleafapp/pq-verifiers) (MIT), vendored
-unmodified in `test/vendor/everleaf` (commit in `COMMIT`) as the reference.
-Forge builds one Yul file per project and can't `new` or `deployCode` it:
-`script/VerifierCode.sol` deploys it from its artifact, and
-`script/gen-test-copies.sh` builds the test copies of it (the forced worst
-case, and one that exposes the root comparison) with the pinned solc.
+The verifier (`src/SlhDsaSha2_128sVerifier.yul`, MIT) is vendored from its
+own repository, `slh-dsa-sha2-128s-evm`, at the commit in
+`src/SlhDsaSha2_128sVerifier.COMMIT`, the file unchanged. Its key is
+`PK.seed ‖ PK.root ‖ ctx`: an account's is the public key followed by
+`"parallax/account/v1"`, 51 bytes. Its tests (NIST's vectors, circl, OpenSSL, the Everleaf
+reference, every byte and bit, the gas bound), its chain template and the
+Lean proofs of its word arithmetic live and run there.
+`test/VerifierPinned.t.sol` pins this build to the code tested there by its
+hash. To update it, copy the file from a new upstream commit, then update
+the `COMMIT` file, that hash, the wallet's pinned artifacts
+(`script/export-artifacts.sh`) and, if it changed, `VERIFY_GAS_BOUND` in the
+deployment entries. Forge builds one Yul file per project and can't `new` or
+`deployCode` it: `script/VerifierCode.sol` deploys it from its artifact.
 
 ## Build and test
 
 Needs Foundry 1.2.3, Go 1.27 (for the test signer) and Python 3 (for the
-NIST vectors).
+opcode gate).
 
 ```sh
 make test      # builds tools/bin/pqsign, runs forge test
-make test-ci   # CI: more fuzzing, opcode gate, verifier test copies current
+make test-ci   # CI: more fuzzing, opcode gate, pinned artifacts
 ```
 
 The tests sign with real SLH-DSA through `tools/pqsign` (circl, via
 `vm.ffi`), independently of the wallet's signer, and check the wallet's own
 signed calldata (`../backend/pq/testdata/eip712-vectors.json`, generated
-by `backend/pq`). The SLH-DSA code under the verifier runs every NIST ACVP
-SHA2-128s vector without a pre-hash, sigVer and sigGen, from the wallet's
-copy (`../backend/pq/testdata/acvp-sha2-128s.json.gz`, served by
-`script/acvp_vector.py`), and OpenSSL's signatures with the account's
-context (`../backend/pq/testdata/openssl-sha2-128s.json`), which the wallet
-replays too. The verifier must refuse a change to any one
-byte of a signature or any bit of the key or digest, accept circl's
-signatures under random keys, call nothing but the SHA-256 precompile, and
-hold no opcode that reads state or the block (`make check-opcodes`).
+by `backend/pq`). The accounts are tested with the real verifier as well
+as a mock, and `make check-opcodes` still requires the verifier's runtime
+code to hold no opcode that reads state or the block.
 
 ## Measured (Berlin, solc 0.8.30)
 
 | What                                             | Gas / size                |
 | ------------------------------------------------ | ------------------------- |
 | `verify`, average of 32 random signatures (cold) | ≈ 524k                    |
-| `verify`, forced worst case                      | 945,095                   |
+| `verify`, forced worst case (upstream)           | 936,576                   |
 | `VERIFY_GAS_BOUND`                               | 950,000                   |
 | one-call `execute`, used inside                  | ≈ 615k                    |
 | `PQAccount` runtime code                         | 5,572 bytes (budget 8 KB) |

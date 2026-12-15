@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 pragma solidity 0.8.30;
 
-import {IERC7913SignatureVerifier, IKeyLength} from "./interfaces/IERC7913.sol";
+import {IERC7913SignatureVerifier, IKeyCheck} from "./interfaces/IERC7913.sol";
 
 /// @title Parallax quantum-safe account
 /// @notice One per user and key set. Funds move only when a call carries an
@@ -27,7 +27,7 @@ contract PQAccount {
 
     /// slot 0: ERC-7913 verifier for the post-quantum leg
     address private _verifier;
-    /// slot 1: PK.seed || PK.root for SLH-DSA-SHA2-128s
+    /// slot 1: the verifier's key; for SLH-DSA-SHA2-128s PK.seed || PK.root || ctx
     bytes private _pqKey;
     /// slot 2: the ECDSA leg's address; zero means the leg is off
     address private _ecdsaSigner;
@@ -350,9 +350,11 @@ contract PQAccount {
 
     function _checkKeys(address verifier, bytes memory pqKey) private view {
         if (verifier.code.length == 0) revert BadVerifier();
-        (bool ok, bytes memory ret) = verifier.staticcall(abi.encodeCall(IKeyLength.keyLength, ()));
+        (bool ok, bytes memory ret) = verifier.staticcall(abi.encodeCall(IKeyCheck.validKey, (pqKey)));
         if (!ok || ret.length != 32) revert BadVerifier();
-        if (abi.decode(ret, (uint256)) != pqKey.length) revert BadKey();
+        uint256 valid = abi.decode(ret, (uint256));
+        if (valid > 1) revert BadVerifier();
+        if (valid == 0) revert BadKey();
     }
 
     /// @dev The domain separator is computed from block.chainid and this

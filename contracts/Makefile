@@ -1,4 +1,4 @@
-.PHONY: all tools build test test-ci check-opcodes check-artifacts check-chains test-copies proofs clean
+.PHONY: all tools build test test-ci check-opcodes check-artifacts clean
 
 all: build test
 
@@ -13,33 +13,18 @@ build:
 test: tools
 	forge test
 
-# CI: more fuzz and invariant runs, the opcode gate, a check that the
-# verifier's test copies are current, and one that the
-# wallet pins exactly this build.
-test-ci: tools test-copies check-opcodes check-chains check-artifacts
+# CI: more fuzz and invariant runs, the opcode gate, and a check that the
+# wallet pins exactly this build. The verifier's own tests, its chain
+# template and its Lean proofs run in its repository, slh-dsa-sha2-128s-evm.
+test-ci: tools check-opcodes check-artifacts
 	FOUNDRY_PROFILE=ci forge test
-	git diff --exit-code test/utils/VerifierCopies.json
 
 # The wallet's pinned copies of the code (backend/pq) equal this build.
 check-artifacts:
 	./script/check-artifacts.sh
 
-# The verifier's raw-bytecode WOTS+ chains are exactly the template in
-# script/check_chains.py (--show prints it).
-check-chains:
-	python3 -I script/check_chains.py
-
 check-opcodes: build
 	./script/check-opcodes.sh
-
-test-copies:
-	./script/gen-test-copies.sh
-
-# The Lean proofs of the verifier's word arithmetic (proofs/, needs elan),
-# and a check that the Yul lines they model are still in the source.
-proofs:
-	cd proofs && lake build
-	./proofs/check-sync.sh
 
 clean:
 	forge clean

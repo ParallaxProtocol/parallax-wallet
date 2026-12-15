@@ -73,11 +73,11 @@ func keysOf(t *testing.T, seed []byte, b pq.Branch, i, g uint32) *pqKeys {
 // from the funder, as anyone may.
 func deployAt(t *testing.T, n *berlintest.Node, e pq.Deployment, k *pqKeys, value *big.Int) util.Address {
 	t.Helper()
-	addr, err := e.Predict(k.SLH.Public(), k.LegAddress(), big.NewInt(0))
+	addr, err := e.Predict(k.PQKey(), k.LegAddress(), big.NewInt(0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := pq.PackFactory("deployAndFund", e.Verifier, k.SLH.Public(), k.LegAddress(), big.NewInt(0))
+	data, err := pq.PackFactory("deployAndFund", e.Verifier, k.PQKey(), k.LegAddress(), big.NewInt(0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func deployAt(t *testing.T, n *berlintest.Node, e pq.Deployment, k *pqKeys, valu
 func rotateTo(t *testing.T, n *berlintest.Node, e pq.Deployment, account util.Address, nonce uint64, cur, next *pqKeys, g uint32) {
 	t.Helper()
 	chain := big.NewInt(2110)
-	rot := &pq.Rotation{Nonce: new(big.Int).SetUint64(nonce), Verifier: e.Verifier, PQKey: next.SLH.Public(), ECDSASigner: next.LegAddress(), KeyGeneration: big.NewInt(int64(g))}
+	rot := &pq.Rotation{Nonce: new(big.Int).SetUint64(nonce), Verifier: e.Verifier, PQKey: next.PQKey(), ECDSASigner: next.LegAddress(), KeyGeneration: big.NewInt(int64(g))}
 	d := rot.Digest(chain, account)
 	newPQ, err := next.SLH.Sign(d, nil)
 	if err != nil {
@@ -161,7 +161,7 @@ func TestPQRestore(t *testing.T) {
 
 	// Account 45: never deployed, a token sent to its address under the newer entry
 	k45 := keysOf(t, seed, pq.Own, 45, 0)
-	addr45, _ := b.Predict(k45.SLH.Public(), k45.LegAddress(), big.NewInt(0))
+	addr45, _ := b.Predict(k45.PQKey(), k45.LegAddress(), big.NewInt(0))
 	token := deployCode(t, n, tokenCode())
 	if _, rs := n.Mine(funderTx(t, n, pqFunder, &token, new(big.Int), 100_000, transferData(addr45, 5))); rs[0].Status != types.ReceiptStatusSuccessful {
 		t.Fatal("the token transfer failed")
@@ -336,16 +336,16 @@ func TestPQRestoreCancelsFirst(t *testing.T) {
 }
 
 // acceptAll is the runtime of a verifier that accepts any signature: its
-// keyLength() is 32, as SLH-DSA-128s keys are, and verify() returns
-// ERC-7913's magic for anything.
+// validKey(bytes) is true for any key, and verify() returns ERC-7913's
+// magic for anything.
 func acceptAll() []byte {
-	sel := crypto.Keccak256([]byte("keyLength()"))[:4]
+	sel := crypto.Keccak256([]byte("validKey(bytes)"))[:4]
 	code := []byte{0x60, 0x00, 0x35, 0x60, 0xe0, 0x1c} // selector
 	code = append(code, 0x63)
 	code = append(code, sel...)
-	code = append(code, 0x14, 0x60, 0x1f, 0x57)                                                                         // keyLength(): jump
+	code = append(code, 0x14, 0x60, 0x1f, 0x57)                                                                         // validKey(bytes): jump
 	code = append(code, 0x63, 0x02, 0x4a, 0xd3, 0x18, 0x60, 0xe0, 0x1b, 0x60, 0x00, 0x52, 0x60, 0x20, 0x60, 0x00, 0xf3) // the magic
-	code = append(code, 0x5b, 0x60, 0x20, 0x60, 0x00, 0x52, 0x60, 0x20, 0x60, 0x00, 0xf3)                               // 32
+	code = append(code, 0x5b, 0x60, 0x01, 0x60, 0x00, 0x52, 0x60, 0x20, 0x60, 0x00, 0xf3)                               // true
 	return code
 }
 
@@ -395,7 +395,7 @@ func TestPQRestoreIgnoresSpoofedRotated(t *testing.T) {
 	received := keysOf(t, seed, pq.Received, 0, 0)
 
 	evil := deployCode(t, n, acceptAll())
-	spoof := spoofRotated(t, n, a, evil, keysOf(t, other, pq.Own, 9, 0), received.SLH.Public())
+	spoof := spoofRotated(t, n, a, evil, keysOf(t, other, pq.Own, 9, 0), received.PQKey())
 	given := deployAt(t, n, a, keysOf(t, other, pq.Own, 3, 0), lax(1, 1))
 	rotateTo(t, n, a, given, 0, keysOf(t, other, pq.Own, 3, 0), received, 0)
 

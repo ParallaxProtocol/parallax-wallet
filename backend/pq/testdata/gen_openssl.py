@@ -1,12 +1,13 @@
 # Makes openssl-sha2-128s.json: SLH-DSA-SHA2-128s signatures by OpenSSL
 # (3.5 or later), a third implementation beside circl and the wallet's own
 # slhref, for the account's context (docs/virtual-sphincsplus-spec.md §5.1).
-# The wallet (verifier_diff_test.go) and the contracts (Verifier.t.sol)
-# replay the file; CI doesn't need OpenSSL.
+# The wallet (verifier_diff_test.go) replays the file, and so does the
+# verifier's own repository (slh-dsa-sha2-128s-evm, test/Verifier.t.sol),
+# from its copy; CI doesn't need OpenSSL.
 #
 # For each of 3 fresh keys: 3 randomized (hedged) and 1 deterministic
-# signature over random 32-byte digests with "parallax-pq-account/v1", all
-# valid; and 3 that must be refused: signed with "parallax-pq-account/v2",
+# signature over random 32-byte digests with "parallax/account/v1", all
+# valid; and 3 that must be refused: signed with "parallax/account/v2",
 # signed with no context, and a valid signature checked against another
 # digest. OpenSSL checks each case itself before it is written.
 #
@@ -18,7 +19,7 @@ import sys
 import tempfile
 
 ALG = "SLH-DSA-SHA2-128s"
-CTX = "parallax-pq-account/v1"
+CTX = "parallax/account/v1"
 
 
 def run(*args, data=None):
@@ -77,7 +78,7 @@ def main():
             digest = os.urandom(32)
             add(digest, sign(d, key, digest, CTX, deterministic=True), True, "deterministic")
             digest = os.urandom(32)
-            add(digest, sign(d, key, digest, "parallax-pq-account/v2"), False, "context v2")
+            add(digest, sign(d, key, digest, "parallax/account/v2"), False, "context v2")
             add(digest, sign(d, key, digest, ""), False, "no context")
             add(os.urandom(32), sign(d, key, digest, CTX), False, "another digest")
     with open(sys.argv[1], "w") as f:

@@ -19,7 +19,7 @@ contract PQAccountRealTest is Base {
 
     function setUp() public override {
         super.setUp();
-        pk = slhPk(seed);
+        pk = accountKey(seed);
         acct = PQAccount(payable(factory.deployAndFund{value: 5 ether}(address(slh), pk, ecdsaAddr, 0)));
         rec = new Recorder();
     }
@@ -68,8 +68,20 @@ contract PQAccountRealTest is Base {
         callExecute(acct, it, p, e);
     }
 
+    /// The account doesn't look at the key's context: an account holding
+    /// the bare public key (the empty context) refuses signatures made under
+    /// the account's context. The wallet is what insists on its own.
+    function test_BareKeyRefusesContextSignature() public {
+        PQAccount bare =
+            PQAccount(payable(factory.deployAndFund{value: 1 ether}(address(slh), slhPk(seed), ecdsaAddr, 1)));
+        Intent memory it = intent(emptyCalls(), 0);
+        (bytes memory p, bytes memory e) = sign(bare, it, seed, ecdsaKey);
+        vm.expectRevert(PQAccount.BadPqSig.selector);
+        callExecute(bare, it, p, e);
+    }
+
     function test_RotateWithRealProof() public {
-        bytes memory pk2 = slhPk(seed2);
+        bytes memory pk2 = accountKey(seed2);
         uint256 ek2 = 0xD00D;
         bytes32 rd = rotationDigest(address(acct), 0, address(slh), pk2, vm.addr(ek2), 1);
         bytes memory rot = abi.encodeCall(

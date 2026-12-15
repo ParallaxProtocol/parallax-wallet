@@ -70,7 +70,7 @@ func TestChecksBeforeAndAfterDeployment(t *testing.T) {
 	if err := PreDeployDryRun(ctx, c, &entry, keys, chain2110, big.NewInt(0), gasKey, oneGwei, now); err != nil {
 		t.Fatal(err)
 	}
-	account, _ := entry.Predict(keys.SLH.Public(), keys.LegAddress(), big.NewInt(0))
+	account, _ := entry.Predict(keys.PQKey(), keys.LegAddress(), big.NewInt(0))
 	st, _ := n.BC.StateAt(n.Head().Root())
 	if len(st.GetCode(account)) != 0 {
 		t.Fatal("the dry run left the account on chain")
@@ -78,7 +78,7 @@ func TestChecksBeforeAndAfterDeployment(t *testing.T) {
 
 	// Deployed for real, the same checks pass against it
 	funder, _ := crypto.ToECDSA(crypto.Keccak256([]byte("check funder")))
-	data, _ := PackFactory("deployAndFund", entry.Verifier, keys.SLH.Public(), keys.LegAddress(), big.NewInt(0))
+	data, _ := PackFactory("deployAndFund", entry.Verifier, keys.PQKey(), keys.LegAddress(), big.NewInt(0))
 	tx, _ := types.SignTx(types.NewTransaction(0, entry.Factory, new(big.Int).Div(oneLAX, big.NewInt(100)), 3_000_000, oneGwei, data), types.LatestSignerForChainID(chain2110), funder)
 	if _, rs := n.Mine(tx); rs[0].Status != types.ReceiptStatusSuccessful {
 		t.Fatal("deployAndFund failed")
@@ -177,12 +177,12 @@ func TestChecksCatch(t *testing.T) {
 func TestRPCCallerOmitsUnset(t *testing.T) {
 	_, c, entry, _, _ := newCheckFixture(t)
 	ctx := context.Background()
-	data := VerifierABI.Methods["keyLength"].ID
+	data, _ := VerifierABI.Pack("validKey", AccountKey(make([]byte, SLHPublicKeyLen)))
 	ret, err := c.Call(ctx, CallMsg{To: entry.Verifier, Data: data}, map[util.Address]Override{
 		entry.Verifier: {StateDiff: map[util.Hash]util.Hash{{1}: {2}}},
 	})
-	if err != nil || new(big.Int).SetBytes(ret).Int64() != 32 {
-		t.Fatalf("keyLength with a stateDiff override = %x, %v: the code was wiped", ret, err)
+	if err != nil || new(big.Int).SetBytes(ret).Int64() != 1 {
+		t.Fatalf("validKey with a stateDiff override = %x, %v: the code was wiped", ret, err)
 	}
 	ret, err = c.Call(ctx, CallMsg{To: entry.Verifier, Data: data}, map[util.Address]Override{
 		entry.Verifier: {Code: []byte{0x00}},

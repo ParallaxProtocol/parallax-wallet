@@ -172,7 +172,7 @@ func TestMatchesCircl(t *testing.T) {
 		}
 		msg := make([]byte, 32)
 		rand.Read(msg)
-		ctx := []byte("parallax-pq-account/v1")
+		ctx := []byte("parallax/account/v1")
 		opt := make([]byte, N)
 		rand.Read(opt)
 		want, err := slhdsa.SignRandomized(&cpriv, bytes.NewReader(opt), slhdsa.NewMessage(msg), ctx)
@@ -199,7 +199,7 @@ func TestFaults(t *testing.T) {
 	seed := bytes.Repeat([]byte{7}, 3*N)
 	priv, pub, _ := KeyGen(seed[:N], seed[N:2*N], seed[2*N:])
 	msg := bytes.Repeat([]byte{0xab}, 32)
-	ctx := []byte("parallax-pq-account/v1")
+	ctx := []byte("parallax/account/v1")
 	opt := bytes.Repeat([]byte{1}, N)
 	good, _ := Sign(priv, msg, ctx, opt)
 	cases := []struct {

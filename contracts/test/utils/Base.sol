@@ -25,6 +25,8 @@ abstract contract Base is Test {
     }
 
     string internal constant PQSIGN = "tools/bin/pqsign";
+    /// The context pqsign signs under, which the account's key carries.
+    bytes internal constant ACCOUNT_CONTEXT = "parallax/account/v1";
 
     PQAccountFactory internal factory;
     MockVerifier internal mock;
@@ -136,6 +138,11 @@ abstract contract Base is Test {
         bytes memory out = vm.ffi(cmd);
         require(out.length == 32, "pqsign pk failed: build tools/bin/pqsign (make tools)");
         return out;
+    }
+
+    /// The account's key: the SLH-DSA public key, then the context.
+    function accountKey(bytes memory seed) internal returns (bytes memory) {
+        return bytes.concat(slhPk(seed), ACCOUNT_CONTEXT);
     }
 
     function slhSign(bytes memory seed, bytes32 digest) internal returns (bytes memory) {

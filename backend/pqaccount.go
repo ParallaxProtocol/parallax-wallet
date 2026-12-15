@@ -434,14 +434,14 @@ func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, 
 		return PQAccountView{}, err
 	}
 	w.createProgress(PQCreateProgress{Stage: "dryRun"})
-	account, err := entry.Predict(keys.SLH.Public(), keys.LegAddress(), big.NewInt(0))
+	account, err := entry.Predict(keys.PQKey(), keys.LegAddress(), big.NewInt(0))
 	if err != nil {
 		return PQAccountView{}, err
 	}
 	rec := pqAccount{
 		Address: account.Hex(), Name: name, ChainID: chainID.Uint64(), Branch: uint8(pq.Own),
 		Index: index, Generation: 0, Factory: entry.Factory.Hex(), Verifier: entry.Verifier.Hex(),
-		PQKey: keys.SLH.Public(), ECDSASigner: keys.LegAddress().Hex(), GasKey: gasAddr.Hex(),
+		PQKey: keys.PQKey(), ECDSASigner: keys.LegAddress().Hex(), GasKey: gasAddr.Hex(),
 		State: PQCreated, Created: now.Unix(), Settings: pqSettings{FeeReserve: true},
 	}
 	// Deployed already (the phrase used elsewhere, or someone ran the
@@ -1547,14 +1547,14 @@ func (w *Wallet) activationEntry(a *pqAccount) (pq.Deployment, error) {
 // it is said as. Another factory or verifier is the record's or the
 // list's, and doesn't.
 func storedKeysMatch(entry *pq.Deployment, a *pqAccount, k *pqKeys) error {
-	addr, err := entry.Predict(k.SLH.Public(), k.LegAddress(), big.NewInt(int64(a.Generation)))
+	addr, err := entry.Predict(k.PQKey(), k.LegAddress(), big.NewInt(int64(a.Generation)))
 	if err != nil {
 		return err
 	}
 	if !strings.EqualFold(entry.Factory.Hex(), a.Factory) || !strings.EqualFold(entry.Verifier.Hex(), a.Verifier) {
 		return ErrPQKeyMismatch
 	}
-	if !bytes.Equal(k.SLH.Public(), a.PQKey) || !strings.EqualFold(k.LegAddress().Hex(), a.ECDSASigner) ||
+	if !bytes.Equal(k.PQKey(), a.PQKey) || !strings.EqualFold(k.LegAddress().Hex(), a.ECDSASigner) ||
 		!strings.EqualFold(crypto.PubkeyToAddress(k.Gas.PublicKey).Hex(), a.GasKey) || !strings.EqualFold(addr.Hex(), a.Address) {
 		logging.Error("A quantum-safe account's keys don't give its record: signing is off until restart", "index", a.Index)
 		// Said as the fault it may be (pq.err.signingFault): signing is
