@@ -36,7 +36,7 @@ func mustHex(t testing.TB, s string) []byte {
 	return b
 }
 
-// TestSLHSeedVectors pins spec §6.2's table: a library or code change can
+// TestSLHSeedVectors pins spec §24.1's table: a library or code change can
 // never silently move users' addresses.
 func TestSLHSeedVectors(t *testing.T) {
 	seed := katSeed(t)
@@ -224,7 +224,7 @@ func TestPaths(t *testing.T) {
 }
 
 // TestBranchesDisjoint: a received account's keys never equal one of the
-// owner's own at the same index (spec §6.2), on every leg.
+// owner's own at the same index (spec §6.4), on every leg.
 func TestBranchesDisjoint(t *testing.T) {
 	seed := katSeed(t)
 	own, _ := SLHSeed(seed, MainnetChainID, Own, 0, 0)

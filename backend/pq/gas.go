@@ -8,11 +8,11 @@ import (
 	"math/big"
 )
 
-// Gas (spec §8.4). The account refunds whoever submits its intent, so the
+// Gas (spec §11). The account refunds whoever submits its intent, so the
 // wallet reserves G, a bound on everything the transaction can use, and
 // signs maxRefund = maxGasPrice × G. Relayers read G back the same way.
 
-// Constants of the account contract and its gas formula (spec §7.1, §15).
+// Constants of the account contract and its gas formula (spec §7.5, §23).
 const (
 	PostGas          = 140_000 // kept back after the batch: payout, events, storage
 	PayoutCallGas    = 50_000  // the payout call's gas
@@ -33,7 +33,7 @@ const (
 	perCallGas = 2_500
 )
 
-// baseGas tails (spec §8.4): the payout call and events after the last
+// baseGas tails (spec §11.1): the payout call and events after the last
 // gasleft(), by who is paid.
 const (
 	TailOrigin     = 15_000 // payee is tx.origin, already warm
@@ -109,17 +109,17 @@ func callsWords(calls []Call) (uint64, error) {
 	return uint64(len(data)-4+31) / 32, nil
 }
 
-// TotalGas is G (spec §8.4 step 2):
+// TotalGas is G (spec §11.2):
 //
 //	ceil(callsGas·64/63) + 143,000 + VERIFY_GAS_BOUND + 3,000 + 60,000
 //	+ 2,500·n + 4·(7w + w²/512) + baseGas
 //
 // for a batch of n calls of w words. The batch term is the figure measured
-// on the compiled contract that spec §8.4 asks for: execute's own frame
+// on the compiled contract that spec §11.2 describes: execute's own frame
 // was measured at about 18 gas a word plus w²/128, and about 2,000 gas a
 // call (contracts/test/MemoryTerm.t.sol, which checks it).
 // extraGas adds a batch's fixed allowances the estimate can't see
-// (ROTATE_GAS for a rotation, spec §7.1).
+// (ROTATE_GAS for a rotation, spec §7.7).
 func TotalGas(callsGas, verifyGasBound, baseGas, extraGas uint64, calls []Call) (uint64, error) {
 	w, err := callsWords(calls)
 	if err != nil {
@@ -136,13 +136,13 @@ func RotateGas(newVerifyGasBound uint64) uint64 {
 }
 
 // BatchGasCheck is what execute requires gasleft() to be right before
-// the batch call (spec §7.1 step 9.2).
+// the batch call (spec §7.5 step 9.2).
 func BatchGasCheck(callsGas uint64) uint64 {
 	return max((callsGas*64)/63, callsGas+BatchCheckMinAdd) + BatchCheckSlack + PostGas
 }
 
 // MaxRefund is maxGasPrice × G, refused above the node's fee cap (spec §3,
-// §8.4 step 4). feeCap nil means no cap.
+// §11.3 step 4). feeCap nil means no cap.
 func MaxRefund(maxGasPrice *big.Int, g uint64, feeCap *big.Int) (*big.Int, error) {
 	if maxGasPrice == nil || maxGasPrice.Sign() <= 0 {
 		return nil, ErrGasPrice
@@ -155,7 +155,7 @@ func MaxRefund(maxGasPrice *big.Int, g uint64, feeCap *big.Int) (*big.Int, error
 }
 
 // GasFromIntent is G as a relayer reads it: maxRefund / maxGasPrice
-// (spec §8.5 rule 3). maxGasPrice is never zero in a valid intent.
+// (spec §12.5 rule 4). maxGasPrice is never zero in a valid intent.
 func GasFromIntent(in *Intent) (uint64, error) {
 	if in.MaxGasPrice == nil || in.MaxGasPrice.Sign() <= 0 {
 		return 0, ErrGasPrice
@@ -167,7 +167,7 @@ func GasFromIntent(in *Intent) (uint64, error) {
 	return g.Uint64(), nil
 }
 
-// Payout is what execute pays its submitter (spec §7.1 step 10):
+// Payout is what execute pays its submitter (spec §7.5 step 10):
 // min(maxRefund, (gasUsed + baseGas) · min(gasPrice, maxGasPrice)) +
 // relayerFee, where gasUsed is what execute measured.
 func Payout(in *Intent, gasUsed uint64, txGasPrice *big.Int) *big.Int {

@@ -5,7 +5,7 @@ test = "test"
 script = "script"
 libs = ["lib"]
 # Parallax runs Berlin: no PUSH0, BASEFEE, MCOPY or transient storage
-# (PQ-ACCOUNT-SPEC.md §3). CI disassembles every contract to be sure.
+# (docs/virtual-sphincsplus-spec.md §3). CI disassembles every contract to be sure.
 evm_version = "berlin"
 # Don't change the compiler or the optimizer settings: the vendored verifier
 # keeps values above the free-memory pointer across memory-safe blocks, which

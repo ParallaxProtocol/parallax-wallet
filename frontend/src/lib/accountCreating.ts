@@ -5,7 +5,7 @@ import { api, onEvent, walletError, type PQCreateProgress } from "./api";
  * An account being made from a phrase in the wallet, native or Virtual
  * SPHINCS+: its phrase's group shows it as a row until it's made, a
  * Virtual SPHINCS+ one with how far its checks have come (backend
- * PQCreate, PQ-ACCOUNT-SPEC.md §7.3), and the error if it fails. Kept
+ * PQCreate, docs/virtual-sphincsplus-spec.md §16.2), and the error if it fails. Kept
  * here, outside the page, so it carries on as Settings changes section or
  * closes. One at a time.
  */

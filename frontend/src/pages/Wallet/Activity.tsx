@@ -87,8 +87,8 @@ export type Activity = {
 };
 
 /**
- * PQActivity is what a quantum-safe account's row adds (PQ-ACCOUNT-SPEC.md
- * §10.2): the payments of the intent it ran, what it paid for it, and how
+ * PQActivity is what a quantum-safe account's row adds (docs/virtual-sphincsplus-spec.md
+ * §19.2): the payments of the intent it ran, what it paid for it, and how
  * it went; or that LAX it received activated it. Its transaction is the
  * submitter's call to the account, so its own details say less.
  */

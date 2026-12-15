@@ -17,7 +17,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
-// A quantum-safe account's history (PQ-ACCOUNT-SPEC.md §10.2): the index
+// A quantum-safe account's history (docs/virtual-sphincsplus-spec.md §19.2): the index
 // lists the transactions it emitted events in, history_events.go reads
 // them, and the wallet adds what only it knows: the calls of an intent a
 // miner or front-runner wrapped in another contract, from its own record

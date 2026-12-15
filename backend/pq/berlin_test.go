@@ -114,7 +114,7 @@ func (f *pqFixture) tx(key *ecdsa.PrivateKey, to util.Address, value *big.Int, g
 }
 
 // intent builds a Route A intent paying calls, priced and bounded as the
-// wallet does (§8.4), and signs it with both legs.
+// wallet does (§11.3), and signs it with both legs.
 func (f *pqFixture) intent(nonce uint64, deadline uint64, calls []Call) (*Intent, []byte) {
 	f.t.Helper()
 	in := &Intent{
@@ -191,7 +191,7 @@ func (f *pqFixture) executed(r *types.Receipt) (found, success bool) {
 
 // TestPQAccountOnBerlin deploys an account through the real factory and
 // spends from it on mainnet's rules, with nothing but the wallet's code
-// deciding keys, address, digest, signatures and gas (§13.6).
+// deciding keys, address, digest, signatures and gas (§25 item 5).
 func TestPQAccountOnBerlin(t *testing.T) {
 	if testing.Short() {
 		t.Skip("signs several SLH-DSA intents")
@@ -254,7 +254,7 @@ func TestPQAccountOnBerlin(t *testing.T) {
 		t.Fatalf("replay: %v, %v", r, err)
 	}
 
-	// Expiry (§8.7): a deadline the head's clock has passed can still be met
+	// Expiry (§15): a deadline the head's clock has passed can still be met
 	// by a block backdated above the median time past
 	f.c.MineEmpty(12)
 	head := f.c.Head()

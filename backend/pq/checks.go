@@ -22,7 +22,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util/hexutil"
 )
 
-// The checks before an account holds anything (spec §7.3): its keys
+// The checks before an account holds anything (spec §16.2): its keys
 // against the deployed verifier, then the real factory, constructor and
 // execute in a dry run, before it's deployed; and the same against the
 // deployed account after. An immutable account with no admin is locked
@@ -151,7 +151,7 @@ func (k AccountKeys) SignIntent(in *Intent, chainID *big.Int, account util.Addre
 }
 
 // LivenessChecks is how many fresh signatures the verifier must accept
-// before an account is made (§7.3 step 1, §15).
+// before an account is made (§16.2 step 1, §23).
 const LivenessChecks = 32
 
 var (
@@ -160,7 +160,7 @@ var (
 )
 
 // HarnessCode is the dry run's runtime code, pinned from the contracts
-// repository; the wallet places it with a state override (§7.3 step 3).
+// repository; the wallet places it with a state override (§16.2 step 3).
 var HarnessCode = func() []byte {
 	a, err := LoadArtifact("DryRunHarness")
 	if err != nil {
@@ -172,7 +172,7 @@ var HarnessCode = func() []byte {
 // LivenessCheck signs n fresh random digests with the account's keys and
 // has the deployed verifier check each SLH-DSA signature through eth_call,
 // and ecrecover each ECDSA one, in parallel (each fault-checked signature
-// takes about half a second). Any failure aborts (§7.3 steps 1, 2).
+// takes about half a second). Any failure aborts (§16.2 steps 1, 2).
 func LivenessCheck(ctx context.Context, c Caller, e *Deployment, k AccountKeys, n int) error {
 	return LivenessCheckProgress(ctx, c, e, k, n, nil)
 }
@@ -269,7 +269,7 @@ func LivenessCheckProgress(ctx context.Context, c Caller, e *Deployment, k Accou
 	return ctx.Err()
 }
 
-// Dry-run intents' limits (§7.3 step 3): harmless if they ever reached the
+// Dry-run intents' limits (§16.2 step 3): harmless if they ever reached the
 // chain, paying the account's own gas key at most this, per intent.
 var dryRunMaxRefund = new(big.Int).Div(new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil), big.NewInt(1000)) // 0.001 LAX
 
@@ -312,7 +312,7 @@ var OpenSimulationSender = util.HexToAddress("0x00000000000000000000000000000000
 // balance by override for the gas they pay.
 var dryRunFrom = util.HexToAddress("0x000000000000000000000000000000000000dEaD")
 
-// PreDeployDryRun runs the account's whole path before it exists (§7.3
+// PreDeployDryRun runs the account's whole path before it exists (§16.2
 // step 3): with a state override, the harness at an unused address calls
 // the listed factory's deployAndFund, then execute with a cancel at nonce
 // 0 and a 0-LAX payment to the gas key at nonce 1. Both must succeed and
@@ -396,10 +396,10 @@ func dryRunHarnessAddress() util.Address {
 
 // PostDeployNonce is the nonce the post-deployment check's intents are
 // signed for, set by a state override: one no real account reaches, so
-// they can never run (§7.3 step 4).
+// they can never run (§16.2 step 4).
 var PostDeployNonce = new(big.Int).Lsh(big.NewInt(1), 255)
 
-// PostDeployCheck checks the deployed account itself (§7.3 step 4): its
+// PostDeployCheck checks the deployed account itself (§16.2 step 4): its
 // nonce slot overridden to 2^255 (and its balance, a first deposit being
 // smaller than an intent's reserve), a cancel and a 0-LAX payment to the
 // gas key signed for that nonce run through eth_call. Both must succeed.
@@ -432,7 +432,7 @@ func PostDeployCheck(ctx context.Context, c Caller, account util.Address, k Acco
 	return nil
 }
 
-// accountNonceSlot is PQAccount's storage slot of the nonce (spec §7.1).
+// accountNonceSlot is PQAccount's storage slot of the nonce (spec §7.2).
 const accountNonceSlot = 3
 
 // revertDetail names a reverted eth_call's custom error when the node

@@ -862,7 +862,7 @@ function Offer({
       <div className="flex w-full flex-col gap-2">
         {known && (
           <LinkRows>
-            {/* Recommended from launch (implementation plan W6), where the network has them */}
+            {/* Recommended from launch, where the network has them */}
             {quantumSafe && (
               <LinkRow
                 icon={ShieldCheck}

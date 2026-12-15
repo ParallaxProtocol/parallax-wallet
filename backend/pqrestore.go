@@ -24,7 +24,7 @@ import (
 	"github.com/tyler-smith/go-bip39"
 )
 
-// Restore (PQ-ACCOUNT-SPEC.md §6.3): an owner phrase recovers every
+// Restore (docs/virtual-sphincsplus-spec.md §18): an owner phrase recovers every
 // quantum-safe account it made, on every deployment-list entry, with no
 // state kept anywhere else. Accounts are found by index with a gap of 20
 // over all entries at once; a deployed one's keys are found from its
@@ -157,7 +157,7 @@ func (w *Wallet) PQRestore(req PQRestoreRequest, password string) (PQRestoreResu
 		return PQRestoreResult{}, err
 	}
 	defer cancel()
-	// What each entry lists is what's on chain (spec §7.5): one from another
+	// What each entry lists is what's on chain (spec §17): one from another
 	// build, or a node serving other code, would have restore look where no
 	// account of the phrase is and say it found nothing
 	for i := range entries {
@@ -546,7 +546,7 @@ func (s *restoreScan) receivedLog(l types.Log, r uint32, pk []byte, leg util.Add
 }
 
 // resolve makes an account's record: a deployed one's keys found from its
-// signer() (spec §6.3 step 2), watch-only when the phrase has none of them.
+// signer() (spec §18 step 2), watch-only when the phrase has none of them.
 func (s *restoreScan) resolve(seed []byte, f found) (pqAccount, error) {
 	gasPath, err := pq.GasKeyPath(s.chainID, f.branch, f.index)
 	if err != nil {
@@ -792,7 +792,7 @@ func (w *Wallet) restorePreview(s *restoreScan, fp string, recs []pqAccount) (PQ
 }
 
 // PQCancelPending cancels anything a restored account may have signed
-// elsewhere (spec §6.3 step 5): an empty batch at its current nonce. New
+// elsewhere (spec §18 step 5): an empty batch at its current nonce. New
 // payments then wait until it's final.
 func (w *Wallet) PQCancelPending(id, password string) (SentTx, error) {
 	if err := w.requireOpen(); err != nil {

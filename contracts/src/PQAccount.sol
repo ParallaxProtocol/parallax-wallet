@@ -7,11 +7,11 @@ import {IERC7913SignatureVerifier, IKeyLength} from "./interfaces/IERC7913.sol";
 /// @notice One per user and key set. Funds move only when a call carries an
 ///         SLH-DSA-SHA2-128s signature over the EIP-712 intent digest and,
 ///         while the ECDSA leg is on, a secp256k1 ECDSA signature over the
-///         same digest (PQ-ACCOUNT-SPEC.md §1, §5, §7.1). The leg is on at
+///         same digest (docs/virtual-sphincsplus-spec.md §1, §5, §7). The leg is on at
 ///         creation; only rotate, signed by the current keys, can turn it
 ///         off, after which the SLH-DSA signature alone authorises.
 ///         The account refunds whoever submits the intent, from its own
-///         balance, up to the signed caps (§8.4).
+///         balance, up to the signed caps (§11).
 /// @dev Immutable, no owner, admin, proxy, delegatecall or selfdestruct.
 ///      Everything per user lives in storage (no immutables), so every
 ///      account has the same runtime code hash. Built for Berlin: the
@@ -23,7 +23,7 @@ contract PQAccount {
         bytes data;
     }
 
-    // ---- Storage (§7.1; slots are part of the spec) ----
+    // ---- Storage (§7.2; slots are part of the spec) ----
 
     /// slot 0: ERC-7913 verifier for the post-quantum leg
     address private _verifier;
@@ -38,7 +38,7 @@ contract PQAccount {
     /// slot 5: the keys' generation, for restore only, never authorisation
     uint256 private _keyGeneration;
 
-    // ---- Constants (§15) ----
+    // ---- Constants (§23) ----
 
     /// @dev ERC-7913's magic value (verify's selector, 0x024ad318) as the
     ///      whole word a verifier must return: left-aligned, zeros after.
@@ -60,7 +60,7 @@ contract PQAccount {
     bytes32 private constant ROTATE_TYPEHASH =
         keccak256("Rotate(uint256 nonce,address verifier,bytes32 pqKeyHash,address ecdsaSigner,uint256 keyGeneration)");
 
-    // ---- Events (§7.1) ----
+    // ---- Events (§7.9) ----
 
     event Received(address indexed from, uint256 value);
     event Executed(uint256 indexed nonce, bytes32 digest, bool success, bytes failure);
@@ -92,8 +92,8 @@ contract PQAccount {
     }
 
     /// @dev No proof of possession here: the wallet's liveness check and dry
-    ///      run protect funds before deployment (§7.3). The ECDSA leg must
-    ///      be on at creation (D4); only rotate can turn it off.
+    ///      run protect funds before deployment (§16.2). The ECDSA leg must
+    ///      be on at creation (§7.3); only rotate can turn it off.
     constructor(address verifier, bytes memory pqKey, address ecdsaSigner, uint256 keyGeneration) {
         _checkKeys(verifier, pqKey);
         if (ecdsaSigner == address(0)) revert BadKey();
@@ -111,7 +111,7 @@ contract PQAccount {
         emit Received(msg.sender, msg.value);
     }
 
-    // ---- execute (§7.1, normative order) ----
+    // ---- execute (§7.5, normative order) ----
 
     /// @notice Runs a signed intent and pays whoever submitted it.
     /// @return success Whether the batch ran (an empty batch, a cancel, always does).
@@ -305,7 +305,7 @@ contract PQAccount {
         return id == 0x01ffc9a7 || id == 0x150b7a02 || id == 0x4e2312e0;
     }
 
-    /// @notice No ERC-1271 in version 1 (§7.1): a valid one can move tokens
+    /// @notice No ERC-1271 in version 1 (§7.8): a valid one can move tokens
     ///         through permits, and can't be revoked by the nonce.
     function isValidSignature(bytes32, bytes calldata) external pure returns (bytes4) {
         return 0xffffffff;

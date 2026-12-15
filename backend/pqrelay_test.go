@@ -244,7 +244,7 @@ func useRelayers(w *Wallet, fs ...*fakeRelayer) {
 
 // TestPQRouteB: with the gas key out of it, a payment goes through a relay
 // service, signed to pay that service alone, and the service is paid back
-// with its fee (§8.5).
+// with its fee (§12.3).
 func TestPQRouteB(t *testing.T) {
 	w, n, v, _ := relayedPQ(t)
 	if _, err := w.PQSend(v.ID, bob.Hex(), "1", "", testPassword); !errors.Is(err, ErrPQFeeReserve) {
@@ -277,7 +277,7 @@ func TestPQRouteB(t *testing.T) {
 }
 
 // TestPQRelayerCaps: a service quoting above the policy's price, or a fee
-// above 25% of the refund, is skipped for the next (§8.5, D8).
+// above 25% of the refund, is skipped for the next (§13.2).
 func TestPQRelayerCaps(t *testing.T) {
 	w, n, v, _ := relayedPQ(t)
 	dear := newFakeRelayer(t, n, "dear")
@@ -301,7 +301,7 @@ func TestPQRelayerCaps(t *testing.T) {
 // TestPQHandOff: a service that takes a payment and sends nothing is
 // handed off from after 3 blocks unseen, the same nonce signed for the
 // next; one reporting it dropped at once. The payment is made once, and a
-// hand-off holds nothing new back (§8.5 step 3).
+// hand-off holds nothing new back (§12.4).
 func TestPQHandOff(t *testing.T) {
 	w, n, v, _ := relayedPQ(t)
 	hole := newFakeRelayer(t, n, "hole")
@@ -361,7 +361,7 @@ func TestPQHandOff(t *testing.T) {
 // TestPQRelayerNamesAnotherTx: a service that answers with the hash of a
 // real transaction that isn't the payment's has failed for sure: passed
 // over at once when that transaction is known as it answers, handed off
-// as soon as it's seen after, without waiting 3 blocks (§8.5 step 3).
+// as soon as it's seen after, without waiting 3 blocks (§12.4).
 func TestPQRelayerNamesAnotherTx(t *testing.T) {
 	w, n, v, _ := relayedPQ(t)
 	liar := newFakeRelayer(t, n, "liar")
@@ -412,7 +412,7 @@ func TestPQRelayerNamesAnotherTx(t *testing.T) {
 }
 
 // TestPQOpenIntent: with every service failing to quote, an open intent,
-// paying whoever submits it, goes to one service at a time (§8.5 step 4).
+// paying whoever submits it, goes to one service at a time (§12.3 step 4).
 func TestPQOpenIntent(t *testing.T) {
 	w, n, v, _ := relayedPQ(t)
 	a := newFakeRelayer(t, n, "a")
@@ -467,7 +467,7 @@ func TestPQCancelThroughRelayer(t *testing.T) {
 }
 
 // TestPQTopUpThroughRelayer: a gas key too low to submit gets its top-up
-// in a payment a relay service sends (§8.5).
+// in a payment a relay service sends (§12.1).
 func TestPQTopUpThroughRelayer(t *testing.T) {
 	w, n, v, rec := deployedPQ(t)
 	r := newFakeRelayer(t, n, "r")

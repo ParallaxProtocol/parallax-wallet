@@ -72,8 +72,8 @@ function queuedRow(q: PQQueued): Activity {
  * PQPendingSection is a quantum-safe account's Pending section, as a
  * standard account's: its payment waiting for a block, which can be sped
  * up within what it was signed for or a cancel tried, and those queued
- * behind it, which go out together with the next and come off at once
- * (implementation plan §4.6). Read again with each block.
+ * behind it, which go out together with the next and come off at once.
+ * Read again with each block.
  */
 export function PQPendingSection({ account, now }: { account: WalletAccount; now: number }) {
   const t = useT();
@@ -464,8 +464,8 @@ function QuoteRow({ label, children }: { label: string; children: ReactNode }) {
 /**
  * PQOtherIncoming is LAX a quantum-safe account holds that no event of its
  * shows arriving (paid before the account existed, or by a contract's
- * SELFDESTRUCT): its balance against its history (PQ-ACCOUNT-SPEC.md
- * §10.2), once the history is read in full. Nothing when there's none.
+ * SELFDESTRUCT): its balance against its history (docs/virtual-sphincsplus-spec.md
+ * §19.2), once the history is read in full. Nothing when there's none.
  */
 export function PQOtherIncoming({ account }: { account: WalletAccount }) {
   const t = useT();

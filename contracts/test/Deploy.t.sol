@@ -7,7 +7,7 @@ import {PQAccount} from "../src/PQAccount.sol";
 import {PQAccountFactory} from "../src/PQAccountFactory.sol";
 
 /// The deployment-list entry describes what was deployed, and an account's
-/// address can be predicted from it alone, without eth_call (§7.5).
+/// address can be predicted from it alone, without eth_call (§17).
 contract DeployTest is Test {
     function test_EntryMatchesChain() public {
         vm.chainId(31337);

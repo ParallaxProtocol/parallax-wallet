@@ -4,14 +4,14 @@
 // Package berlintest is a chain with mainnet's rules for tests: Berlin,
 // London never activated, so no base fee, pre-London gas refunds and no
 // BASEFEE or PUSH0; XHash with mainnet's coinbase maturity; mainnet's
-// 600M block gas limit (PQ-ACCOUNT-SPEC.md §13.3). The wallet's own
+// 600M block gas limit (docs/virtual-sphincsplus-spec.md §25 item 3). The wallet's own
 // development chain runs London and Clique, whose refund, tx.gasprice and
 // opcode rules differ, so every quantum-safe account test that touches gas
 // or payouts runs here.
 //
 // Blocks are built one at a time on the chain itself, so the consensus
 // rules see the real chain, and each block's timestamp can be set, to go
-// backwards as Parallax allows (above the median time past, §8.7).
+// backwards as Parallax allows (above the median time past, §15).
 //
 // It is imported by tests only.
 package berlintest

@@ -281,7 +281,7 @@ func applyPrlFlags(g GUIConfig, cfg *nodeconfig.Config) error {
 	if g.RPCGasCap != nil {
 		cfg.RPCGasCap = *g.RPCGasCap
 	}
-	// Unset, 5 LAX (PQ-ACCOUNT-SPEC.md §3): a quantum-safe intent's
+	// Unset, 5 LAX (docs/virtual-sphincsplus-spec.md §3): a quantum-safe intent's
 	// maxRefund is maxGasPrice × G, G above 2 million gas, which the node's
 	// own default of 1 LAX refuses at prices a busy network reaches
 	cfg.RPCTxFeeCap = defaultRPCTxFeeCap

@@ -4,8 +4,8 @@ import { test, expect, call, nodeRunning, goTo, FUNDED, OTHER, PASSWORD } from "
 import { accountRow, dialog, openSettings, revealedWords, rowAction } from "./helpers/accounts";
 import { balance, fillSend, LAX, openSend, sendRaw } from "./helpers/wallet";
 
-// Quantum-safe accounts (PQ-ACCOUNT-SPEC.md; implementation plan §4.3,
-// §4.5): made under a new 24-word phrase after checks against the
+// Quantum-safe accounts (docs/virtual-sphincsplus-spec.md): made under a
+// new 24-word phrase after checks against the
 // development chain's contracts, activated by a payment from another of
 // the wallet's accounts, and able to send and receive once that's final.
 
@@ -49,7 +49,7 @@ async function mine(page: Page, n: number) {
 /**
  * The private key of a quantum-safe account's fee reserve (its gas key),
  * derived from its phrase as another wallet with the phrase could:
- * m/44'/60'/C'/1'/i' (PQ-ACCOUNT-SPEC.md §6.2; backend/pq GasKeyPath), C
+ * m/44'/60'/C'/1'/i' (docs/virtual-sphincsplus-spec.md §6.4; backend/pq GasKeyPath), C
  * the chain's ID, i the account's index. BIP-39 and hardened BIP-32 steps
  * need only an HMAC and a sum modulo the curve's order.
  */

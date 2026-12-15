@@ -11,7 +11,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
-// Exposure (PQ-ACCOUNT-SPEC.md §10.1): a plain account's public key is out
+// Exposure: a plain account's public key is out
 // once it has sent a transaction, or signed a message here, though it may
 // never have sent. The Overview asks an exposed account to move its funds
 // to a Virtual SPHINCS+ account; what it signed here is kept in pq.sealed.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fails if any contract's bytecode contains an opcode Parallax (Berlin)
-doesn't have (PQ-ACCOUNT-SPEC.md §3, §13.5). The code is disassembled, so a
+doesn't have (docs/virtual-sphincsplus-spec.md §3, §25 item 4). The code is disassembled, so a
 forbidden byte inside PUSH data isn't flagged.
 
 Usage: check_opcodes.py <name>=<0x hex> ...   or   check_opcodes.py --self-test

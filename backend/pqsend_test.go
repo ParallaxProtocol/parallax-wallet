@@ -85,8 +85,8 @@ var (
 )
 
 // TestPQSendThroughGasKey: a payment goes out through the gas key, pays
-// its recipient, keeps the fee reserve level, and is final 12 deep (§8.4,
-// §8.5, §8.7).
+// its recipient, keeps the fee reserve level, and is final 12 deep (§11,
+// §12, §15).
 func TestPQSendThroughGasKey(t *testing.T) {
 	w, n, v, rec := deployedPQ(t)
 	q, err := w.PQQuote(v.ID, bob.Hex(), lax(1, 10).String())
@@ -209,7 +209,7 @@ func mustWei(s string) *big.Int {
 }
 
 // TestPQQueueMergesAndUnqueues: payments asked for while one waits go out
-// together in the next intent; a queued one can be taken out (§8.8).
+// together in the next intent; a queued one can be taken out (§14.3).
 func TestPQQueueMergesAndUnqueues(t *testing.T) {
 	w, n, v, _ := deployedPQ(t)
 	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword); err != nil {
@@ -253,7 +253,7 @@ func TestPQQueueMergesAndUnqueues(t *testing.T) {
 
 // TestPQCancel: a cancel replaces the waiting gas-key transaction at its
 // nonce; the payment never happens; nothing new goes out until the cancel
-// is final (§8.6, §8.7, §8.9).
+// is final (§14.1, §15, §14.2).
 func TestPQCancel(t *testing.T) {
 	w, n, v, _ := deployedPQ(t)
 	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword)
@@ -454,7 +454,7 @@ func TestPQGasKeySignatureChecked(t *testing.T) {
 }
 
 // TestPQReorg: a reorganisation that takes a payment's block away puts it
-// back to waiting, flagged, and it is mined again (§8.7).
+// back to waiting, flagged, and it is mined again (§15).
 func TestPQReorg(t *testing.T) {
 	w, n, v, _ := deployedPQ(t)
 	parent := n.Head()
@@ -499,7 +499,7 @@ func TestPQReorg(t *testing.T) {
 }
 
 // TestPQExpiry: a payment no block took is expired only once the median
-// time past, 12 deep, is past its deadline; it can't run after (§8.7).
+// time past, 12 deep, is past its deadline; it can't run after (§15).
 func TestPQExpiry(t *testing.T) {
 	w, n, v, _ := deployedPQ(t)
 	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword); err != nil {
@@ -773,7 +773,7 @@ func executedIn(r *types.Receipt) (found, success bool) {
 }
 
 // TestPQGasKeyDrain: the gas key sending what the wallet didn't sign
-// stops Route A for the account (§8.5).
+// stops Route A for the account (§12.1).
 func TestPQGasKeyDrain(t *testing.T) {
 	w, n, v, rec := deployedPQ(t)
 	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword); err != nil {
@@ -802,7 +802,7 @@ func TestPQGasKeyDrain(t *testing.T) {
 }
 
 // TestPQSigningFaultSendsNothing: a fault in signing leaves nothing kept
-// and nothing in the pool, and stops signing (§5.1).
+// and nothing in the pool, and stops signing (§5.4).
 func TestPQSigningFaultSendsNothing(t *testing.T) {
 	w, n, v, rec := deployedPQ(t)
 	pqfault.Inject(slhref.Fault{Site: slhref.SiteAuthNode, Layer: 0})
@@ -829,7 +829,7 @@ func TestPQSigningFaultSendsNothing(t *testing.T) {
 }
 
 // TestQuoteToOwnPQAccount: a plain send to one of the wallet's own
-// quantum-safe accounts gets a contract's gas, deployed or not (§9.1),
+// quantum-safe accounts gets a contract's gas, deployed or not (§16.6),
 // without the review's warning of a contract: it's the user's own.
 func TestQuoteToOwnPQAccount(t *testing.T) {
 	w, _ := pqWallet(t)
@@ -967,7 +967,7 @@ func TestPQSpeedUpGasKeyShort(t *testing.T) {
 // nonce of a payment's waiting transaction leaves the payment unmade.
 // A cancel doesn't reuse the taken nonce; the engine marks the gas key
 // drained and hands the payment to a relay service, not waiting for its
-// deadline (§8.5).
+// deadline (§12.1).
 func TestPQGasNonceTakenOver(t *testing.T) {
 	takeOver := func(t *testing.T, n *berlintest.Node, rec pqAccount) uint64 {
 		t.Helper()

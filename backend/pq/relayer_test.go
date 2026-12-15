@@ -190,7 +190,7 @@ func TestRelayerClientRefusals(t *testing.T) {
 	}
 }
 
-// TestWorkedQuote: the spec's worked quote (§8.5) is what the wallet and
+// TestWorkedQuote: the spec's worked quote (§13.5) is what the wallet and
 // the reference relayer make of it, byte for byte: the request and answer
 // as JSON, the quote's hash and the hash signed, the signature (RFC 6979,
 // so the same each time), and that the wallet takes it at a policy price

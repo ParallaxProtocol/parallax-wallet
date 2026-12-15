@@ -241,7 +241,7 @@ func (w *Wallet) signMessage(acc wallet.Account, message, password string) (Sign
 	id := messageID(message)
 	logging.Info("Signed a message", "address", acc.Address, "id", id)
 	// Its public key is out now: the Overview asks it to move its funds
-	// to a quantum-safe account (pqexposed.go, §10.1)
+	// to a quantum-safe account (pqexposed.go)
 	w.NoteExposed(acc.Address)
 	return SignedMessage{
 		Address: acc.Address.Hex(), Message: message, Signature: encodeSignature(sig),

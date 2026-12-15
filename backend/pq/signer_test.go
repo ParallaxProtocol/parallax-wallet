@@ -101,7 +101,7 @@ func TestSignVerify(t *testing.T) {
 
 // TestFaultsCaught: every injected fault, including those whose signature
 // still verifies, is caught; nothing is released; and nothing signs
-// again until restart (spec §5.1, §13.6).
+// again until restart (spec §5.4, §25 item 5).
 func TestFaultsCaught(t *testing.T) {
 	for _, f := range []slhref.Fault{
 		{Site: slhref.SiteAuthNode, Layer: 0}, // still verifies

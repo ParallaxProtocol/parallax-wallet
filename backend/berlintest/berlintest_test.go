@@ -66,7 +66,7 @@ func TestMainnetRules(t *testing.T) {
 }
 
 // TestBackdatedTimestamps: a block's timestamp may go backwards as long as
-// it stays above the median of the last 11, as on mainnet (§8.7); the
+// it stays above the median of the last 11, as on mainnet (§15); the
 // median is pq.MedianTimePast's.
 func TestBackdatedTimestamps(t *testing.T) {
 	c := newChain(t)

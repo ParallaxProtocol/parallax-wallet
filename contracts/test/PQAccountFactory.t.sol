@@ -5,7 +5,7 @@ import {Base} from "./utils/Base.sol";
 import {PQAccount} from "../src/PQAccount.sol";
 import {PQAccountFactory} from "../src/PQAccountFactory.sol";
 
-/// PQ-ACCOUNT-SPEC.md §7.3.
+/// docs/virtual-sphincsplus-spec.md §9.
 contract PQAccountFactoryTest is Base {
     event AccountDeployed(address indexed account, address verifier, bytes pqKey, address ecdsaSigner);
     event Received(address indexed from, uint256 value);

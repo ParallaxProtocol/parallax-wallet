@@ -144,7 +144,7 @@ export function QuantumSafeOverview({ account }: { account: WalletAccount }) {
 
 /**
  * FeeReserveNote is what a quantum-safe account's fee reserve holds, under
- * its balance and apart from it (PQ-ACCOUNT-SPEC.md §8.5): a standard
+ * its balance and apart from it (docs/virtual-sphincsplus-spec.md §12.1): a standard
  * key's address that pays its network fees, so outside its quantum-safe
  * keys (funding it, when it can't pay a payment, is the card's ReserveRow).
  * Nothing while the node can't tell, or for an account not activated.
@@ -159,7 +159,7 @@ function FeeReserveNote({ pq }: { pq: PQAccount }) {
 
 /**
  * NotMadeRows are the card's rows for payments signed here that weren't
- * made and never will be (PQ-ACCOUNT-SPEC.md §8.7): one an intent not
+ * made and never will be (docs/virtual-sphincsplus-spec.md §15): one an intent not
  * signed here took the place of, in a block; one whose transaction failed
  * past its deadline (sent again, at its nonce); one that expired before it
  * went out; and one that another version of the payment at its nonce,
@@ -281,7 +281,7 @@ function StateRows({ pq, onChanged }: { pq: PQAccount; onChanged: () => void }) 
 
 /**
  * DrainedRow is on an account whose fee reserve's key sent what the wallet
- * can't account for (PQ-ACCOUNT-SPEC.md §8.5): why, by its cause, and
+ * can't account for (docs/virtual-sphincsplus-spec.md §12.1): why, by its cause, and
  * that until it's trusted again the reserve isn't used or topped up and
  * its payments go through relay services; with the way to trust it again
  * (another computer with the phrase explains it).
@@ -338,7 +338,7 @@ function DrainedRow({ pq, onChanged }: { pq: PQAccount; onChanged: () => void })
 /**
  * ReserveRow is on an active account whose fee reserve wasn't funded with
  * its activation, or holds less than one payment's most fee
- * (PQ-ACCOUNT-SPEC.md §9.2): with no relay service set up it can't send
+ * (docs/virtual-sphincsplus-spec.md §16.4): with no relay service set up it can't send
  * until the reserve is funded; with one, its payments go through relay
  * services, at their fee, meanwhile. Fund fee reserve pays it from a
  * standard account; once a transfer to it is on its way
@@ -407,8 +407,8 @@ function ReserveRow({ pq, onChanged }: { pq: PQAccount; onChanged: () => void })
 /**
  * CancelPendingRow is on a restored account until it can send: anything
  * another computer signed may still be waiting, so it's cancelled first,
- * and new payments wait until that cancel is final (PQ-ACCOUNT-SPEC.md
- * §6.3).
+ * and new payments wait until that cancel is final (docs/virtual-sphincsplus-spec.md
+ * §18).
  */
 function CancelPendingRow({ pq, onChanged }: { pq: PQAccount; onChanged: () => void }) {
   const t = useT();

@@ -12,7 +12,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
-// The intent's EIP-712 encoding (spec §8.1, §8.2). Both legs sign the same
+// The intent's EIP-712 encoding (spec §10.1, §10.2). Both legs sign the same
 // digest; the contract builds it from block.chainid and its own address on
 // every call.
 
@@ -30,7 +30,7 @@ var (
 	versionHash     = crypto.Keccak256Hash([]byte(DomainVersion))
 )
 
-// Signed-field bounds (spec §7.1 step 3, §15): with them no arithmetic in
+// Signed-field bounds (spec §7.5 step 3, §23): with them no arithmetic in
 // execute can overflow.
 var (
 	MaxGasField     = new(big.Int).Lsh(big.NewInt(1), 32)  // callsGas, baseGas ≤ 2^32
@@ -49,7 +49,7 @@ type Call struct {
 }
 
 // Intent is what both legs sign: execute's arguments without the
-// signatures (spec §7.1).
+// signatures (spec §7).
 type Intent struct {
 	Calls          []Call
 	Nonce          *big.Int
@@ -63,7 +63,7 @@ type Intent struct {
 }
 
 // Rotation is what a rotation's new keys sign as proof of possession
-// (spec §7.1, rotate).
+// (spec §7.7).
 type Rotation struct {
 	Nonce         *big.Int
 	Verifier      util.Address
@@ -136,7 +136,7 @@ func (in *Intent) Validate() error {
 }
 
 // Reserve is what execute keeps back for the payout: maxRefund +
-// relayerFee (spec §7.1 step 4).
+// relayerFee (spec §7.5 step 4).
 func (in *Intent) Reserve() *big.Int {
 	return new(big.Int).Add(in.MaxRefund, in.RelayerFee)
 }
@@ -173,7 +173,7 @@ func typedDigest(domain, structHash util.Hash) [32]byte {
 }
 
 // Digest is the intent's EIP-712 digest for an account on a chain, the
-// 32 bytes both legs sign (spec §8.2).
+// 32 bytes both legs sign (spec §10.3).
 func (in *Intent) Digest(chainID *big.Int, account util.Address) [32]byte {
 	return typedDigest(DomainSeparator(chainID, account), in.StructHash())
 }

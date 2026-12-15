@@ -83,7 +83,7 @@ func revertUnlessOrigin(a util.Address) []byte {
 }
 
 // TestPQSimulationRefuses: a payment that would fail isn't sent, and
-// costs nothing (ErrPQSimulation, §8.4 step 6): not when the unsigned
+// costs nothing (ErrPQSimulation, §11.3 step 6): not when the unsigned
 // batch reverts, nor when the signed intent fails as its submitter would
 // run it, through the fee reserve or a relay service. Nothing is kept,
 // the fee reserve's nonce and balance don't move, and a relay service
@@ -167,7 +167,7 @@ func TestPQSimulationRefuses(t *testing.T) {
 // sent goes, as it was signed, to the next service once it has failed
 // for sure (HandoffBlocks unseen); one that answers with another
 // transaction's hash is passed over (errRelayedTxMismatch), and the one
-// after sends it. The payment is made once (§8.5 steps 3 and 4).
+// after sends it. The payment is made once (§12.3 steps 3 and 4).
 func TestPQOpenIntentHandedOn(t *testing.T) {
 	w, n, v, rec := relayedPQ(t)
 	hole := newFakeRelayer(t, n, "hole")

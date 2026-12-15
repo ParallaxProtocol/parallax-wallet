@@ -57,7 +57,7 @@ type PQRemovalView struct {
 	// BalanceWei is what its address holds, and FeeReserveWei what its fee
 	// reserve does: out of sight once it's removed, until its phrase brings
 	// it back; "" when the node can't tell. The app doesn't suggest
-	// removing an account whose address holds anything (spec §7.5)
+	// removing an account whose address holds anything (spec §17)
 	BalanceWei    string `json:"balanceWei"`
 	FeeReserveWei string `json:"feeReserveWei"`
 }

@@ -108,7 +108,7 @@ export const canSend = (a: WalletAccount) => a.kind !== "pq" || (a.pq?.state ===
  * canReceive reports whether an account's Receive is offered: a quantum-safe
  * one's once it's activated (or found activated elsewhere, watch-only).
  * Payments to its address arrive before then too, and its card shows the
- * address and what it holds (owner decision, amending spec §9.1); Receive
+ * address and what it holds (spec §16.6); Receive
  * waits so that it's given out once the account can also send them on.
  */
 export const canReceive = (a: WalletAccount) =>

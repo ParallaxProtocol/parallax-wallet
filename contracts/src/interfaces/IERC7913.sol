@@ -2,7 +2,7 @@
 pragma solidity 0.8.30;
 
 /// @notice ERC-7913 signature verifier, plus this project's keyLength()
-///         extension (PQ-ACCOUNT-SPEC.md §7.2).
+///         extension (docs/virtual-sphincsplus-spec.md §8).
 interface IERC7913SignatureVerifier {
     /// @return 0x024ad318 (this function's selector) if `signature` is valid
     ///         for `hash` under `key`, anything else otherwise.

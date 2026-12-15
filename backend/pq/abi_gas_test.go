@@ -20,7 +20,7 @@ import (
 func selector(sig string) string { return string(crypto.Keccak256([]byte(sig))[:4]) }
 
 // TestSelectors pins every function, event and error to its canonical
-// signature, as the contracts define them (spec §7.1–7.3).
+// signature, as the contracts define them (spec §7–§9).
 func TestSelectors(t *testing.T) {
 	for _, c := range []struct {
 		a      abi.ABI
@@ -235,7 +235,7 @@ func TestTotalGas(t *testing.T) {
 	if g2-g != 2_500+4*(7*(w2-w)+(w2*w2/512-w*w/512)) {
 		t.Fatalf("a second call adds %d gas", g2-g)
 	}
-	// Spec §8.4's table: a one-call execute at the target verifier bound
+	// With a verifier at the 1.1M target bound (spec §8), a one-call execute
 	// reserves about 1.44M gas.
 	in := &Intent{Calls: one, MaxGasPrice: big.NewInt(1)}
 	l, _ := ExecuteCalldataLen(in, true)

@@ -44,7 +44,7 @@ const (
 var (
 	// ErrSigningFault: the two computations disagreed, or the result
 	// didn't verify. The UI tells the user the computer may have a memory
-	// fault (implementation plan §4.11).
+	// fault.
 	ErrSigningFault = errors.New("pq: signing stopped: this computer may have a memory fault; nothing was released")
 	// ErrFaultLatched: an earlier fault stopped all signing until the
 	// wallet restarts.
@@ -73,7 +73,7 @@ func latch() error {
 // wallet restarts. It returns ErrSigningFault.
 func ReportFault() error { return latch() }
 
-// verifyFn is the final, separate check (spec §5.1 step 2); a test
+// verifyFn is the final, separate check (spec §5.4 step 2); a test
 // replaces it to check that a verification failure alone stops release.
 var verifyFn = func(pub, msg, sig []byte) bool {
 	var pk slhdsa.PublicKey
@@ -98,7 +98,7 @@ type SLHKey struct {
 }
 
 // NewSLHKey generates the key from an SLHSeed's 48 bytes, twice (circl
-// and slhref), and accepts it only if both agree (spec §5.1).
+// and slhref), and accepts it only if both agree (spec §5.4).
 func NewSLHKey(material []byte) (*SLHKey, error) {
 	if faultLatched.Load() {
 		return nil, ErrFaultLatched

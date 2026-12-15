@@ -5,7 +5,7 @@ import {Base} from "./utils/Base.sol";
 import {PQAccount} from "../src/PQAccount.sol";
 import {console} from "forge-std/console.sol";
 
-/// G's batch term (PQ-ACCOUNT-SPEC.md §8.4 step 2), measured on the compiled
+/// G's batch term (docs/virtual-sphincsplus-spec.md §11.2), measured on the compiled
 /// account. What execute's own frame spends as the batch grows (hashing each
 /// call, copying the calls into executeBatch's calldata, and the memory that
 /// takes) must stay within what G allows for it:

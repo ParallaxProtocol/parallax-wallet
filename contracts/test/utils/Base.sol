@@ -8,7 +8,7 @@ import {SlhDsaSha2_128sVerifier} from "../../src/SlhDsaSha2_128sVerifier.sol";
 import {MockVerifier} from "./Mocks.sol";
 
 /// Builds and signs intents. The EIP-712 encoding here is written from the
-/// spec (§8.1, §8.2), not taken from the contract, and is cross-checked
+/// spec (§10.1, §10.2), not taken from the contract, and is cross-checked
 /// against the wallet's Go encoding (test/vectors/eip712.json).
 abstract contract Base is Test {
     struct Intent {

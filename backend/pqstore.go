@@ -19,10 +19,10 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util/hexutil"
 )
 
-// The quantum-safe accounts' own records (PQ-ACCOUNT-IMPLEMENTATION.md
-// §5.2), sealed apart from everything an earlier version of the app reads:
-// such a version reads the labels (walletMeta) and the vault into its own
-// structs and writes them back, dropping any field it doesn't know. So
+// The quantum-safe accounts' own records, sealed apart from everything an
+// earlier version of the app reads: such a version reads the labels
+// (walletMeta) and the vault into its own structs and writes them back,
+// dropping any field it doesn't know. So
 // nothing of these accounts is kept in either.
 //
 //   - pq.sealed: one record per account: its keys' place under its owner
@@ -30,7 +30,7 @@ import (
 //   - intents.sealed: one record per account and nonce, with every
 //     signed variant of it, the calls it makes and the queued payments it
 //     carries, written before any of them is broadcast, so the finality
-//     rules (spec §8.7) always know every variant that could still run.
+//     rules (spec §15) always know every variant that could still run.
 //
 // A phrase is an account's owner phrase exactly when a record here names
 // it; the vault keeps no mark of it.
@@ -40,10 +40,10 @@ const (
 	PQCreated   = "created"   // keys made and checked; not deployed
 	PQDeploying = "deploying" // its deployAndFund sent, not yet final
 	PQDeployed  = "deployed"  // deployed and final, checked: it sends and receives
-	PQWatch     = "watch"     // keys changed elsewhere: watch-only (spec §6.3)
+	PQWatch     = "watch"     // keys changed elsewhere: watch-only (spec §18)
 )
 
-// pqSettings are an account's own settings (implementation plan §4.10).
+// pqSettings are an account's own settings.
 // A gas-key drain isn't one: it's pqAccount.Drained, which the user can
 // clear (PQTrustFeeReserve).
 type pqSettings struct {
@@ -103,10 +103,10 @@ type pqAccount struct {
 	// one made before it was kept, listed first
 	Added int64 `json:"added,omitempty"`
 	// Queue are payments asked for while an intent waits for its block:
-	// unsigned, they go out together in the next one (spec §8.8)
+	// unsigned, they go out together in the next one (spec §14.3)
 	Queue []pqQueued `json:"queue,omitempty"`
 	// Drained is set when the gas key changed in a way the wallet didn't
-	// make (spec §8.5): its float is no longer topped up, and payments go
+	// make (spec §12.1): its float is no longer topped up, and payments go
 	// through the relay services until the user trusts it again
 	// (PQTrustFeeReserve). DrainReason says what was seen (DrainTakenOver,
 	// DrainUnexpected).
@@ -117,7 +117,7 @@ type pqAccount struct {
 	// computer's payments through the account, found on chain), or the user
 	// trusted the fee reserve again at it
 	GasNonceKnown uint64 `json:"gasNonceKnown,omitempty"`
-	// Restore is set on an account a restore found deployed (spec §6.3
+	// Restore is set on an account a restore found deployed (spec §18
 	// step 5): "cancel" until anything pending is cancelled, "waiting"
 	// until that cancel, at RestoreNonce, is final. While "cancel",
 	// RestoreNonce is the account's nonce as the restore found it (0 in
@@ -196,7 +196,7 @@ type pqStoreFile struct {
 
 const pqStoreVersion = 1
 
-// Intent states (spec §8.7).
+// Intent states (spec §15).
 const (
 	IntentPending = "pending" // signed; may be broadcast, not in a block
 	IntentMined   = "mined"   // a variant is in a block, not yet N deep
@@ -204,7 +204,7 @@ const (
 	IntentExpired = "expired" // every variant's deadline is final past
 )
 
-// intentCall is one call of an intent, kept decoded for history (§10.2).
+// intentCall is one call of an intent, kept decoded for history (§19.2).
 type intentCall struct {
 	Target string        `json:"target"`
 	Value  string        `json:"value"` // decimal wei
@@ -310,14 +310,14 @@ type intentRecord struct {
 	Winner util.Hash `json:"winner,omitempty"`
 	Block  uint64    `json:"block,omitempty"`
 	// Reorged is set when a reorganisation took the winner's block away,
-	// for the user to be told (spec §8.7)
+	// for the user to be told (spec §15)
 	Reorged bool `json:"reorged,omitempty"`
 	// Success is the winner's Executed.success: false for a batch that failed
 	Success bool `json:"success,omitempty"`
 	// Foreign is set when the intent that used the nonce (Winner) is none
 	// the wallet signed here: the same phrase on another computer, or the
 	// keys in other hands. None of the variants' payments was made by it
-	// (spec §8.5, §8.7)
+	// (spec §12.4, §15)
 	Foreign bool `json:"foreign,omitempty"`
 }
 
@@ -563,7 +563,7 @@ func mergeAccount(cur *pqAccount, before, after pqAccount) {
 // A variant a relay service refused carries none, unless it's what ran.
 // One of a nonce another intent used (Foreign) still does: its payments
 // weren't made, the record says so, and the user sends them again if
-// they want to; the wallet doesn't on its own (spec §8.7). So does one a
+// they want to; the wallet doesn't on its own (spec §15). So does one a
 // cancel won: the user asked for its payments not to be made.
 //
 // Two kinds carry none, as their payments weren't made and never will be

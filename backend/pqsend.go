@@ -25,15 +25,15 @@ import (
 )
 
 // Sending from quantum-safe accounts through their own gas key, Route A
-// (PQ-ACCOUNT-SPEC.md §8.4–§8.9; implementation plan §4.6, M4).
+// (docs/virtual-sphincsplus-spec.md §11–§15).
 //
 // A payment is an intent: signed by both legs, simulated in full, kept
 // (intents.sealed) and only then submitted by the account's gas key, which
-// the account pays back. One intent is in flight at a time (§8.8): what is
+// the account pays back. One intent is in flight at a time (§14.3): what is
 // asked for while one waits for its block is queued, unsigned, and goes
 // out together in the next. The chain is the source of truth: PQRefresh
 // follows each nonce to final, finalDepth deep, through reorganisations
-// and expiry by median time past (§8.7).
+// and expiry by median time past (§15).
 
 var (
 	ErrPQFeeReserve   = errors.New("wallet: the account's fee reserve is too low to send through it, and no relay service is set up")
@@ -85,7 +85,7 @@ var (
 	ErrPQRefusedMayHaveRun = errors.New("wallet: a payment from this account that a relay service refused may still be made: nothing more is sent or queued until the wallet knows, from a few seconds to when the payment at its place is in a block and final; then send again if it's still due")
 )
 
-// Fixed parts of an intent (§8.4).
+// Fixed parts of an intent (§11).
 const (
 	callsGasMargin = 120 // percent over the estimate
 )
@@ -166,7 +166,7 @@ func (w *Wallet) pqContext(d time.Duration) (context.Context, context.CancelFunc
 var pqClock = time.Now
 
 // deadlineIn is the deadline of an intent signed now that may run for d:
-// d from now (spec §8.4), by the later of the computer's clock and the
+// d from now (spec §11.5), by the later of the computer's clock and the
 // head's time. The head's time alone would put it in the past once the
 // chain has had no block for d (a development chain left idle), and the
 // transaction would revert as it ran: the checks before it's sent run on
@@ -349,10 +349,10 @@ type queued struct {
 	check    func(*pqStoreFile) error
 }
 
-// build prices an intent of calls at nonce (§8.4): callsGas estimated by
+// build prices an intent of calls at nonce (§11): callsGas estimated by
 // running executeBatch as the account, twice so the reserve is in, G, and
 // maxRefund at 1.25 times the policy price. A top-up of the gas key's
-// float goes in the batch when it's below F (§8.5).
+// float goes in the batch when it's below F (§12.1).
 func (w *Wallet) build(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, nonce uint64, calls []pq.Call, gasBal *big.Int, deadline time.Time, rt route) (*built, error) {
 	account := util.HexToAddress(a.Address)
 	gasKey := util.HexToAddress(a.GasKey)
@@ -437,10 +437,10 @@ func (w *Wallet) build(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, no
 }
 
 // signAndCheck signs b with the account's keys and checks the signed
-// intent runs (§8.4 step 6): eth_estimateGas within G and success from
+// intent runs (§11.3 step 6): eth_estimateGas within G and success from
 // eth_call, from the gas key. A verifier refusal is retried with a fresh
 // randomizer, then with the deadline a second later, which changes the
-// digest (§7.3); other failures stop it.
+// digest (§11.3 step 6); other failures stop it.
 func (w *Wallet) signAndCheck(sc *pqSendContext, a *pqAccount, b *built, password string) ([]byte, error) {
 	return w.signAndCheckAs(sc, a, b, password, util.HexToAddress(a.GasKey))
 }
@@ -572,7 +572,7 @@ func errorDetail(err error) string {
 // operations take as success (N1). After a signing fault latched
 // (pq.FaultLatched) the gas key signs nothing either, a speed-up's
 // transaction included, which reuses an intent signed before: nothing more
-// is signed for any account until the app restarts (spec §5.1).
+// is signed for any account until the app restarts (spec §5.4).
 func (w *Wallet) submitA(sc *pqSendContext, a *pqAccount, b *built, data []byte, gasNonce uint64, gasPrice *big.Int, cancel bool, password string) (*types.Transaction, error) {
 	account := util.HexToAddress(a.Address)
 	if pq.FaultLatched() {
@@ -593,7 +593,7 @@ func (w *Wallet) submitA(sc *pqSendContext, a *pqAccount, b *built, data []byte,
 		}
 		defer zeroPrivateKey(key)
 		// Signed twice, the two compared and the signature recovered to
-		// the gas key, as the account's own keys are checked (spec §5.1):
+		// the gas key, as the account's own keys are checked (spec §5.4):
 		// a fault here latches, and nothing more is signed (R81)
 		signer := types.LatestSignerForChainID(sc.chainID)
 		unsigned := types.NewTransaction(gasNonce, account, new(big.Int), b.g, gasPrice, data)
@@ -693,12 +693,12 @@ func intentCalls(calls []pq.Call) []intentCall {
 	return out
 }
 
-// PQQuoteView is what a payment would cost, for the Send screen
-// (implementation plan §4.6): the most it can cost and what it usually
-// does, any fee-reserve top-up it carries, the most that can be sent, and
-// whether it would go out now or wait in the queue. It's priced as it
+// PQQuoteView is what a payment would cost, for the Send screen: the most
+// it can cost and what it usually does, any fee-reserve top-up it
+// carries, the most that can be sent, and whether it would go out now or
+// wait in the queue. It's priced as it
 // would go out: with the queued payments, which go in the same intent
-// (§8.8), and after what waiting intents may still take; through a relay
+// (§14.3), and after what waiting intents may still take; through a relay
 // service (Relayed) at the most fee one may ask when the fee reserve
 // can't send it. NoRoute: neither can, as no relay service is set up.
 // MaxFeeWei is the most the payment is signed with (reviewedMaxFee), the
@@ -768,7 +768,7 @@ func (w *Wallet) pqReady(id string) (*pqAccount, pq.Deployment, error) {
 
 // sendState says whether an account has an intent waiting for its block,
 // and whether new ones are held back by a nonce whose variants pay
-// differently (a cancel, a merge) until it's final (§8.7: no conflicting
+// differently (a cancel, a merge) until it's final (§15: no conflicting
 // re-send before finality). A hand-off to another relayer pays the same,
 // so it holds nothing back. What relay services refused counts for
 // neither, unless it's what ran.
@@ -1013,7 +1013,7 @@ func variantIntent(v intentVariant) *pq.SignedIntent {
 // priceRoute prices calls at nonce as they'd go out: through the gas key
 // (Route A) when it can submit them, else through a relay service, at the
 // most fee one may ask (25% of maxRefund, above an open intent's 10%) and
-// its payee's tail (§8.4, §8.5). With no relay service set up it returns
+// its payee's tail (§11.1, §12). With no relay service set up it returns
 // the Route A price and ErrPQFeeReserve.
 func (w *Wallet) priceRoute(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, nonce uint64, calls []pq.Call, gasBal *big.Int) (b *built, relayed bool, err error) {
 	deadline := sc.deadlineIn(pq.DeadlinePinned)
@@ -1063,7 +1063,7 @@ type pqSpendable struct {
 }
 
 // spendable prices one more payment to to from a: in one intent with
-// what's queued (§8.8), after what waiting intents may still take.
+// what's queued (§14.3), after what waiting intents may still take.
 func (w *Wallet) spendable(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, intents []intentRecord, to util.Address) (*pqSpendable, error) {
 	account := util.HexToAddress(a.Address)
 	bal, err := sc.ec.BalanceAt(sc.ctx, account, nil)
@@ -1231,7 +1231,7 @@ func (w *Wallet) PQQuoteAt(id, to, valueWei, gasPriceWei string) (PQQuoteView, e
 	if err != nil {
 		return PQQuoteView{}, err
 	}
-	typical := new(big.Int).Mul(sc.price, new(big.Int).SetUint64(b.g*6/10)) // §8.4: about 60% of G is used
+	typical := new(big.Int).Mul(sc.price, new(big.Int).SetUint64(b.g*6/10)) // §11.6: about 60% of G is used
 	if s.relayed {
 		// A relay service's usual fee: an open intent's
 		typical.Add(typical, new(big.Int).Div(b.in.MaxRefund, big.NewInt(10)))
@@ -1304,7 +1304,7 @@ func (w *Wallet) pqOperation(d time.Duration) (*pqSendContext, func(), error) {
 
 // PQSend pays valueWei to to from a quantum-safe account: at once when
 // nothing of it waits for a block, with whatever is queued; queued
-// otherwise, to go out with the next intent (§8.8). maxFeeWei is the most
+// otherwise, to go out with the next intent (§14.3). maxFeeWei is the most
 // fee the user reviewed (PQQuote's maxFeeWei), "" for no bound: what would
 // cost more isn't signed or queued (ErrPQPriceChanged), and the queued
 // payment keeps the bound until it goes out. A queued payment the account can't pay after what's
@@ -1773,7 +1773,7 @@ func (w *Wallet) sendQueue(sc *pqSendContext, a *pqAccount, entry *pq.Deployment
 	b.queued = q
 	// Route A needs the gas key to hold the transaction's up-front cost;
 	// otherwise the relay services take it, carrying the same top-up
-	// (§8.5), each priced and checked as it quotes
+	// (§12.1), each priced and checked as it quotes
 	if !routeAPossible(a, gasBal, sc.price, b.g) {
 		v, err := w.sendB(&bsc, a, entry, nonce, calls, gasBal, password, 0, false, q)
 		if errors.Is(err, ErrPQPriceChanged) {
@@ -1817,7 +1817,7 @@ func (w *Wallet) sendQueue(sc *pqSendContext, a *pqAccount, entry *pq.Deployment
 }
 
 // PQUnqueue takes a queued payment out: it was never signed, so it is
-// gone at once (implementation plan §4.6). One a kept intent carries has
+// gone at once. One a kept intent carries has
 // gone out already: it's no longer queued (ErrPQUnknownQueue).
 func (w *Wallet) PQUnqueue(id, queueID string) error {
 	return w.updatePQ(func(s *pqStoreFile) error {
@@ -1864,7 +1864,7 @@ func (w *Wallet) waitingVariant(account string, nonce uint64) (*intentRecord, *i
 // PQSpeedUp sends a waiting payment's gas-key transaction again at a
 // higher price, at the same gas-key nonce: at least the pool's bump
 // (--txpool.pricebump), at most the maxGasPrice the payment was signed
-// with (§8.9). The intent itself is unchanged; nothing is signed by the
+// with (§14.2). The intent itself is unchanged; nothing is signed by the
 // account's keys.
 func (w *Wallet) PQSpeedUp(id string, nonce uint64, password string) (SentTx, error) {
 	if err := w.requireOpen(); err != nil {
@@ -2112,7 +2112,7 @@ func (w *Wallet) PQCancelQuote(id string, nonce uint64) (PQCancelQuoteView, erro
 			}
 		}
 	}
-	typical := new(big.Int).Mul(price, new(big.Int).SetUint64(b.g*6/10)) // §8.4: about 60% of G is used
+	typical := new(big.Int).Mul(price, new(big.Int).SetUint64(b.g*6/10)) // §11.6: about 60% of G is used
 	if q.Relayed {
 		// A relay service's usual fee: an open intent's
 		typical.Add(typical, new(big.Int).Div(b.in.MaxRefund, big.NewInt(10)))
@@ -2137,7 +2137,7 @@ func (w *Wallet) PQCancelQuote(id string, nonce uint64) (PQCancelQuoteView, erro
 	return q, nil
 }
 
-// PQCancel tries to cancel a waiting payment (§8.6, §8.9): an empty batch
+// PQCancel tries to cancel a waiting payment (§14.1, §14.2): an empty batch
 // at the same account nonce. A payment the gas key sent is replaced at its
 // gas-key nonce, outbidding it; one a relay service holds gets the cancel
 // from the gas key at its next nonce; when the gas key can't pay, the
@@ -2518,7 +2518,7 @@ type PQQueuedView struct {
 	Stuck    string `json:"stuck,omitempty"`
 }
 
-// trackIntents follows a deployed account's intents on chain (§8.7):
+// trackIntents follows a deployed account's intents on chain (§15):
 // a nonce the latest block has used is mined, by the variant its Executed
 // event names, or by an intent the wallet didn't sign here (Foreign); one
 // the newest final block has used is final; a mined one the chain no
@@ -2604,7 +2604,7 @@ func (w *Wallet) trackIntents(sc *pqSendContext, a *pqAccount, entry *pq.Deploym
 			}
 		default:
 			if r.State == IntentMined {
-				// Its block was taken away: waiting again (§8.7)
+				// Its block was taken away: waiting again (§15)
 				r.State, r.Winner, r.Block, r.Reorged, r.Foreign = IntentPending, util.Hash{}, 0, true, false
 				changed[i] = true
 				logging.Warn("A reorganisation took a quantum-safe payment's block away", "nonce", r.Nonce)
@@ -2624,7 +2624,7 @@ func (w *Wallet) trackIntents(sc *pqSendContext, a *pqAccount, entry *pq.Deploym
 				// whether one of them runs all the same, or expires
 				continue
 			}
-			// Through a relayer: handed on if it failed for sure (§8.5)
+			// Through a relayer: handed on if it failed for sure (§12.4)
 			if newest.Route != "A" {
 				if err := w.handOff(sc, a, entry, r, newest, password); err != nil {
 					logging.Warn("Failed to hand a quantum-safe payment to another relay service", "nonce", r.Nonce, "err", err)
@@ -2679,7 +2679,7 @@ func (w *Wallet) trackIntents(sc *pqSendContext, a *pqAccount, entry *pq.Deploym
 		}
 	}
 
-	// Drain detection (§8.5): the gas key's chain nonce is past every
+	// Drain detection (§12.1): the gas key's chain nonce is past every
 	// transaction the wallet signed for it, and past those the chain shows
 	// ran the account's intents (another computer's, with the same phrase)
 	if !a.Drained && (maxGasNonce >= 0 || a.GasNonceKnown > 0) {
@@ -2816,7 +2816,7 @@ const maxExplainLogs = 512
 // from up to to, none of which the wallet signed here, all ran one of the
 // account's intents: payments through its fee reserve from another
 // computer with the same phrase. What the chain can't account for that
-// way is a drain (§8.5).
+// way is a drain (§12.1).
 func (w *Wallet) gasNoncesExplained(sc *pqSendContext, a *pqAccount, from, to uint64) (bool, error) {
 	if to <= from {
 		return true, nil
@@ -2855,7 +2855,7 @@ func (w *Wallet) gasNoncesExplained(sc *pqSendContext, a *pqAccount, from, to ui
 	return uint64(len(seen)) == to-from, nil
 }
 
-// PQTrustFeeReserve clears a gas-key drain (§8.5) once the user has seen
+// PQTrustFeeReserve clears a gas-key drain (§12.1) once the user has seen
 // it: the account's payments go through its fee reserve again, topping it
 // up, and what its gas key sent up to now counts as accounted for.
 func (w *Wallet) PQTrustFeeReserve(id string) error {
@@ -2965,7 +2965,7 @@ func (w *Wallet) deadRouteA(sc *pqSendContext, a *pqAccount, slots *gasSlots, r 
 
 // resendDead signs nonce's payment of v again: through the gas key at
 // its next nonce while it can, through the relay services otherwise
-// (§8.5). Either is simulated before it goes, so a payment that would
+// (§12.3). Either is simulated before it goes, so a payment that would
 // fail again isn't sent. The caller holds w.pq.opMu.
 func (w *Wallet) resendDead(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, nonce uint64, v intentVariant, password string) error {
 	gasKey := util.HexToAddress(a.GasKey)

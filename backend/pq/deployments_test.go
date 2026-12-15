@@ -79,7 +79,7 @@ func TestEmbeddedDeploymentsParse(t *testing.T) {
 			t.Errorf("entry %d: the verifier isn't the pinned build", i)
 		}
 	}
-	// Nothing is deployed until the audits and the soak are done (§13).
+	// Nothing is deployed until the audits and the soak are done (§25).
 	if _, err := l.Newest(MainnetChainID); !errors.Is(err, ErrNoDeployment) {
 		t.Fatalf("mainnet entry before launch: %v", err)
 	}

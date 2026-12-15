@@ -23,7 +23,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util/hexutil"
 )
 
-// Route B: relay services (PQ-ACCOUNT-SPEC.md §8.5). When an account's
+// Route B: relay services (docs/virtual-sphincsplus-spec.md §12.2). When an account's
 // gas key can't submit an intent (drained, the fee reserve off, or too
 // little in it), a relay service does, paid by the account. The wallet
 // asks the configured services for quotes in order, takes the first whose
@@ -55,7 +55,7 @@ var (
 // took (no answer, a timeout, a 5xx, an answer naming another
 // transaction). Only a 4xx is a definite no (pq.ErrRelayerRefused): the
 // variant stays kept, so the nonce waits for it, and it's handed on from
-// there once it has failed for sure (§8.5 step 3). It's ErrPQMayBeOut: a
+// there once it has failed for sure (§12.4). It's ErrPQMayBeOut: a
 // payment the user asked for that ends so is a success, shown waiting.
 var errRelayUnsure = fmt.Errorf("%w (a relay service may hold it)", ErrPQMayBeOut)
 
@@ -350,7 +350,7 @@ func (w *Wallet) sendRelayed(sc *pqSendContext, a *pqAccount, entry *pq.Deployme
 
 // sendOpen signs an open intent, refundReceiver zero and a deadline long
 // enough to be handed through every service (pq.OpenDeadline), and offers
-// it to one relay service at a time from index from (§8.5 strategy step
+// it to one relay service at a time from index from (§12.3 step
 // 4): handing it to all at once would make all but one lose a race. The
 // engine signs none while every service refused it lately.
 func (w *Wallet) sendOpen(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, nonce uint64, calls []pq.Call, gasBal, bal *big.Int, password string, cancel bool, from int, q queued) (*intentVariant, error) {
@@ -442,7 +442,7 @@ func (w *Wallet) handOver(sc *pqSendContext, a *pqAccount, b *built, password st
 // the service may have it. A definite refusal (a 4xx) marks it refused:
 // out of the payment's way, still known should the service run it all
 // the same. Any other failure leaves it kept and waiting, with
-// errRelayUnsure and the variant: the service may hold it (§8.5 step 3).
+// errRelayUnsure and the variant: the service may hold it (§12.4).
 func (w *Wallet) offer(sc *pqSendContext, a *pqAccount, b *built, data []byte, u string, c *pq.RelayerClient, cancel bool, validUntil uint64, open bool) (*intentVariant, error) {
 	account := util.HexToAddress(a.Address)
 	nonce := b.in.Nonce.Uint64()
@@ -495,7 +495,7 @@ var errRelayedTxMismatch = errors.New("wallet: the relay service's transaction i
 // intent as its input, and the gas it reserves (G), less of which the
 // account refuses (InsufficientGas). Not known yet proves nothing (a
 // relayer may send straight to a pool); a known one that is something
-// else is a definite failure of that service (§8.5 step 3).
+// else is a definite failure of that service (§12.4).
 func (w *Wallet) checkRelayedTx(sc *pqSendContext, account util.Address, hash util.Hash, data []byte) error {
 	tx, _, err := sc.ec.TransactionByHash(sc.ctx, hash)
 	if err != nil || tx == nil {
@@ -527,7 +527,7 @@ func userCalls(v intentVariant) []pq.Call {
 }
 
 // handOff hands a relayed payment that failed for sure to the next relay
-// service (§8.5 strategy step 3): the service reported it dropped; its
+// service (§12.4): the service reported it dropped; its
 // transaction is in a block that left the nonce unused (it reverted:
 // too little gas, say), which nothing runs again; it named no transaction
 // and its quote is over, or relayNoHashGrace has passed; or 3 blocks

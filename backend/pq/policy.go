@@ -12,8 +12,8 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
-// Fee policy (spec §8.4, D6), finality (§8.7) and the timing constants
-// (§15).
+// Fee policy (spec §11.4), finality (§15) and the timing constants
+// (§23).
 
 const (
 	// FeeWindowBlocks is how far back the fee policy looks for prices.
@@ -25,8 +25,7 @@ const (
 	FeePercentile = 25
 
 	// DefaultConfirmations is N unless the user sets another: how deep a
-	// block must be before anything in it counts as final. The spec's 12
-	// (§8.7) is the owner's choice to make lower; the user sets it in
+	// block must be before anything in it counts as final (spec §15.1); the user sets it in
 	// Settings (GUIConfig.Confirmations), from MinConfirmations to
 	// MaxConfirmations.
 	DefaultConfirmations = 3
@@ -40,25 +39,25 @@ const (
 	FutureBlockAllowance = 5 * time.Minute
 
 	// HandoffBlocks: a relayer that hasn't got an intent mined, or its
-	// hash seen, in this many blocks is handed off from (§8.5).
+	// hash seen, in this many blocks is handed off from (§12.4).
 	HandoffBlocks = 3
 	// P90BlockTime is the 90th-percentile block time used for relayer
-	// deadline margins (§8.5 rule 5).
+	// deadline margins (§12.5 rule 6).
 	P90BlockTime = 1588 * time.Second
 
-	// Deadlines (§8.4, §15).
+	// Deadlines (§11.5, §23).
 	DeadlinePinned   = 24 * time.Hour   // Route A and a pinned relayer
 	DeadlineOpen     = 6 * time.Hour    // an open intent, at least (OpenDeadline)
 	DeadlineDryRun   = 15 * time.Minute // pre-deployment dry-run intents
-	RelayerFeeCapPct = 25               // of maxRefund (D8)
+	RelayerFeeCapPct = 25               // of maxRefund (§13.2)
 )
 
 // RelayerDeadlineMargin is how close to its deadline a relayer refuses an
 // intent: 3 blocks at the 90th-percentile block time plus the future-
-// timestamp allowance (§8.5 rule 5), about 84 minutes.
+// timestamp allowance (§12.5 rule 6), about 84 minutes.
 const RelayerDeadlineMargin = HandoffBlocks*P90BlockTime + FutureBlockAllowance
 
-// OpenDeadline is how long an open intent is signed for (§8.5 strategy
+// OpenDeadline is how long an open intent is signed for (§12.3
 // step 4), with relays relay services to hand it through one at a time:
 // each given HandoffBlocks blocks at the 90th-percentile block time before
 // the next, and the last still before RelayerDeadlineMargin, when relays
@@ -83,7 +82,7 @@ type BlockSample struct {
 	Txs   []TxSample
 }
 
-// PolicyPrice is the price PQ intents are signed for (D6): the node's
+// PolicyPrice is the price PQ intents are signed for (§11.4): the node's
 // eth_gasPrice, raised to the 25th percentile of what senders other than
 // each block's miner paid over the last 144 blocks, when there were at
 // least 20 such transactions. Miners' own payouts in their own blocks
@@ -118,7 +117,7 @@ func PolicyPrice(base *big.Int, blocks []BlockSample) (*big.Int, error) {
 }
 
 // IntentMaxGasPrice is maxGasPrice = 1.25 × price, rounded up, at most the
-// user's confirmed ceiling (nil for none) (§8.4 step 4).
+// user's confirmed ceiling (nil for none) (§11.3 step 4).
 func IntentMaxGasPrice(price, ceiling *big.Int) *big.Int {
 	m := new(big.Int).Mul(price, big.NewInt(5))
 	m.Add(m, big.NewInt(3)).Quo(m, big.NewInt(4))
@@ -131,7 +130,7 @@ func IntentMaxGasPrice(price, ceiling *big.Int) *big.Int {
 // RelayerMaxGasPrice is what an intent for a relayer signs as
 // maxGasPrice: the relayer's quote, capped at 1.25 × the policy price, or
 // false when the quote is above that and the relayer must be skipped
-// (§8.5 strategy step 2).
+// (§12.3 step 2).
 func RelayerMaxGasPrice(quote, policy *big.Int) (*big.Int, bool) {
 	limit := IntentMaxGasPrice(policy, nil)
 	if quote == nil || quote.Sign() <= 0 || quote.Cmp(limit) > 0 {
@@ -141,7 +140,7 @@ func RelayerMaxGasPrice(quote, policy *big.Int) (*big.Int, bool) {
 }
 
 // RelayerFeeAllowed reports whether a relayer's fee is within the cap of
-// 25% of maxRefund (D8). A dearer service is skipped for the next: no fee
+// 25% of maxRefund (§13.2). A dearer service is skipped for the next: no fee
 // above the cap is put to the user in this release.
 func RelayerFeeAllowed(fee, maxRefund *big.Int) bool {
 	if fee == nil || fee.Sign() < 0 {
@@ -177,7 +176,7 @@ func Confirmations(block, head uint64) uint64 {
 }
 
 // IsFinal reports whether a block at height block is final under head:
-// depth (N) deep (§8.7).
+// depth (N) deep (§15).
 func IsFinal(block, head, depth uint64) bool {
 	return Confirmations(block, head) >= depth
 }
@@ -196,7 +195,7 @@ func ExpiryCheckHeight(head, depth uint64) (height uint64, ok bool) {
 // again: the median time past at ExpiryCheckHeight is past it. Every later
 // block's timestamp must exceed that median, so execute's
 // block.timestamp ≤ deadline check fails for good. Timestamps alone can go
-// backwards and prove nothing (§8.7).
+// backwards and prove nothing (§15).
 func IntentExpired(deadline uint64, mtpAtCheckHeight uint64) bool {
 	return mtpAtCheckHeight > deadline
 }

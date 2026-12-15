@@ -23,7 +23,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util/hexutil"
 )
 
-// The relayer API, version 1 (PQ-ACCOUNT-SPEC.md §8.5): what the wallet
+// The relayer API, version 1 (docs/virtual-sphincsplus-spec.md §13): what the wallet
 // asks of relay services and what the reference relayer serves.
 //
 //	POST /v1/quote          {chainId, account, gasReserved} → Quote
@@ -41,8 +41,7 @@ const (
 )
 
 // Bounds on the relayer API's messages: a response over MaxRelayerResponse
-// is refused (implementation plan §5.1), a submit body over MaxSubmitBody
-// too (above the node's 128 KB transaction limit, so any intent fits).
+// is refused, a submit body over MaxSubmitBody too (above the node's 128 KB transaction limit, so any intent fits).
 const (
 	MaxRelayerResponse = 64 << 10
 	MaxSubmitBody      = 192 << 10
@@ -98,7 +97,7 @@ var quoteArgs = abi.Arguments{
 	{Type: mustType("uint256")}, {Type: mustType("uint256")}, {Type: mustType("uint256")},
 }
 
-// QuoteHash is what a relayer signs (spec §8.5, amendment 3):
+// QuoteHash is what a relayer signs (spec §13.2):
 // keccak256(abi.encode(chainId, account, gasReserved, gasPrice,
 // relayerFee, validUntil)), signed as an EIP-191 personal message.
 func QuoteHash(chainID uint64, account util.Address, gasReserved uint64, gasPrice, relayerFee *big.Int, validUntil uint64) ([32]byte, error) {
@@ -157,8 +156,7 @@ func VerifyQuote(req QuoteRequest, q *Quote) error {
 }
 
 // RelayerClient talks to one relay service. Its HTTP client should go
-// through Tor when Tor is on, on circuits of its own (implementation plan
-// §5.4).
+// through Tor when Tor is on, on circuits of its own.
 type RelayerClient struct {
 	BaseURL string
 	HTTP    *http.Client
@@ -167,7 +165,7 @@ type RelayerClient struct {
 var ErrRelayer = errors.New("pq: the relay service didn't answer properly")
 
 // ErrRelayerRefused is a relay service's definite no: it answered a request
-// with a 4xx status, so it took nothing (spec §8.5 step 3). Every other
+// with a 4xx status, so it took nothing (spec §12.4). Every other
 // failure (no answer, a timeout, a 5xx, an answer that doesn't decode) is
 // not definite: a submit may have reached the network all the same.
 var ErrRelayerRefused = errors.New("pq: the relay service refused")

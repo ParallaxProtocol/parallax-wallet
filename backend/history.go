@@ -27,8 +27,8 @@ import (
 
 // The history index lists, for every address on the chain, the
 // transactions sent from or to it, those it emitted an event in (a
-// quantum-safe account's Executed, Received and Refunded, PQ-ACCOUNT-SPEC.md
-// §10.2), those that moved a token to or from it, and the blocks it mined, so an account's
+// quantum-safe account's Executed, Received and Refunded, docs/virtual-sphincsplus-spec.md
+// §19.2), those that moved a token to or from it, and the blocks it mined, so an account's
 // whole history reads in a few lookups instead of a walk of the chain. It
 // indexes every address, not only the wallet's: it says nothing of which
 // accounts are the user's, it builds while the wallet is locked, and an

@@ -1245,7 +1245,7 @@ func (w *Wallet) Quote(from, to, valueWei, gasPriceWei string) (SendQuote, error
 	// A plain transfer costs exactly the intrinsic gas; a contract runs
 	// code on receipt, which the node measures. One of the wallet's own
 	// quantum-safe accounts is a contract even before it's deployed: it
-	// gets a contract's gas whatever its code now (spec §9.1)
+	// gets a contract's gas whatever its code now (spec §16.6)
 	gas := chainparams.TxGas
 	ownPQ := w.isOwnPQ(recipient)
 	if len(code) > 0 || ownPQ {

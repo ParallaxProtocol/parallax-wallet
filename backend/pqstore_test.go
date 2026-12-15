@@ -183,7 +183,7 @@ func TestIntentStoreBound(t *testing.T) {
 
 // TestOwnerPhrase: an owner phrase has 24 words, makes no plain account,
 // shows as quantum-safe once an account names it, and can't be removed
-// while one does (implementation plan §5.2).
+// while one does.
 func TestOwnerPhrase(t *testing.T) {
 	w, _ := newTestWallet(t)
 	if _, err := w.Create("Savings", testPassword); err != nil {
@@ -249,7 +249,7 @@ func TestOwnerPhrase(t *testing.T) {
 // TestVaultFieldsSurvive: every field of the vault and of each phrase in
 // it is carried by a password change and by the upgrade from format 1,
 // which rebuild the vault field by field. A field added later fails here
-// until both carry it (implementation plan §5.2).
+// until both carry it.
 func TestVaultFieldsSurvive(t *testing.T) {
 	known := map[string]bool{"Version": true, "Key": true, "Check": true, "LogPublic": true, "LogPrivate": true, "Seeds": true}
 	for _, f := range reflect.VisibleFields(reflect.TypeOf(vaultFile{})) {

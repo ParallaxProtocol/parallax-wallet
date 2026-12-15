@@ -36,14 +36,13 @@ export default function WalletPage() {
   return wallet.account ? <Overview /> : null;
 }
 
-/** How long the row about quantum safety stays put away, per account (implementation plan §4.2). */
+/** How long the row about quantum safety stays put away, per account. */
 const NUDGE_DISMISS_MS = 30 * 24 * 60 * 60 * 1000;
 const nudgeKey = (address: string) => `pq.nudge.${address.toLowerCase()}`;
 
 /**
- * QuantumRow is the account card's row about quantum safety (implementation
- * plan §4.2). An account whose key is public, because it has sent or
- * signed a message (each said as it is), is asked to move its funds to a
+ * QuantumRow is the account card's row about quantum safety. An account
+ * whose key is public, because it has sent or signed a message (each said as it is), is asked to move its funds to a
  * Virtual SPHINCS+ account: to one that can receive them already, by Send;
  * to activating one not activated yet; else to making one. One that never
  * has is told there's no rush. Either can be put away for 30 days, and

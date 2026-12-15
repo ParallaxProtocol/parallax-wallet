@@ -55,7 +55,7 @@ func TestHarnessArtifactPinned(t *testing.T) {
 // TestChecksBeforeAndAfterDeployment: the liveness check, the dry run
 // through the real factory, and the check of the deployed account all
 // pass for good keys, leave nothing on chain, and can't be replayed for
-// real (§7.3, §13.6).
+// real (§16.2, §25 item 5).
 func TestChecksBeforeAndAfterDeployment(t *testing.T) {
 	if testing.Short() {
 		t.Skip("signs 36 SLH-DSA digests")
@@ -101,7 +101,7 @@ func TestChecksBeforeAndAfterDeployment(t *testing.T) {
 }
 
 // TestChecksCatch: each mistake that would lock an account for good is
-// caught before any funds go in (§7.3, §13.6).
+// caught before any funds go in (§16.2, §25 item 5).
 func TestChecksCatch(t *testing.T) {
 	if testing.Short() {
 		t.Skip("signs SLH-DSA digests")

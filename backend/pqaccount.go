@@ -28,12 +28,12 @@ import (
 )
 
 // Making quantum-safe accounts and getting their first funds in
-// (PQ-ACCOUNT-SPEC.md §6.1, §7.3, §9; implementation plan §4.3, §4.5, M3).
+// (docs/virtual-sphincsplus-spec.md §6.1, §16).
 //
 // An account is made by keys from its owner phrase, checked against the
 // deployed verifier and dry-run through the real factory before anything
 // is stored. It isn't deployed then: it is deployed by a payment from
-// another of the user's accounts (§9.2), and receives only once that
+// another of the user's accounts (§16.3), and receives only once that
 // deployment is final.
 //
 // Lock order: w.pq.opMu → w.pq.mu → w.keyMu → w.mu → the session
@@ -66,20 +66,20 @@ var (
 	// activated: it isn't deployed with what it lists. Whatever its address
 	// holds stays its own: the account stays listed (it's never offered to
 	// remove while its address holds a balance), and its phrase finds it
-	// again (spec §7.5)
+	// again (spec §17)
 	ErrPQDeprecated = errors.New("wallet: this account's contracts were retired before it was activated")
-	// ErrPQActivationCheck: the activation's dry run (spec §7.3 step 3)
+	// ErrPQActivationCheck: the activation's dry run (spec §16.2 step 3)
 	// failed with the account's keys: nothing was sent, and the account is
 	// as it was
 	ErrPQActivationCheck = errors.New("wallet: the activation's check failed, so nothing was sent")
 )
 
 // How many unused accounts may come in a row: restore's gap (spec §6.2,
-// §6.3).
+// §18).
 const pqGap = 20
 
 // deployCostMultiple is how many times its deployment's cost an
-// activation is suggested to bring in (spec §9.2's first-funds threshold).
+// activation is suggested to bring in (spec §16.3's first-funds threshold).
 const deployCostMultiple = 5
 
 // minActivation is the least a payment from another account activates an
@@ -311,7 +311,7 @@ func (w *Wallet) createProgress(p PQCreateProgress) {
 // PQCreate makes a quantum-safe account: its keys are derived, checked
 // against the deployed verifier and dry-run through the real factory, and
 // only then stored, with the new phrase if there is one. On any failure
-// nothing is kept (implementation plan §4.3: "nothing was created").
+// nothing is kept.
 func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, error) {
 	if err := w.requireOpen(); err != nil {
 		return PQAccountView{}, err
@@ -373,7 +373,7 @@ func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, 
 
 	// The seed: a new phrase's from its words, or a stored one's. Made
 	// twice, and the keys derived from each, compared below: what's stored
-	// is what the phrase gives (spec §5.1), checked again at activation
+	// is what the phrase gives (spec §5.4), checked again at activation
 	words := strings.Join(strings.Fields(req.Words), " ")
 	pass := ""
 	if req.Words != "" {
@@ -420,7 +420,7 @@ func (w *Wallet) PQCreate(req PQCreateRequest, password string) (PQAccountView, 
 	keys2.wipe()
 	if !same {
 		// A fault in this computer, as a signing's would be: nothing signs
-		// until the wallet restarts (spec §5.1)
+		// until the wallet restarts (spec §5.4)
 		logging.Error("A quantum-safe account's keys came out differently twice: signing is off until restart")
 		return PQAccountView{}, pq.ReportFault()
 	}
@@ -584,7 +584,7 @@ func (w *Wallet) legHeld(seedID string, chainID uint64, index uint32) bool {
 }
 
 // pqReceiveGas is a plain payment's gas to a quantum-safe account: 21,000
-// and its receive(), cold, with room (spec §7.1 measures 1,491 under
+// and its receive(), cold, with room (spec §7.4: about 1,500 gas under
 // transfer()); what a send to one not yet deployed is quoted at.
 const pqReceiveGas = 30_000
 
@@ -599,7 +599,7 @@ func (w *Wallet) isOwnPQ(addr util.Address) bool {
 }
 
 // pqUsed reports whether an account has had anything: deployed, or on
-// its way (spec §6.3).
+// its way (spec §18).
 func pqUsed(a pqAccount) bool {
 	return a.State != PQCreated
 }
@@ -622,14 +622,14 @@ type PQAccountView struct {
 	// anything pending before it sends, "waiting" until that's final
 	Restore string `json:"restore,omitempty"`
 	// Drained: its gas key sent what the wallet can't account for (spec
-	// §8.5), so its fee reserve isn't used or topped up, and payments go
+	// §12.1), so its fee reserve isn't used or topped up, and payments go
 	// through relay services until the user trusts it again
 	// (PQTrustFeeReserve). DrainReason is DrainTakenOver or DrainUnexpected.
 	Drained     bool   `json:"drained,omitempty"`
 	DrainReason string `json:"drainReason,omitempty"`
 	// FeeReserveWei is what its fee reserve (the gas key, a plain ECDSA
 	// address outside the account's quantum-safe keys) holds: the user's,
-	// bounded by about one payment's most fee (spec §8.5). "" when the node
+	// bounded by about one payment's most fee (spec §12.1). "" when the node
 	// can't tell
 	FeeReserveWei string `json:"feeReserveWei"`
 	// GasKey is the fee reserve's address, which PQFundReserve pays
@@ -749,7 +749,7 @@ func findPQ(s *pqStoreFile, id string) (*pqAccount, error) {
 	return nil, ErrUnknownPQ
 }
 
-// pqPrice is the policy price (spec §8.4, D6): eth_gasPrice, raised only
+// pqPrice is the policy price (spec §11.4): eth_gasPrice, raised only
 // to the 25th percentile of what non-miners paid in the last 144 blocks.
 func (w *Wallet) pqPrice(ctx context.Context, ec *client.Client) (*big.Int, error) {
 	base, err := ec.SuggestGasPrice(ctx)
@@ -790,7 +790,7 @@ func oneCallGas(e *pq.Deployment) (uint64, error) {
 	return pq.TotalGas(100_000, e.VerifyGasBound, pq.BaseGas(l, pq.PayeeOrigin), 0, calls)
 }
 
-// pqFloat is F, what the gas key holds for one transaction (spec §8.5): a
+// pqFloat is F, what the gas key holds for one transaction (spec §12.1): a
 // one-call intent's up-front cost at the policy's maxGasPrice.
 func pqFloat(e *pq.Deployment, price *big.Int) (*big.Int, error) {
 	g, err := oneCallGas(e)
@@ -1118,7 +1118,7 @@ func clearDeployment(a *pqAccount) {
 }
 
 // followDeployment follows an activation in flight (PQDeploying, spec
-// §9.2): final, the account is checked and deployed; failed, back to
+// §16.3): final, the account is checked and deployed; failed, back to
 // waiting for its activation. Its transaction is an ordinary one of the
 // paying account, which the user may speed up or cancel (Replace, here or
 // in another wallet), and which a restart or a reorg can take out of the
@@ -1162,7 +1162,7 @@ func (w *Wallet) followDeployment(ctx context.Context, ec *client.Client, caller
 
 // deploymentFinal checks an account whose activation is final, at block:
 // genuine account code, and the account's own check with the phrase's keys
-// (spec §7.3 step 4). Only then is it deployed. Deployed before it by
+// (spec §16.2 step 4). Only then is it deployed. Deployed before it by
 // someone else (the factory's event names another transaction), the
 // activation only funded it: taken as restore takes it (adoptIfDeployed),
 // its keys perhaps changed elsewhere, anything signed elsewhere cancelled
@@ -1396,7 +1396,7 @@ func (w *Wallet) adoptIfDeployed(ctx context.Context, ec *client.Client, caller 
 	return true, nil
 }
 
-// postDeployCheck runs the deployed account's check (spec §7.3 step 4)
+// postDeployCheck runs the deployed account's check (spec §16.2 step 4)
 // with the phrase's keys at the generation a restore found rec at; none
 // for a watch-only one, which has none of them.
 func postDeployCheck(ctx context.Context, caller pq.Caller, chainID *big.Int, seed []byte, rec pqAccount, price *big.Int) error {
@@ -1510,7 +1510,7 @@ func (w *Wallet) activationEntry(a *pqAccount) (pq.Deployment, error) {
 
 // storedKeysMatch checks that the keys the phrase gives now (k) are those
 // account a was stored with, and make its address under entry: what's
-// deployed and funded is what the phrase controls (spec §5.1). A fault at
+// deployed and funded is what the phrase controls (spec §5.4). A fault at
 // its creation, or now, is refused (ErrPQKeyMismatch) before anything is
 // sent. Keys or an address that differ may be this computer's fault, as a
 // signing's would be: it latches (pq.ReportFault), nothing signs until
@@ -1536,7 +1536,7 @@ func storedKeysMatch(entry *pq.Deployment, a *pqAccount, k *pqKeys) error {
 }
 
 // PQActivateFrom activates an account by a payment from another of the
-// wallet's accounts, the one way version 1 activates (spec §9.2): a
+// wallet's accounts, the one way version 1 activates (spec §16.3): a
 // deployAndFund of amountWei, at least 0.01 LAX, and the gas key's float,
 // after the dry run (a failure of which is ErrPQActivationCheck). Both are
 // signed, then kept in the record, then sent.
@@ -2044,7 +2044,7 @@ func (w *Wallet) recordReplacedKept(from util.Address, nonce uint64, kind string
 
 // PQFundReserveQuote is what funding an account's fee reserve by a plain
 // transfer from another of the wallet's accounts costs (PQFundReserve),
-// for its review: the reserve topped up to its float F (spec §8.5).
+// for its review: the reserve topped up to its float F (spec §12.1).
 type PQFundReserveQuote struct {
 	From       string `json:"from"`
 	GasKey     string `json:"gasKey"`     // the reserve's address, which it pays

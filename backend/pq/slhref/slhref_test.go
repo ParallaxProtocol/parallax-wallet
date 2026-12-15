@@ -194,7 +194,7 @@ func TestMatchesCircl(t *testing.T) {
 
 // TestFaults: each injected fault changes the signature; the ones below
 // the top layer still verify, which is why the wallet compares two
-// computations instead of trusting verification (spec §5.1).
+// computations instead of trusting verification (spec §5.4).
 func TestFaults(t *testing.T) {
 	seed := bytes.Repeat([]byte{7}, 3*N)
 	priv, pub, _ := KeyGen(seed[:N], seed[N:2*N], seed[2*N:])

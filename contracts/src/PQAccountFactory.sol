@@ -6,7 +6,7 @@ import {PQAccount} from "./PQAccount.sol";
 /// @title Parallax quantum-safe account factory
 /// @notice Deploys PQAccounts with CREATE2 (salt 0) from their keys, so an
 ///         account's address follows from its keys and verifier
-///         (PQ-ACCOUNT-SPEC.md §7.3). No owner, no fee, no state.
+///         (docs/virtual-sphincsplus-spec.md §9.1). No owner, no fee, no state.
 /// @dev The wallet treats another person's account as genuine only if this
 ///      factory's AccountDeployed event names it: a matching code hash alone
 ///      isn't enough.

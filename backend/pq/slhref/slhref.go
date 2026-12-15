@@ -5,7 +5,7 @@
 // SLH-DSA-SHA2-128s (FIPS 205), written from the standard's pseudocode and
 // sharing no code with circl. The wallet signs with circl and with this
 // package, from the same key and randomizer, and releases a signature only
-// if the two agree byte for byte (PQ-ACCOUNT-SPEC.md §5.1): a fault in one
+// if the two agree byte for byte (docs/virtual-sphincsplus-spec.md §5.4): a fault in one
 // computation, even one whose signature still verifies, can't then reach
 // the network.
 //
@@ -66,7 +66,7 @@ var (
 )
 
 // Site names where a test can inject a fault, to check that the redundant
-// computation catches it (spec §5.1, §13.6).
+// computation catches it (spec §5.4, §25 item 5).
 type Site int
 
 const (

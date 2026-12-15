@@ -20,7 +20,7 @@ const SETTLED = new Set(["pq.err.reserveFull", "pq.err.reserveDrained"]);
 
 /**
  * FundReserveModal funds a quantum-safe account's fee reserve from one of
- * the wallet's standard accounts (PQ-ACCOUNT-SPEC.md §9.2): a plain
+ * the wallet's standard accounts (docs/virtual-sphincsplus-spec.md §16.4): a plain
  * transfer to the reserve's address, topping it up to what one payment
  * takes at most. For an account whose reserve wasn't funded with its
  * activation, or ran low, which with no relay service set up can't send.

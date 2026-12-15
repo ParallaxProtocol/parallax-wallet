@@ -7,7 +7,7 @@ import {PQAccountFactory} from "../src/PQAccountFactory.sol";
 import {SlhDsaSha2_128sVerifier} from "../src/SlhDsaSha2_128sVerifier.sol";
 
 /// Deploys the verifier and the factory, and writes the deployment-list
-/// entry (PQ-ACCOUNT-SPEC.md §7.5) to deployments/<chainId>.json: what the
+/// entry (docs/virtual-sphincsplus-spec.md §17) to deployments/<chainId>.json: what the
 /// wallet and relayers pin, and check against the chain before use.
 ///
 ///   forge script script/Deploy.s.sol --rpc-url <url> --broadcast --private-key <key>

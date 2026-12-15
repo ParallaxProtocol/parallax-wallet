@@ -18,7 +18,7 @@ contract WorstCaseVerifier {
     }
 }
 
-/// VERIFY_GAS_BOUND is the true worst case (PQ-ACCOUNT-SPEC.md §7.2):
+/// VERIFY_GAS_BOUND is the true worst case (docs/virtual-sphincsplus-spec.md §8):
 /// measured with every chain forced to its full length, cold, as the
 /// account calls it.
 contract VerifierGasTest is Base {

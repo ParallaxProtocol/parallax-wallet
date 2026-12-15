@@ -97,7 +97,7 @@ export default function SendPage() {
   const { info, account } = useWallet();
   const [quote, setQuote] = useState<SendQuote | null>(null);
   const [sent, setSent] = useState<SentTx | null>(null);
-  // A payment from a quantum-safe account, made in its own way (PQ-ACCOUNT-SPEC.md §8)
+  // A payment from a quantum-safe account, made in its own way (docs/virtual-sphincsplus-spec.md §10)
   const [pqReview, setPQReview] = useState<PQReview | null>(null);
   const [pqDone, setPQDone] = useState<PQDone | null>(null);
   // A watch-only account's send: its signing request, then scanning back

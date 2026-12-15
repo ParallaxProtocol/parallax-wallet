@@ -15,7 +15,7 @@ contract LibHarness {
     }
 }
 
-/// The SLH-DSA-SHA2-128s verifier (PQ-ACCOUNT-SPEC.md §7.2, §13.1).
+/// The SLH-DSA-SHA2-128s verifier (docs/virtual-sphincsplus-spec.md §8, §25 item 1).
 contract VerifierTest is Base {
     bytes4 constant MAGIC = 0x024ad318;
     bytes4 constant INVALID = 0xffffffff;

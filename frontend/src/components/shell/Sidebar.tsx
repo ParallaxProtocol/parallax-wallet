@@ -182,7 +182,7 @@ export default function Sidebar() {
               {/* Takes a transaction signed offline for any watch-only account */}
               {watching && <NavItem to="/broadcast" icon={Radio} label={t("offline.nav.broadcast")} />}
               <GroupSeparator />
-              {/* Messages aren't signed with a quantum-safe account (PQ-ACCOUNT-SPEC.md §1): not offered while one
+              {/* Messages aren't signed with a quantum-safe account (docs/virtual-sphincsplus-spec.md §7.8): not offered while one
                   is shown. Verifying one is no account's, and stays */}
               {account?.kind !== "pq" && (
                 <NavItem to="/messages/sign" icon={FileSignature} label={t("nav.signMessage")} disabled={noAccount} />

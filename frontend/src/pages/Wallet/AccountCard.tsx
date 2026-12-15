@@ -57,7 +57,7 @@ export function DamagedRow({ damaged }: { damaged: string[] }) {
  * exchanges and mining pools send with a fixed 21,000 gas, which a
  * quantum-safe account's receiving takes more than, so their payment
  * fails. Receiving from them on a standard account and sending it on
- * works (PQ-ACCOUNT-SPEC.md §9.1).
+ * works (docs/virtual-sphincsplus-spec.md §16.6).
  */
 export function FixedGasRow() {
   const t = useT();

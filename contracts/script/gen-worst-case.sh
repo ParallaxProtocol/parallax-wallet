@@ -3,7 +3,7 @@
 # same code with every WOTS+ message digit forced to 0 (and the checksum
 # computed as for that), so every chain runs its full 15 steps but the
 # checksum's: 510 hashes per layer, the true worst case. VERIFY_GAS_BOUND
-# is measured on it (PQ-ACCOUNT-SPEC.md §7.2). CI checks it is current.
+# is measured on it (docs/virtual-sphincsplus-spec.md §8). CI checks it is current.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 src=src/vendor/everleaf/SlhDsaSha2.sol

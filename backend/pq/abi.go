@@ -13,7 +13,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
-// The contracts' interfaces (spec §7.1–7.3). A test checks every selector
+// The contracts' interfaces (spec §7–§9). A test checks every selector
 // against the compiled contracts' (testdata), so this can't drift from
 // what's deployed.
 
@@ -84,7 +84,7 @@ var (
 )
 
 // ERC7913Magic is what a verifier returns for a valid signature
-// (verify's selector, spec §7.1 step 7).
+// (verify's selector, spec §7.5 step 7).
 var ERC7913Magic = [4]byte{0x02, 0x4a, 0xd3, 0x18}
 
 func mustABI(s string) abi.ABI {
@@ -125,7 +125,7 @@ func PackExecute(in *Intent, pqSig, ecdsaSig []byte) ([]byte, error) {
 }
 
 // PackExecuteBatch is executeBatch's calldata, for estimating callsGas
-// with the account as sender (spec §8.4 step 1).
+// with the account as sender (spec §11.3 step 1).
 func PackExecuteBatch(calls []Call, reserve *big.Int) ([]byte, error) {
 	return AccountABI.Pack("executeBatch", toABICalls(calls), reserve)
 }
@@ -155,7 +155,7 @@ func IsExecute(data []byte) bool {
 }
 
 // UnpackExecute decodes execute calldata. History uses it only when a
-// transaction's input is a direct execute call (spec §10.2).
+// transaction's input is a direct execute call (spec §19.2).
 func UnpackExecute(data []byte) (*SignedIntent, error) {
 	m := AccountABI.Methods["execute"]
 	if len(data) < 4 || string(data[:4]) != string(m.ID) {

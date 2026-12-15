@@ -45,7 +45,7 @@ export function EmptyWallet() {
           </motion.div>
           <motion.div variants={STAGGER.item} className="flex w-full flex-col gap-2">
             <LinkRows>
-              {/* Recommended from launch (implementation plan W6), where one can be made */}
+              {/* Recommended from launch, where one can be made */}
               {quantumSafe && (
                 <LinkRow
                   icon={ShieldCheck}

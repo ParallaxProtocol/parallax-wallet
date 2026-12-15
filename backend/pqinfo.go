@@ -28,7 +28,7 @@ type WalletPQ struct {
 
 // pqWalletAccountLocked is a quantum-safe account as the account list
 // shows it: by its pqID, which the PQ* methods take, and its address,
-// shown and copyable from its creation (spec §9.1, D21), with the
+// shown and copyable from its creation (spec §16.6), with the
 // 21,000-gas notice while it isn't activated; Send and Receive open once
 // its activation is final. The caller holds w.mu.
 func (w *Wallet) pqWalletAccountLocked(a pqAccount) WalletAccount {

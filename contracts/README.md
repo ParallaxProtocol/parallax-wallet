@@ -1,12 +1,12 @@
 # Parallax quantum-safe accounts
 
 Contracts for Parallax Wallet's quantum-safe accounts
-(`../PQ-ACCOUNT-SPEC.md`): a smart-contract account whose funds
+(`../docs/virtual-sphincsplus-spec.md`): a smart-contract account whose funds
 move only with **both** an SLH-DSA-SHA2-128s (FIPS 205) signature and a
 secp256k1 ECDSA signature over the same EIP-712 intent.
 
 **Status: not audited. Do not deploy to mainnet.** Mainnet needs the
-external audits and the devnet soak in the spec's §13.
+external audits and the devnet soak in the spec's §25.
 
 | Contract                  | Role                                                                                         |
 | ------------------------- | -------------------------------------------------------------------------------------------- |
@@ -47,7 +47,7 @@ by `backend/pq`).
 | `PQAccount` runtime code               | 5,572 bytes (budget 8 KB) |
 
 The spec's target for the verifier is ≤ 600k average and ≤ 1.1M worst case,
-to be reached by optimising it in Yul (decision D1).
+to be reached by optimising it in Yul (spec §8).
 
 ## Deploying (devnets)
 
@@ -56,7 +56,7 @@ forge script script/Deploy.s.sol --rpc-url <url> --broadcast --private-key <key>
 ```
 
 writes `deployments/<chainId>.json`, the deployment-list entry the wallet
-and relayers pin (spec §7.5).
+and relayers pin (spec §17).
 
 ## The wallet's copy of the code
 
@@ -69,5 +69,5 @@ straight from `../backend/pq/testdata/eip712-vectors.json`.
 
 ## Relayer
 
-The reference relay service of the spec's §8.5 lives in its own
+The reference relay service of the spec's §12 and §13 lives in its own
 repository, `parallax-pq-relayer`, for anyone who runs one.

@@ -2389,7 +2389,7 @@ function relayURL(raw: string): boolean {
 /**
  * RelaysSetting is the relay services quantum-safe accounts' payments go
  * through when an account's own fee reserve can't send them
- * (PQ-ACCOUNT-SPEC.md §8.5), tried in order, one to a line. A relay
+ * (docs/virtual-sphincsplus-spec.md §12.2), tried in order, one to a line. A relay
  * service is trusted with nothing: it can delay a payment, never change it
  * or take more than it signed. A list with an address that isn't one isn't
  * saved, and says why. An onion service listed while Tor is off is skipped

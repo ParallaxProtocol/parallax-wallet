@@ -7,7 +7,7 @@ import {SlhDsaSha2} from "./vendor/everleaf/SlhDsaSha2.sol";
 /// @title SLH-DSA-SHA2-128s verifier for Parallax quantum-safe accounts
 /// @notice ERC-7913 verifier for pure SLH-DSA-SHA2-128s (FIPS 205 Algorithm
 ///         24) over a 32-byte digest, with the fixed context
-///         "parallax-pq-account/v1" (PQ-ACCOUNT-SPEC.md §5.1, §7.2).
+///         "parallax-pq-account/v1" (docs/virtual-sphincsplus-spec.md §5.1, §8).
 ///         Stateless and immutable: no storage, no constructor arguments,
 ///         no owner. Every hash goes through the SHA-256 precompile (0x02).
 /// @dev The verification itself is Everleaf's pq-verifiers library

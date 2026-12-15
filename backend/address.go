@@ -212,7 +212,7 @@ func poolActivity(pending, queued map[util.Address]types.Transactions, account u
 // to it, an event it emitted, a token moved to or from it, a block it
 // mined. While the history index is still being built, the token events
 // naming it as recipient are searched for over the whole chain instead
-// (spec §6.3 step 3: short enough to search).
+// (spec §18 step 3: short enough to search).
 func (n *NodeController) addressSeen(ctx context.Context, ec *client.Client, addr util.Address) (bool, error) {
 	prl := n.Parallax()
 	if prl == nil {
@@ -265,7 +265,7 @@ func historySeen(ctx context.Context, bc *validation.BlockChain, idx *historyInd
 }
 
 // QuantumSafeAddresses reports which of addrs are quantum-safe accounts:
-// those holding a genuine account's code at the chain head (spec §7.3),
+// those holding a genuine account's code at the chain head (spec §19.1),
 // checksummed. An account not yet activated holds no code, so isn't
 // among them; nor is any without the node or the head's state (a snap
 // sync still downloading it). For a badge only: what is sent is checked

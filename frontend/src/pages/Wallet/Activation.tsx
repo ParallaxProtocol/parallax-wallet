@@ -137,7 +137,7 @@ function useActivationCost(account: WalletAccount): ActivationCost {
 
 /**
  * ActivationHero takes the place of a quantum-safe account's balance and
- * its Send and Receive until it's activated (PQ-ACCOUNT-SPEC.md §9.2):
+ * its Send and Receive until it's activated (docs/virtual-sphincsplus-spec.md §16.3):
  * what activating does, and "Activate account", which folds open in the
  * card to the activation itself; then, paid, that it's activating until
  * that's final.

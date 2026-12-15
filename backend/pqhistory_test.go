@@ -77,7 +77,7 @@ func deployCode(t *testing.T, n *berlintest.Node, runtime []byte) util.Address {
 // as paid by the account that sent it (not the factory), LAX received, a
 // payment with its fee-reserve top-up and what it cost, a batch that
 // failed in its block, and balances with what it knows of; LAX paid with
-// no event shows as other incoming (§10.2).
+// no event shows as other incoming (§19.2).
 func TestPQHistory(t *testing.T) {
 	w, n, v, rec := deployedPQ(t)
 	account := util.HexToAddress(rec.Address)
@@ -271,7 +271,7 @@ func exportRow(t *testing.T, w *Wallet, address, hash string) []string {
 
 // TestPQHistoryWrapped: an intent a front-runner runs through a contract
 // of its own still shows, with its calls from the wallet's own record of
-// what it signed (§10.2).
+// what it signed (§19.2).
 func TestPQHistoryWrapped(t *testing.T) {
 	w, n, v, rec := deployedPQ(t)
 	account := util.HexToAddress(rec.Address)
@@ -502,7 +502,7 @@ func TestPaidFromPQActivity(t *testing.T) {
 
 // fakeExecuted is runtime code that, called with anything, emits an
 // Executed(nonce, digest, true, "") as an account would: what anyone can
-// deploy to fake a payment (PQ-ACCOUNT-SPEC.md §7.3).
+// deploy to fake a payment (docs/virtual-sphincsplus-spec.md §19.1).
 func fakeExecuted(t *testing.T, nonce int64, digest [32]byte) []byte {
 	t.Helper()
 	data := mustPack(t, evExecuted.Inputs.NonIndexed(), digest, true, []byte{})

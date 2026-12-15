@@ -18,7 +18,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util/hexutil"
 )
 
-// The deployment list (spec §7.5): every (factory, verifier, scheme) the
+// The deployment list (spec §17): every (factory, verifier, scheme) the
 // wallet supports, shipped with the wallet and never taken from the
 // network. New accounts use a chain's newest usable entry; restore and
 // contact checks go through every entry. An entry is never removed, only
@@ -28,14 +28,14 @@ import (
 //go:embed deployments.json
 var embeddedDeployments []byte
 
-// Deprecation actions an entry can carry (spec §7.6).
+// Deprecation actions an entry can carry (spec §17.1, §20).
 const (
 	DeprecatedNone      = ""
 	DeprecatedRotate    = "rotate-away"      // a verifier problem: rotate to another entry's verifier
 	DeprecatedMoveFunds = "move-new-version" // an account-code problem: move to a new account
 )
 
-// Helper is a verifier helper contract (spec §7.2).
+// Helper is a verifier helper contract (spec §8).
 type Helper struct {
 	Address  util.Address `json:"address"`
 	CodeHash util.Hash    `json:"codeHash"`
@@ -211,7 +211,7 @@ func (e *Deployment) InitCode(pqKey []byte, ecdsaSigner util.Address, keyGenerat
 	return append(bytes.Clone(e.AccountCreationCode), args...), nil
 }
 
-// Predict is the factory's predict(), computed locally (spec §7.5): the
+// Predict is the factory's predict(), computed locally (spec §17.1): the
 // CREATE2 address, salt 0, of the account with these keys.
 func (e *Deployment) Predict(pqKey []byte, ecdsaSigner util.Address, keyGeneration *big.Int) (util.Address, error) {
 	init, err := e.InitCode(pqKey, ecdsaSigner, keyGeneration)
@@ -225,7 +225,7 @@ func (e *Deployment) Predict(pqKey []byte, ecdsaSigner util.Address, keyGenerati
 // and every helper must have exactly the listed code, and the factory's
 // code must carry the entry's account creation code, which is what it
 // deploys, so the addresses predicted from that code are the factory's.
-// An entry that fails isn't used (spec §7.5); code is what eth_getCode
+// An entry that fails isn't used (spec §17); code is what eth_getCode
 // returns.
 func (e *Deployment) CheckCode(code func(util.Address) ([]byte, error)) error {
 	check := func(name string, a util.Address, want util.Hash) ([]byte, error) {
@@ -258,7 +258,7 @@ func (e *Deployment) CheckCode(code func(util.Address) ([]byte, error)) error {
 
 // IsAccountCode reports whether code is a genuine PQAccount's runtime
 // code under this entry. Genuine code alone doesn't make an account
-// someone's: that takes the factory's AccountDeployed event (spec §7.3).
+// someone's: that takes the factory's AccountDeployed event (spec §19.1).
 func (e *Deployment) IsAccountCode(code []byte) bool {
 	return len(code) > 0 && crypto.Keccak256Hash(code) == e.AccountCodeHash
 }

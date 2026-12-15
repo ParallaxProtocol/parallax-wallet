@@ -44,7 +44,7 @@ func TestPQInAccountList(t *testing.T) {
 	if c.Kind != KindPQ || c.PQ == nil || c.PQ.State != PQCreated || c.SeedID != "seed-1" || c.FromSeed {
 		t.Fatalf("created: %+v", c)
 	}
-	// Its address from the start (the owner's choice over spec §9.1)
+	// Its address from the start (spec §16.6)
 	if c.Address != created.Address {
 		t.Fatalf("an account not yet activated: address %q", c.Address)
 	}

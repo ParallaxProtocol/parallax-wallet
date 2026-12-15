@@ -26,11 +26,11 @@ export type QuantumSafeLook = { done: false } | { done: true; found: number; fre
 
 /**
  * QuantumSafeFound is the quantum-safe accounts a recovery phrase made
- * (PQ-ACCOUNT-SPEC.md §6.3), looked for as its standard accounts are
+ * (docs/virtual-sphincsplus-spec.md §18), looked for as its standard accounts are
  * picked, in the same flow: nothing to choose, they come in with the
  * phrase. It only looks (a dry run), so nothing is stored until the
  * flow's last step restores them. The phrase's ERC-8499 fingerprint is
- * shown (§6.2), and why an account is watch-only. Nothing shows when the
+ * shown (§6.3), and why an account is watch-only. Nothing shows when the
  * phrase made none, or none can be on this network (none is looked for
  * then, usePQAvailable). While they can't be looked for
  * (the node stopped or syncing, or the look failed) it says so, and that

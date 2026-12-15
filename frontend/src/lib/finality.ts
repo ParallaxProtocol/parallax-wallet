@@ -6,7 +6,7 @@ import { useLang } from "../i18n";
  * How many blocks deep a transaction must be before the wallet counts it
  * final, unless the user sets another in Settings (GUIConfig.confirmations,
  * backend pq.DefaultConfirmations). One pool mines most of Parallax's
- * blocks and could replace recent ones (PQ-ACCOUNT-SPEC.md §8.7): more is
+ * blocks and could replace recent ones (docs/virtual-sphincsplus-spec.md §15): more is
  * safer, each block about 10 minutes.
  */
 export const DEFAULT_CONFIRMATIONS = 3;

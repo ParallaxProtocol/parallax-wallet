@@ -9,7 +9,7 @@ import {PQAccount} from "../src/PQAccount.sol";
 /// contract: each vector is execute calldata the wallet built and signed
 /// over its digest. The account must accept it and log that digest, which
 /// proves the contract's EIP-712 digest and ABI equal the wallet's
-/// (PQ-ACCOUNT-SPEC.md §8.2, §13.2). The rotation vectors do the same for
+/// (docs/virtual-sphincsplus-spec.md §10.2, §25 item 2). The rotation vectors do the same for
 /// Rotate: an execute whose one call is rotate, with the new keys' proof of
 /// possession signed over the wallet's Rotate digest.
 contract WalletVectorsTest is Base {

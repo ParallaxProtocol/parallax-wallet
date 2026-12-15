@@ -175,7 +175,7 @@ func schemePath(scheme string, index uint32) (wallet.DerivationPath, error) {
 // pqLegPath reports whether account index under scheme is at the path of a
 // quantum-safe account's ECDSA leg on some chain: Ledger Live's
 // m/44'/60'/n'/0/0 for n in {98, 99, 100} is m/44'/60'/A'/0/0, the leg of
-// a phrase's first quantum-safe account (spec §6.2). Used as a plain
+// a phrase's first quantum-safe account (spec §6.4). Used as a plain
 // account, its key would sign what a dApp asks, a typed-data request with
 // the leg's own signature for any intent of that account among them.
 func pqLegPath(scheme string, index uint32) bool {
@@ -196,7 +196,7 @@ func pqLegPath(scheme string, index uint32) bool {
 }
 
 // legReserved reports whether a scan leaves out the account index under
-// scheme, and a pick of it is refused (spec §10.4): at an ECDSA leg's path,
+// scheme, and a pick of it is refused (spec §6.4): at an ECDSA leg's path,
 // under a phrase whose legs are taken (ownsPQ: it owns quantum-safe
 // accounts, did, or may as far as anyone looked: legsTaken), or that
 // nothing was ever done with, so it isn't started on as a plain account
@@ -675,8 +675,8 @@ const ownerSeedWords = 24
 var ErrOwnerSeedLength = errors.New("wallet: a new quantum-safe account's recovery phrase has 24 words")
 
 // storeOwnerSeed keeps a new owner phrase for quantum-safe accounts: 24
-// words, with no plain account derived from it (spec §6.1; implementation
-// plan §5.2). The caller holds w.pq.mu and w.keyMu.
+// words, with no plain account derived from it (spec §6.1). The caller
+// holds w.pq.mu and w.keyMu.
 func (w *Wallet) storeOwnerSeed(mnemonic, passphrase, password string, confirmed bool) (string, error) {
 	if len(strings.Fields(mnemonic)) != ownerSeedWords {
 		return "", ErrOwnerSeedLength

@@ -17,7 +17,7 @@ import {
 } from "./utils/Mocks.sol";
 
 /// execute, rotate and the rest of PQAccount with a fast mock verifier
-/// (PQ-ACCOUNT-SPEC.md §7.1, §13.2). PQAccountReal.t.sol repeats the key
+/// (docs/virtual-sphincsplus-spec.md §7, §25 item 2). PQAccountReal.t.sol repeats the key
 /// paths with the real SLH-DSA verifier and real signatures.
 contract PQAccountTest is Base {
     PQAccount acct;
@@ -361,7 +361,7 @@ contract PQAccountTest is Base {
     }
 
     function test_FalseTokenStillSucceeds() public {
-        // The account can't know a token said no: history checks logs (§10.2).
+        // The account can't know a token said no: history checks logs (§19.2).
         FalseToken t = new FalseToken();
         Intent memory it = intent(oneCall(address(t), 0, abi.encodeCall(FalseToken.transfer, (address(1), 5))), 0);
         (bool ok,) = runMock(acct, it);

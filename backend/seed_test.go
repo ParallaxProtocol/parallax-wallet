@@ -479,9 +479,9 @@ func TestCreateSeedWords(t *testing.T) {
 }
 
 // TestPQLegPathsReserved: Ledger Live accounts 98 to 100 are the ECDSA legs
-// of a phrase's first quantum-safe account on each chain (spec §6.2): a
+// of a phrase's first quantum-safe account on each chain (spec §6.4): a
 // scan lists them Reserved and a pick of one is refused, unless one used
-// under a phrase that owns none (spec §10.4).
+// under a phrase that owns none (spec §6.4).
 func TestPQLegPathsReserved(t *testing.T) {
 	for _, chainID := range []uint64{pq.MainnetChainID, pq.TestnetChainID, 1337} {
 		leg, err := pq.ECDSALegPath(chainID, pq.Own, 0, 0)

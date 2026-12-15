@@ -17,7 +17,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
-// What runs while the wallet is locked (PQ-ACCOUNT-SPEC.md §10.4). The
+// What runs while the wallet is locked (docs/virtual-sphincsplus-spec.md §21). The
 // session forgets every key as the wallet locks, so the background signer
 // holds none: it sends again the gas keys' transactions already signed,
 // and the activations' and fee-reserve transfers' (from the paying
@@ -54,7 +54,7 @@ type BackgroundEvent struct {
 }
 
 // EventPaymentNotMade is the BackgroundEvent of quantum-safe payments that
-// won't be made (spec §8.7): told once, as the engine records it so.
+// won't be made (spec §15): told once, as the engine records it so.
 const EventPaymentNotMade = "paymentNotMade"
 
 // Why payments weren't made (BackgroundEvent.Reason).

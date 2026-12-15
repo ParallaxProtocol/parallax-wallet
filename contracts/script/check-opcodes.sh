@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Disassembles every deployable contract's creation and runtime code and
-# fails on any post-Berlin opcode (PQ-ACCOUNT-SPEC.md §13.5).
+# fails on any post-Berlin opcode (docs/virtual-sphincsplus-spec.md §25 item 4).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 -I script/check_opcodes.py --self-test

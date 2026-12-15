@@ -144,7 +144,7 @@ func rotateTo(t *testing.T, n *berlintest.Node, e pq.Deployment, account util.Ad
 // a rotated account at its generation; an undeployed one by its gas
 // key, and one by a token sent to its address; one whose keys were
 // changed to another phrase's, watch-only; and a received account through
-// its Rotated event. Restoring again adds nothing (§6.3).
+// its Rotated event. Restoring again adds nothing (§18).
 func TestPQRestore(t *testing.T) {
 	w, n, entries := restoreChain(t)
 	a, b := entries[0], entries[1]
@@ -284,7 +284,7 @@ func TestPQRestoreNothing(t *testing.T) {
 }
 
 // TestPQRestoreCancelsFirst: a restored account sends nothing until it has
-// cancelled anything pending and that cancel is 12 deep (§6.3).
+// cancelled anything pending and that cancel is 12 deep (§18).
 func TestPQRestoreCancelsFirst(t *testing.T) {
 	w, n, entries := restoreChain(t)
 	seed := phraseSeed(ownerPhrase)
@@ -545,7 +545,7 @@ func TestPQRestoreCancelCutOff(t *testing.T) {
 // TestPQRestoreAgainCancelsAgain (R49): an account restored, its cancel
 // final, then removed and restored once more, cancels again before it
 // sends: the cancel kept from its first restore, final and below its
-// nonce as found again, isn't this restore's (spec §6.3).
+// nonce as found again, isn't this restore's (spec §18).
 func TestPQRestoreAgainCancelsAgain(t *testing.T) {
 	w, n, entries := restoreChain(t)
 	seed := phraseSeed(ownerPhrase)

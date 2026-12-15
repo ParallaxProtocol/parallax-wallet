@@ -40,9 +40,8 @@ export const pqSteps = (t: (k: string) => string, lead: string) => [
 ];
 
 /**
- * CreateQuantumSafe makes a quantum-safe account (implementation plan
- * §4.3): how it works; a new 24-word phrase written down and four of its
- * words typed back, with no "back up later", and an optional passphrase;
+ * CreateQuantumSafe makes a quantum-safe account: how it works; a new
+ * 24-word phrase written down and four of its words typed back, with no "back up later", and an optional passphrase;
  * then the checks against the network, after which the account and its
  * phrase are stored, or nothing is. The checks need the node synced, so
  * the phrase isn't made until it is: a phrase written down for an account

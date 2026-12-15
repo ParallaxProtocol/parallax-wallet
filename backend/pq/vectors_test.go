@@ -18,7 +18,7 @@ import (
 
 // Signed intent vectors for the contracts repository: the contract must
 // accept each intent with these signatures, which proves its digest is the
-// wallet's (spec §8.2, §13.2). The PQ leg uses the contracts' mock
+// wallet's (spec §10.2, §25 item 2). The PQ leg uses the contracts' mock
 // verifier's scheme, keccak256(pqKey ‖ digest), so the vectors test the
 // encoding, not SLH-DSA. The rotations do the same for Rotate's digest
 // and rotate's calldata: each is an execute whose one call is rotate, the

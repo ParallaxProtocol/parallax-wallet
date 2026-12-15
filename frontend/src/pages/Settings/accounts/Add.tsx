@@ -57,7 +57,7 @@ export function AddAccounts({ onLeave, onDone }: { onLeave: () => void; onDone: 
           steps={steps}
           onLeave={onLeave}
         >
-          {/* Recommended from launch (implementation plan W6), where one can be made */}
+          {/* Recommended from launch, where one can be made */}
           {quantumSafe && (
             <ChoiceRow
               icon={ShieldCheck}

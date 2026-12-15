@@ -107,7 +107,7 @@ func intentMessage(in *Intent) apitypes.TypedDataMessage {
 
 // TestDigestMatchesIndependent: our digests equal the daemon's general
 // EIP-712 implementation's, on mainnet and testnet, for random intents
-// with 0–5 calls and random rotations (spec §8.2, §13.2).
+// with 0–5 calls and random rotations (spec §10.2, §25 item 2).
 func TestDigestMatchesIndependent(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))
 	for _, chain := range []*big.Int{big.NewInt(2110), big.NewInt(2111)} {
@@ -133,7 +133,7 @@ func TestDigestMatchesIndependent(t *testing.T) {
 }
 
 // TestDigestSeparation: chain, account, nonce and every field change the
-// digest; nothing signed for one context is valid in another (spec §8.3).
+// digest; nothing signed for one context is valid in another (spec §10.4).
 func TestDigestSeparation(t *testing.T) {
 	r := rand.New(rand.NewPCG(3, 4))
 	in := randIntent(r, 2)

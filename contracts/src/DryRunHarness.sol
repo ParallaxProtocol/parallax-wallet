@@ -6,7 +6,7 @@ pragma solidity 0.8.30;
 ///         at an unused address with an eth_call state override, gives it a
 ///         balance, and calls run(): it deploys the account through the real
 ///         listed factory, then runs signed execute calls on it, returning
-///         every result without reverting (PQ-ACCOUNT-SPEC.md §7.3 step 3).
+///         every result without reverting (docs/virtual-sphincsplus-spec.md §16.2 step 3).
 ///         That exercises the real creation code, constructor, digest, ABI
 ///         and both signature checks before any funds go in.
 contract DryRunHarness {

@@ -145,7 +145,7 @@ func onlyPQ(t *testing.T, w *Wallet) PQAccountView {
 }
 
 // TestPQCreate: a new user's account is made under a new 24-word phrase
-// after its checks, listed with its address, its phrase marked (§7.3).
+// after its checks, listed with its address, its phrase marked (§16.1).
 func TestPQCreate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("makes and checks SLH-DSA keys")
@@ -202,7 +202,7 @@ func TestPQCreate(t *testing.T) {
 
 // TestPQActivateFromAccount: an account activated by a payment from one of
 // the wallet's plain accounts, for an existing phrase reused after the
-// warning (§6.1, §9.2).
+// warning (§6.1, §16.3).
 func TestPQActivateFromAccount(t *testing.T) {
 	if testing.Short() {
 		t.Skip("makes and checks SLH-DSA keys")
@@ -343,8 +343,7 @@ func TestPQAdoptsDeployed(t *testing.T) {
 }
 
 // TestPQCreateFailsCleanly: an account whose checks fail leaves nothing
-// behind, neither the account nor its new phrase (implementation plan
-// §4.3).
+// behind, neither the account nor its new phrase.
 func TestPQCreateFailsCleanly(t *testing.T) {
 	if testing.Short() {
 		t.Skip("makes SLH-DSA keys")

@@ -22,7 +22,7 @@ const REFUSED_POLL_MS = 5000;
 
 /**
  * PQReview is the Send page's review of a payment from a quantum-safe
- * account, made in its own way: an intent (PQ-ACCOUNT-SPEC.md §8).
+ * account, made in its own way: an intent (docs/virtual-sphincsplus-spec.md §10).
  */
 export type PQReview = {
   from: WalletAccount;

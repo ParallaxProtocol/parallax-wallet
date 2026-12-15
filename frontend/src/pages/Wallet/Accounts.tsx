@@ -244,7 +244,7 @@ const weakCopyRead = (seedId: string) => localStorage.getItem(weakCopyKey(seedId
 
 /**
  * WeakCopyModal comes before the first Virtual SPHINCS+ account made from
- * a phrase the wallet has (PQ-ACCOUNT-SPEC.md §6.1): the account is only
+ * a phrase the wallet has (docs/virtual-sphincsplus-spec.md §6.1): the account is only
  * as safe as every copy of the phrase, wherever else it was typed or kept.
  * A new phrase (Create accounts) has no other copies: none is shown for
  * it (SeedInfo.madeHere). Read, it isn't shown again for that phrase. A

@@ -185,7 +185,7 @@ type GUIConfig struct {
 	AutoLockMinutes int `json:"autoLockMinutes"`
 
 	// Confirmations is how many blocks deep a transaction must be before
-	// the wallet counts it final (PQ-ACCOUNT-SPEC.md §8.7): a quantum-safe
+	// the wallet counts it final (docs/virtual-sphincsplus-spec.md §15): a quantum-safe
 	// account's payments, cancels, activation and expiry, a restored
 	// account's wait on its cancel, and how History labels a row until
 	// then. It's the user's: pq.MinConfirmations to pq.MaxConfirmations
@@ -212,7 +212,7 @@ type GUIConfig struct {
 
 	// PQRelayers are the relay services quantum-safe accounts' payments
 	// go through when the account's gas key can't send them
-	// (PQ-ACCOUNT-SPEC.md §8.5), tried in order, at most 8; https, or
+	// (docs/virtual-sphincsplus-spec.md §12.2), tried in order, at most 8; https, or
 	// http to an onion service or to this computer. Each is reached over
 	// Tor when Tor is on, an onion service only then
 	PQRelayers []string `json:"pqRelayers"`
@@ -438,7 +438,7 @@ type HistoryTx struct {
 	// inside the account's call (historyPaid)
 	Paid []HistoryReceived `json:"paid,omitempty"`
 	// PQ is what a quantum-safe account's events say of the transaction
-	// (PQ-ACCOUNT-SPEC.md §10.2): set when the account emitted any
+	// (docs/virtual-sphincsplus-spec.md §19.2): set when the account emitted any
 	PQ *HistoryPQ `json:"pq,omitempty"`
 }
 

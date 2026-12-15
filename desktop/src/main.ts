@@ -115,7 +115,7 @@ let mainWindow: BrowserWindow | null = null;
 let quitting = false;
 
 /**
- * Background (tray) mode (PQ-ACCOUNT-SPEC.md §10.4, D18): with it on,
+ * Background (tray) mode: with it on,
  * closing the window hides it and leaves the app in the tray, so the node
  * stays in sync and the backend keeps sending quantum-safe payments that
  * wait for a block (it signs nothing new while the wallet is locked);

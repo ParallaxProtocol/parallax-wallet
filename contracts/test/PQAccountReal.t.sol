@@ -10,7 +10,7 @@ import {Recorder} from "./utils/Mocks.sol";
 
 /// The account with the real SLH-DSA verifier and real signatures (circl,
 /// through tools/bin/pqsign): deployment, spending, rotation and the
-/// wallet's dry runs (PQ-ACCOUNT-SPEC.md §7.1, §7.3, §13.2).
+/// wallet's dry runs (docs/virtual-sphincsplus-spec.md §7, §16.2, §25 item 2).
 contract PQAccountRealTest is Base {
     bytes seed = hex"1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111aa";
     bytes seed2 = hex"2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222bb";
@@ -90,7 +90,7 @@ contract PQAccountRealTest is Base {
         assertTrue(ok);
     }
 
-    /// §7.3 step 3: placed by state override, the harness deploys through
+    /// §16.2 step 3: placed by state override, the harness deploys through
     /// the real factory and runs two harmless signed intents: a cancel at
     /// nonce 0 and 0 LAX to the gas key at nonce 1, both paying the gas key.
     function test_PreDeploymentDryRun() public {
@@ -125,7 +125,7 @@ contract PQAccountRealTest is Base {
         assertEq(bytes4(r[0].ret), PQAccount.BadEcdsaSig.selector);
     }
 
-    /// §7.3 step 4: after deployment, the nonce slot overridden to 2^255
+    /// §16.2 step 4: after deployment, the nonce slot overridden to 2^255
     /// lets real signatures be checked without ever being executable.
     function test_PostDeploymentCheck() public {
         uint256 hugeNonce = 2 ** 255;

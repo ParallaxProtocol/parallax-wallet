@@ -20,7 +20,7 @@ import (
 )
 
 // What a transaction's events say of an account, beyond its sender and
-// recipient (PQ-ACCOUNT-SPEC.md §10.2): the token transfers to or from it,
+// recipient (docs/virtual-sphincsplus-spec.md §19.2): the token transfers to or from it,
 // and, for a quantum-safe account, the intents it ran and the LAX it
 // received. Its own events say it; the transaction's input is read only
 // when it calls the account's execute directly, since a miner or a
@@ -104,7 +104,7 @@ func historyTokens(logs []*types.Log, addr util.Address) []HistoryToken {
 }
 
 // screenTokens keeps of an item's token transfers what the account can
-// trust to be its own (spec §10.2: a token's events are the token's word
+// trust to be its own (spec §19.2: a token's events are the token's word
 // only). Any contract can emit a Transfer naming any address, so: a
 // transfer of nothing is dropped (address poisoning puts a look-alike
 // address in the history with one); one out of the account in a
@@ -276,7 +276,7 @@ func ranIntent(p *HistoryPQ) bool {
 // in tx, and the account: tx is execute on the account itself (as its fee
 // reserve and relay services submit it, checkRelayedTx), the account is a
 // genuine one by accounts (its code is a listed account's,
-// PQ-ACCOUNT-SPEC.md §7.3, since any contract can emit an Executed), and
+// docs/virtual-sphincsplus-spec.md §19.1, since any contract can emit an Executed), and
 // its Executed says the batch ran for exactly that intent: its nonce and
 // digest. A submission that wraps the call in another contract's isn't
 // read: its payees go unlisted. It reads one account per transaction, the
@@ -342,7 +342,7 @@ func historyCalls(calls []pq.Call) []HistoryCall {
 
 // markRefused flags the token transfers of a batch that ran whose token
 // emitted no matching Transfer: some return false instead of reverting,
-// and the account takes any call that doesn't revert as done (§10.2). An
+// and the account takes any call that doesn't revert as done (§19.2). An
 // ERC-721's transferFrom matches its Transfer by token id; an ERC-20's may
 // move less than asked (a token that takes a fee on transfers) and still
 // made it. It runs again once the wallet has filled in calls from its own
@@ -502,7 +502,7 @@ func (q *histQuery) keepItem(it HistoryTx) bool {
 }
 
 // pqAccountCodes are the runtime code hashes of the genuine quantum-safe
-// accounts on a chain (PQ-ACCOUNT-SPEC.md §7.3, §7.5): its entries' in
+// accounts on a chain (docs/virtual-sphincsplus-spec.md §17, §19.1): its entries' in
 // the deployment list l, or by default the list the wallet ships and, on
 // the development chain, that chain's own (pq.DevDeployments). Every
 // account's state is in its storage, so its runtime code is the same for
