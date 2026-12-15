@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+pragma solidity 0.8.30;
+
+import {Script} from "forge-std/Script.sol";
+import {PQAccount} from "../src/PQAccount.sol";
+import {PQAccountFactory} from "../src/PQAccountFactory.sol";
+import {SlhDsaSha2_128sVerifier} from "../src/SlhDsaSha2_128sVerifier.sol";
+
+/// Deploys the verifier and the factory, and writes the deployment-list
+/// entry (PQ-ACCOUNT-SPEC.md §7.5) to deployments/<chainId>.json: what the
+/// wallet and relayers pin, and check against the chain before use.
+///
+///   forge script script/Deploy.s.sol --rpc-url <url> --broadcast --private-key <key>
+contract Deploy is Script {
+    function run() external returns (address verifier, address factory) {
+        vm.startBroadcast();
+        verifier = address(new SlhDsaSha2_128sVerifier());
+        factory = address(new PQAccountFactory());
+        vm.stopBroadcast();
+        writeEntry(verifier, factory);
+    }
+
+    function writeEntry(address verifier, address factory) public {
+        string memory k = "entry";
+        vm.serializeUint(k, "chainId", block.chainid);
+        vm.serializeAddress(k, "factory", factory);
+        vm.serializeBytes32(k, "factoryCodeHash", factory.codehash);
+        vm.serializeAddress(k, "verifier", verifier);
+        vm.serializeBytes32(k, "verifierCodeHash", verifier.codehash);
+        vm.serializeAddress(k, "helpers", new address[](0));
+        vm.serializeBytes32(k, "accountCodeHash", keccak256(type(PQAccount).runtimeCode));
+        vm.serializeBytes(k, "accountCreationCode", type(PQAccount).creationCode);
+        vm.serializeString(k, "keyType", "SLH-DSA-SHA2-128s");
+        vm.serializeUint(k, "verifyGasBound", SlhDsaSha2_128sVerifier(verifier).VERIFY_GAS_BOUND());
+        string memory out = vm.serializeString(k, "deprecated", "");
+        vm.writeJson(out, string.concat("deployments/", vm.toString(block.chainid), ".json"));
+    }
+}
