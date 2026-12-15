@@ -692,8 +692,11 @@ paths. The worst case is therefore well above the average.
 `VERIFY_GAS_BOUND` is measured by a test harness that forces worst-case
 chain lengths. Every implementation takes it from the deployment list (§17)
 when computing `G` (§11.2). An optimised Yul verifier targeting ≤ 600k
-average and ≤ 1.1M worst case is planned; it would be a new verifier and a
-new deployment-list entry, reached by rotation.
+average and ≤ 1.1M worst case is planned. It replaces this verifier before
+the first release that includes these accounts, so no account is ever
+created with the current one. It is held to the same NIST, circl and
+malformed-input checks, and its own `VERIFY_GAS_BOUND` replaces the one
+above.
 
 ## 9. The factory
 

@@ -4,14 +4,19 @@ pragma solidity 0.8.30;
 import {Base} from "./utils/Base.sol";
 import {SlhDsaSha2} from "../src/vendor/everleaf/SlhDsaSha2.sol";
 
-/// Exposes the library's general pure-mode verification for NIST's vectors.
-contract LibHarness {
-    function verifyPure(bytes32 pk, bytes calldata m, bytes calldata ctx, bytes calldata sig)
-        external
-        view
-        returns (bool)
-    {
-        return SlhDsaSha2.verify(SlhDsaSha2.sha2_128s(), pk, m, ctx, sig);
+/// slh_verify_internal (FIPS 205 Algorithm 20) over any M', SLH-DSA-SHA2-128s.
+/// The deployed verifier fixes M' to the account's context and a 32-byte
+/// digest, so NIST's vectors can only reach the code under it through this.
+/// Any implementation of that code (the vendored library now, an optimised
+/// one later) exposes it here and runs the same vectors.
+interface ISlhDsaInternal {
+    function verifyInternal(bytes32 pk, bytes calldata mPrime, bytes calldata sig) external view returns (bool);
+}
+
+/// The vendored Everleaf library, the code under SlhDsaSha2_128sVerifier.
+contract EverleafInternal is ISlhDsaInternal {
+    function verifyInternal(bytes32 pk, bytes calldata mPrime, bytes calldata sig) external view returns (bool) {
+        return SlhDsaSha2.verifyInternal(SlhDsaSha2.sha2_128s(), pk, mPrime, sig);
     }
 }
 
@@ -43,25 +48,60 @@ contract VerifierTest is Base {
         );
     }
 
-    /// NIST ACVP sigVer, SLH-DSA-SHA2-128s pure with contexts (tgId 19).
-    function test_ACVPSigVer() public {
-        LibHarness h = new LibHarness();
-        string memory json = vm.readFile("test/vectors/acvp-sigver-sha2-128s.json");
-        uint256 n = vm.parseJsonUint(json, ".count");
-        assertGt(n, 0);
-        uint256 passed;
+    string constant ACVP = "../backend/pq/testdata/acvp-sha2-128s.json.gz";
+
+    /// Every SLH-DSA-SHA2-128s vector NIST's ACVP has without a pre-hash:
+    /// sigVer (tgId 19 external, 31 internal; valid and invalid) and the
+    /// signatures sigGen produced (tgId 19 and 31 deterministic, 55 and 67
+    /// randomised; all valid), run through Algorithm 20. An external
+    /// vector's M' is built here as Algorithm 24 does (0x00 || |ctx| || ctx || M);
+    /// an internal one's message is M' itself.
+    function test_ACVP() public {
+        _runACVP(new EverleafInternal());
+    }
+
+    function _runACVP(ISlhDsaInternal impl) internal {
+        uint256 n = abi.decode(_acvp("count"), (uint256));
+        // 2 sigVer groups of 14 and 4 sigGen groups of 7: any other count
+        // means the file or the script lost or gained some.
+        assertEq(n, 56, "ACVP vector count");
+        uint256 valid;
+        uint256 internalCount;
         for (uint256 i; i < n; ++i) {
-            string memory p = string.concat(".tests[", vm.toString(i), "]");
-            bytes32 pk = vm.parseJsonBytes32(json, string.concat(p, ".pk"));
-            bytes memory m = vm.parseJsonBytes(json, string.concat(p, ".message"));
-            bytes memory ctx = vm.parseJsonBytes(json, string.concat(p, ".context"));
-            bytes memory sig = vm.parseJsonBytes(json, string.concat(p, ".signature"));
-            bool want = vm.parseJsonBool(json, string.concat(p, ".testPassed"));
-            assertEq(h.verifyPure(pk, m, ctx, sig), want, string.concat("tc ", vm.toString(i)));
-            if (want) passed++;
+            (
+                uint256 tcId,
+                uint256 tgId,
+                bool internalIf,
+                bytes32 pk,
+                bytes memory ctx,
+                bytes memory m,
+                bytes memory sig,
+                bool want
+            ) = abi.decode(_acvp(vm.toString(i)), (uint256, uint256, bool, bytes32, bytes, bytes, bytes, bool));
+            bytes memory mPrime = internalIf ? m : abi.encodePacked(uint8(0), uint8(ctx.length), ctx, m);
+            assertLe(ctx.length, 255);
+            assertEq(
+                impl.verifyInternal(pk, mPrime, sig),
+                want,
+                string.concat("tgId ", vm.toString(tgId), " tcId ", vm.toString(tcId))
+            );
+            if (want) valid++;
+            if (internalIf) internalCount++;
         }
-        assertGt(passed, 0);
-        assertLt(passed, n);
+        // 2 + 2 valid sigVer cases, 28 sigGen signatures.
+        assertEq(valid, 32, "valid vectors");
+        assertEq(internalCount, 28, "internal-interface vectors");
+    }
+
+    /// One answer of script/acvp_vector.py: "count", or a vector's index.
+    function _acvp(string memory arg) internal returns (bytes memory) {
+        string[] memory cmd = new string[](5);
+        cmd[0] = "python3";
+        cmd[1] = "-I";
+        cmd[2] = "script/acvp_vector.py";
+        cmd[3] = ACVP;
+        cmd[4] = arg;
+        return vm.ffi(cmd);
     }
 
     /// circl's signatures with the account's context verify; anything else

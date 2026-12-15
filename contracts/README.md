@@ -25,7 +25,8 @@ unmodified in `src/vendor/everleaf` (commit in `COMMIT`).
 
 ## Build and test
 
-Needs Foundry 1.2.3 and Go 1.27 (for the test signer).
+Needs Foundry 1.2.3, Go 1.27 (for the test signer) and Python 3 (for the
+NIST vectors).
 
 ```sh
 make test      # builds tools/bin/pqsign, runs forge test
@@ -35,7 +36,10 @@ make test-ci   # CI: more fuzzing, opcode gate, worst-case verifier check
 The tests sign with real SLH-DSA through `tools/pqsign` (circl, via
 `vm.ffi`), independently of the wallet's signer, and check the wallet's own
 signed calldata (`../backend/pq/testdata/eip712-vectors.json`, generated
-by `backend/pq`).
+by `backend/pq`). The SLH-DSA code under the verifier runs every NIST ACVP
+SHA2-128s vector without a pre-hash, sigVer and sigGen, from the wallet's
+copy (`../backend/pq/testdata/acvp-sha2-128s.json.gz`, served by
+`script/acvp_vector.py`).
 
 ## Measured (Berlin, solc 0.8.30, via-IR)
 

@@ -3,8 +3,7 @@ dist
 node_modules
 package-lock.json
 
-# Foundry: build output, forge-std, test vectors kept byte for byte
+# Foundry: build output, forge-std
 contracts/out
 contracts/cache
 contracts/lib
-contracts/test/vectors
