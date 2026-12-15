@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ParallaxProtocol/parallax/v2/kernel/chainparams"
 	"github.com/ParallaxProtocol/parallax/v2/node"
 	"github.com/ParallaxProtocol/parallax/v2/node/fullnode/downloader"
 	"github.com/ParallaxProtocol/parallax/v2/node/nodeconfig"
@@ -152,7 +153,9 @@ func applyDevChain(nodeCfg *node.Config, prlCfg *nodeconfig.Config) {
 	prlCfg.SyncMode = downloader.FullSync
 	prlCfg.ParallaxDiscoveryURLs = nil
 	prlCfg.SnapDiscoveryURLs = nil
-	prlCfg.Miner.GasPrice = big.NewInt(1)
+	// Mainnet's minimum, not --dev's 1 wei: it is also the price the fee
+	// oracle suggests while blocks aren't full, so fees read as they will
+	prlCfg.Miner.GasPrice = big.NewInt(chainparams.GWei)
 }
 
 // prepareDevChain readies a created stack for the development chain, as
