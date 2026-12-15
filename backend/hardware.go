@@ -114,6 +114,10 @@ type hardwareWalletMeta struct {
 // ErrUnknownHardwareWallet: no hardware wallet of that ID in the wallet.
 var ErrUnknownHardwareWallet = errors.New("hardware: no such hardware wallet in this wallet")
 
+// ErrUSBSetupCancelled is the user closing the system's password prompt
+// while the USB access setup runs (Linux only; it has a code everywhere).
+var ErrUSBSetupCancelled = errors.New("hardware: the USB access setup was cancelled")
+
 // hardwareRef is where a hardware wallet account is: on which kind of
 // device, and its derivation path there.
 type hardwareRef struct {

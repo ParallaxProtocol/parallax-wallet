@@ -31,9 +31,6 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="1209", ATTR{idProduct}=="53c1", MODE="0660", 
 KERNEL=="hidraw*", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="53c1", MODE="0660", TAG+="uaccess", TAG+="udev-acl"
 `
 
-// ErrUSBSetupCancelled is the user closing the system's password prompt.
-var ErrUSBSetupCancelled = errors.New("hardware: the USB access setup was cancelled")
-
 // usbSetupNeeded reports whether the app's udev rules aren't installed as
 // they are now.
 func usbSetupNeeded() bool {
