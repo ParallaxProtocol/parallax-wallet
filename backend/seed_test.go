@@ -535,7 +535,7 @@ func TestPQLegPathsReserved(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Once the phrase owns quantum-safe accounts, even a used one is kept
-	w.pq.owners.Store(&map[string]bool{acc.SeedID: true})
+	w.pq.legOwners.Store(&map[string]bool{acc.SeedID: true})
 	found, err := w.ScanWalletSeed(acc.SeedID, testPassword, SchemeLedgerLive, 98, 4)
 	if err != nil {
 		t.Fatal(err)

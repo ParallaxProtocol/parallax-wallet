@@ -90,7 +90,17 @@ func pqWallet(t *testing.T) (*Wallet, *berlintest.Node) {
 	w.node = &NodeController{cfg: &ConfigStore{cfg: defaultGUIConfig(), path: filepath.Join(t.TempDir(), "gui.json")}, stack: n.Stack, parallax: n.Prl, history: idx}
 	w.ready = func() error { return nil }
 	w.SetPQDeployments(&pq.DeploymentList{Version: 1, Entries: []pq.Deployment{pqTestEntry(t)}})
+	indexChecks(w, idx)
 	return w, n
+}
+
+// indexChecks has the history index check quantum-safe accounts against
+// the deployment list the test gave the wallet, as it checks them against
+// the shipped one the wallet uses outside tests: what the index writes on
+// an account's word alone (blockUses) needs it to know the account
+// genuine. The index isn't running yet.
+func indexChecks(w *Wallet, idx *historyIndex) {
+	idx.codes = w.node.accountCodes(idx.bc)
 }
 
 // fund pays to from the test funder, in a block.
@@ -167,6 +177,18 @@ func TestPQCreate(t *testing.T) {
 	if !slices.ContainsFunc(w.Info().Seeds, func(s SeedInfo) bool { return s.ID == view.SeedID && s.QuantumSafe }) {
 		t.Fatal("the owner phrase isn't marked")
 	}
+	// Made here, so the weakest-copy warning isn't shown for it (§6.1); a
+	// standard phrase, which may be typed into other wallets, isn't so marked
+	if !slices.ContainsFunc(w.Info().Seeds, func(s SeedInfo) bool { return s.ID == view.SeedID && s.MadeHere }) {
+		t.Fatal("the new owner phrase isn't marked made here")
+	}
+	standard, err := w.CreateSeed("Standard", testPassword, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(w.Info().Seeds, func(s SeedInfo) bool { return s.ID == standard.SeedID && s.MadeHere }) {
+		t.Fatal("a standard phrase is marked made here")
+	}
 
 	// Its activation starts at what it's suggested to bring in: 0.01 LAX at least
 	need, err := w.PQActivationNeeded(view.ID)
@@ -205,7 +227,7 @@ func TestPQActivateFromAccount(t *testing.T) {
 	if view.Index != 0 {
 		t.Fatalf("index %d", view.Index)
 	}
-	if _, err := w.PQActivateFrom(view.ID, acc.Address, lax(1, 1000).String(), testPassword); !errors.Is(err, ErrPQActivation) {
+	if _, err := w.PQActivateFrom(view.ID, acc.Address, lax(1, 1000).String(), "", testPassword); !errors.Is(err, ErrPQActivation) {
 		t.Fatalf("0.001 LAX: %v", err)
 	}
 	// Its review's quote: the least, the fee and the reserve, and the total they make
@@ -224,7 +246,7 @@ func TestPQActivateFromAccount(t *testing.T) {
 	if low, err := w.PQActivationQuote(view.ID, acc.Address, lax(1, 1000).String()); err != nil || low.Sufficient {
 		t.Fatalf("0.001 LAX quoted as enough: %+v, %v", low, err)
 	}
-	sent, err := w.PQActivateFrom(view.ID, acc.Address, lax(2, 100).String(), testPassword)
+	sent, err := w.PQActivateFrom(view.ID, acc.Address, lax(2, 100).String(), "", testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +254,7 @@ func TestPQActivateFromAccount(t *testing.T) {
 	if len(rs) != 2 || rs[0].TxHash.Hex() != sent.Hash {
 		t.Fatalf("mined %d transactions", len(rs))
 	}
-	if _, err := w.PQActivateFrom(view.ID, acc.Address, lax(2, 100).String(), testPassword); err == nil {
+	if _, err := w.PQActivateFrom(view.ID, acc.Address, lax(2, 100).String(), "", testPassword); err == nil {
 		t.Fatal("activated twice")
 	}
 	if _, err := w.PQActivationQuote(view.ID, acc.Address, lax(2, 100).String()); err == nil {
@@ -300,7 +322,7 @@ func TestPQAdoptsDeployed(t *testing.T) {
 	rotateTo(t, n, entry, account, 0, keysOf(t, seed, pq.Own, 0, 0), keysOf(t, seed, pq.Own, 0, 1), 1)
 
 	before := balanceOf(t, n, acc.Address)
-	if _, err := w.PQActivateFrom(view.ID, acc.Address, lax(2, 100).String(), testPassword); !errors.Is(err, ErrPQAlreadyActive) {
+	if _, err := w.PQActivateFrom(view.ID, acc.Address, lax(2, 100).String(), "", testPassword); !errors.Is(err, ErrPQAlreadyActive) {
 		t.Fatalf("activating a deployed account: %v, want ErrPQAlreadyActive", err)
 	}
 	if len(n.Prl.TxPool().Pending(false)) != 0 || balanceOf(t, n, acc.Address).Cmp(before) != 0 {
@@ -333,8 +355,8 @@ func TestPQCreateFailsCleanly(t *testing.T) {
 	w.SetPQDeployments(&pq.DeploymentList{Version: 1, Entries: []pq.Deployment{bad}})
 	seeds := len(w.Info().Seeds)
 	words, _ := w.PQNewWords()
-	if _, err := w.PQCreate(PQCreateRequest{Words: strings.Join(words, " ")}, testPassword); !errors.Is(err, pq.ErrCodeMismatch) {
-		t.Fatalf("a listed verifier that isn't on chain: %v", err)
+	if _, err := w.PQCreate(PQCreateRequest{Words: strings.Join(words, " ")}, testPassword); !errors.Is(err, pq.ErrCodeMismatch) || ErrorCode(err) != "pq.err.codeMismatch" {
+		t.Fatalf("a listed verifier that isn't on chain: %v (%s)", err, ErrorCode(err))
 	}
 	// A verifier that's on chain but refuses: the liveness check stops it
 	wrong := pqTestEntry(t)

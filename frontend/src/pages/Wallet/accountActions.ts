@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, saveBackup, SeedPick, SeedScheme, walletError } from "../../lib/api";
+import { api, saveBackup, SeedPick, SeedScheme, walletError, type WalletAccount } from "../../lib/api";
 import { useNode } from "../../lib/live";
 import type { Found } from "./PhraseImport";
 import { accountLabel, useWallet } from "../../lib/wallet";
@@ -11,6 +11,9 @@ import { MIN_PASSWORD } from "./common";
  * that is not itself a component, kept apart from them so their files hold
  * components alone, as Fast Refresh needs to update them in place.
  */
+
+/** canPay reports whether an account can pay an activation, or a fee reserve's funding: a standard one whose key is here. */
+export const canPay = (a: WalletAccount) => a.kind === "standard" && !a.watchOnly && !a.hardware;
 
 /** useBusy runs one action at a time, keeping its error in the user's language. */
 export function useBusy() {

@@ -210,5 +210,9 @@ contextBridge.exposeInMainWorld("parallax", {
   setTray(cfg: { keep: boolean; open: string; quit: string; tip: string }) {
     ipcRenderer.send("tray:set", cfg);
   },
+  /** Whether the desktop shows tray icons: without, background mode can't hide the window. */
+  trayAvailable(): Promise<boolean> {
+    return ipcRenderer.invoke("tray:available");
+  },
   platform: process.platform,
 });

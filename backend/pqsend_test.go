@@ -5,6 +5,7 @@ package backend
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"encoding/hex"
 	"errors"
 	"math/big"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ParallaxProtocol/parallax-wallet/backend/berlintest"
+	"github.com/ParallaxProtocol/parallax-wallet/backend/internal/pqfault"
 	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 	"github.com/ParallaxProtocol/parallax-wallet/backend/pq/slhref"
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
@@ -44,7 +46,7 @@ func deployedPQ(t *testing.T) (*Wallet, *berlintest.Node, PQAccountView, pqAccou
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.PQActivateFrom(view.ID, acc.Address, lax(5, 1).String(), testPassword); err != nil {
+	if _, err := w.PQActivateFrom(view.ID, acc.Address, lax(5, 1).String(), "", testPassword); err != nil {
 		t.Fatal(err)
 	}
 	minePool(t, n)
@@ -101,12 +103,12 @@ func TestPQSendThroughGasKey(t *testing.T) {
 	} else if q2, _ := w.PQQuote(v.ID, bob.Hex(), lax(1000, 1).String()); q2.Sufficient {
 		t.Fatal("1000 LAX quoted as affordable")
 	}
-	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1000, 1).String(), testPassword); !errors.Is(err, ErrPQNoFunds) {
+	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1000, 1).String(), "", testPassword); !errors.Is(err, ErrPQNoFunds) {
 		t.Fatalf("more than the balance: %v", err)
 	}
 
 	floatBefore := balanceOf(t, n, rec.GasKey)
-	res, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword)
+	res, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword)
 	if err != nil || res.Queued || res.Nonce != 0 {
 		t.Fatalf("PQSend = %+v, %v", res, err)
 	}
@@ -148,11 +150,11 @@ func TestPQSendThroughGasKey(t *testing.T) {
 // together in the next intent; a queued one can be taken out (§8.8).
 func TestPQQueueMergesAndUnqueues(t *testing.T) {
 	w, n, v, _ := deployedPQ(t)
-	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword); err != nil {
+	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword); err != nil {
 		t.Fatal(err)
 	}
 	for _, to := range []util.Address{carol, dave} {
-		res, err := w.PQSend(v.ID, to.Hex(), lax(2, 10).String(), testPassword)
+		res, err := w.PQSend(v.ID, to.Hex(), lax(2, 10).String(), "", testPassword)
 		if err != nil || !res.Queued {
 			t.Fatalf("while one waits: %+v, %v", res, err)
 		}
@@ -192,11 +194,11 @@ func TestPQQueueMergesAndUnqueues(t *testing.T) {
 // is final (§8.6, §8.7, §8.9).
 func TestPQCancel(t *testing.T) {
 	w, n, v, _ := deployedPQ(t)
-	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword)
+	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := w.PQCancel(v.ID, sent.Nonce, testPassword)
+	c, err := w.PQCancel(v.ID, sent.Nonce, "", testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +210,7 @@ func TestPQCancel(t *testing.T) {
 		t.Fatal("not shown as cancelling")
 	}
 	// Held back until the cancel is final
-	if res, err := w.PQSend(v.ID, carol.Hex(), lax(1, 10).String(), testPassword); err != nil || !res.Queued {
+	if res, err := w.PQSend(v.ID, carol.Hex(), lax(1, 10).String(), "", testPassword); err != nil || !res.Queued {
 		t.Fatalf("a send after a cancel: %+v, %v", res, err)
 	}
 	minePool(t, n)
@@ -247,7 +249,7 @@ func TestPQCancel(t *testing.T) {
 // the same nonce and a higher price, never above what it was signed for.
 func TestPQSpeedUp(t *testing.T) {
 	w, n, v, _ := deployedPQ(t)
-	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword)
+	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,12 +287,116 @@ func TestPQSpeedUp(t *testing.T) {
 	}
 }
 
+// TestPQSpeedUpAfterFaultLatch (R54): once a signing fault latched, a
+// speed-up of a gas-key payment signs no new transaction with the gas key,
+// though it reuses the intent signed before: refused as signing is
+// (pq.err.signingFault), the pool as it was.
+func TestPQSpeedUpAfterFaultLatch(t *testing.T) {
+	w, n, v, _ := deployedPQ(t)
+	t.Cleanup(pqfault.Reset)
+	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := poolTxs(n)
+	if len(before) != 1 || before[0].Hash().Hex() != sent.Hash {
+		t.Fatalf("pool %v", before)
+	}
+	if err := pq.ReportFault(); !errors.Is(err, pq.ErrSigningFault) {
+		t.Fatal(err)
+	}
+	_, err = w.PQSpeedUp(v.ID, sent.Nonce, testPassword)
+	if !errors.Is(err, pq.ErrFaultLatched) || ErrorCode(err) != "pq.err.signingFault" {
+		t.Fatalf("speed-up after the latch: %v (%s)", err, ErrorCode(err))
+	}
+	if after := poolTxs(n); len(after) != 1 || after[0].Hash() != before[0].Hash() {
+		t.Fatal("a new gas-key transaction after the latch")
+	}
+	if in, _ := intentsOf(t, w, v.ID); len(in) != 1 || in[0].TxHash != sent.Hash {
+		t.Fatalf("intents after the latch: %+v", in)
+	}
+}
+
+// TestPQSendAfterFaultLatch (R82): once a signing fault latched, a payment
+// asked for while another waits isn't queued (it would wait for a signing
+// that can't come), nor is a cancel or a speed-up tried: each is refused
+// as signing is (pq.err.signingFault), and nothing changes.
+func TestPQSendAfterFaultLatch(t *testing.T) {
+	w, n, v, _ := deployedPQ(t)
+	t.Cleanup(pqfault.Reset)
+	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pq.ReportFault(); !errors.Is(err, pq.ErrSigningFault) {
+		t.Fatal(err)
+	}
+	_, err = w.PQSend(v.ID, carol.Hex(), lax(1, 10).String(), "", testPassword)
+	isErr(t, "queued after the latch", err, pq.ErrFaultLatched, "pq.err.signingFault")
+	_, err = w.PQCancel(v.ID, sent.Nonce, "", testPassword)
+	isErr(t, "cancelled after the latch", err, pq.ErrFaultLatched, "pq.err.signingFault")
+	_, err = w.PQSpeedUp(v.ID, sent.Nonce, testPassword)
+	isErr(t, "sped up after the latch", err, pq.ErrFaultLatched, "pq.err.signingFault")
+	if in, q := intentsOf(t, w, v.ID); len(in) != 1 || in[0].TxHash != sent.Hash || in[0].Cancelling || len(q) != 0 {
+		t.Fatalf("intents %+v, queue %+v", in, q)
+	}
+	if pool := poolTxs(n); len(pool) != 1 || pool[0].Hash().Hex() != sent.Hash {
+		t.Fatalf("pool %v", pool)
+	}
+}
+
+// TestPQGasKeySignatureChecked (R81): the fee reserve's transaction is
+// signed twice and recovered to the gas key: two signatures that differ,
+// or one that isn't the gas key's, is a fault: it latches, nothing is
+// kept or sent, and the payment is refused as signing is.
+func TestPQGasKeySignatureChecked(t *testing.T) {
+	w, n, v, _ := deployedPQ(t)
+	t.Cleanup(pqfault.Reset)
+	t.Cleanup(func() { gasKeySign = types.SignTx })
+	other, _ := crypto.ToECDSA(crypto.Keccak256([]byte("not the gas key")))
+	for _, tc := range []struct {
+		name string
+		sign func(calls int, tx *types.Transaction, s types.Signer, k *ecdsa.PrivateKey) (*types.Transaction, error)
+	}{
+		{"the second differs", func(calls int, tx *types.Transaction, s types.Signer, k *ecdsa.PrivateKey) (*types.Transaction, error) {
+			if calls == 2 {
+				k = other
+			}
+			return types.SignTx(tx, s, k)
+		}},
+		{"another key's", func(_ int, tx *types.Transaction, s types.Signer, _ *ecdsa.PrivateKey) (*types.Transaction, error) {
+			return types.SignTx(tx, s, other)
+		}},
+	} {
+		pqfault.Reset()
+		calls := 0
+		gasKeySign = func(tx *types.Transaction, s types.Signer, k *ecdsa.PrivateKey) (*types.Transaction, error) {
+			calls++
+			return tc.sign(calls, tx, s, k)
+		}
+		_, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword)
+		isErr(t, tc.name, err, pq.ErrSigningFault, "pq.err.signingFault")
+		if !pq.FaultLatched() {
+			t.Fatalf("%s: not latched", tc.name)
+		}
+		if in, q := intentsOf(t, w, v.ID); len(in) != 0 || len(q) != 0 || len(poolTxs(n)) != 0 {
+			t.Fatalf("%s: kept or sent: %+v %+v", tc.name, in, q)
+		}
+	}
+	// Signed right, it goes
+	pqfault.Reset()
+	gasKeySign = types.SignTx
+	if res, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword); err != nil || res.Hash == "" {
+		t.Fatalf("signed right: %+v, %v", res, err)
+	}
+}
+
 // TestPQReorg: a reorganisation that takes a payment's block away puts it
 // back to waiting, flagged, and it is mined again (§8.7).
 func TestPQReorg(t *testing.T) {
 	w, n, v, _ := deployedPQ(t)
 	parent := n.Head()
-	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword); err != nil {
+	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword); err != nil {
 		t.Fatal(err)
 	}
 	minePool(t, n)
@@ -334,7 +440,7 @@ func TestPQReorg(t *testing.T) {
 // time past, 12 deep, is past its deadline; it can't run after (§8.7).
 func TestPQExpiry(t *testing.T) {
 	w, n, v, _ := deployedPQ(t)
-	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword); err != nil {
+	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword); err != nil {
 		t.Fatal(err)
 	}
 	deadline := n.Head().Time() + uint64(pq.DeadlinePinned.Seconds())
@@ -369,6 +475,113 @@ func TestPQExpiry(t *testing.T) {
 	}
 }
 
+// TestPQSendAfterExpiry: an expired payment's nonce was never used, so
+// the next payment is signed at it, in a record of its own beside the
+// expired one, which stays as it ended; the new one is followed, sped up,
+// cancelled and mined as any other. Before, the expired record refused it,
+// and the account could never send again.
+func TestPQSendAfterExpiry(t *testing.T) {
+	w, n, v, _ := deployedPQ(t)
+	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword); err != nil {
+		t.Fatal(err)
+	}
+	deadline := n.Head().Time() + uint64(pq.DeadlinePinned.Seconds())
+	for i := range 3 {
+		if _, _, err := n.Build(berlintest.Block{Time: deadline + 600*uint64(i+1)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n.MineEmpty(18)
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if in, _ := intentsOf(t, w, v.ID); len(in) != 1 || in[0].State != IntentExpired || in[0].Nonce != 0 {
+		t.Fatalf("not expired: %+v", in)
+	}
+	minePool(t, n) // the expired transaction, reverting if anything
+
+	// The next payment: at the same, unused, nonce
+	sent, err := w.PQSend(v.ID, bob.Hex(), lax(2, 10).String(), "", testPassword)
+	if err != nil {
+		t.Fatalf("a payment after an expired one: %v", err)
+	}
+	if sent.Queued || sent.Nonce != 0 {
+		t.Fatalf("sent = %+v, want nonce 0 sent", sent)
+	}
+	in, _ := intentsOf(t, w, v.ID)
+	if len(in) != 2 || in[0].State != IntentPending || in[1].State != IntentExpired || in[0].Nonce != 0 || in[1].Nonce != 0 {
+		t.Fatalf("records = %+v, want the new one pending beside the expired one", in)
+	}
+	// Speed-up and cancel find the waiting one, not the expired one
+	if _, err := w.PQSpeedUp(v.ID, 0, testPassword); err != nil {
+		t.Fatalf("speeding up the payment after an expired one: %v", err)
+	}
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	minePool(t, n)
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	in, _ = intentsOf(t, w, v.ID)
+	if len(in) != 2 || in[0].State != IntentMined || !in[0].Success || in[1].State != IntentExpired {
+		t.Fatalf("after its block: %+v", in)
+	}
+	if balanceOf(t, n, bob.Hex()).Cmp(lax(2, 10)) != 0 {
+		t.Fatalf("bob holds %s, want only the second payment", balanceOf(t, n, bob.Hex()))
+	}
+	n.MineEmpty(int(w.finalDepth()))
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if in, _ = intentsOf(t, w, v.ID); in[0].State != IntentFinal || in[1].State != IntentExpired {
+		t.Fatalf("once final: %+v", in)
+	}
+	// A final nonce still takes nothing more
+	if err := w.recordIntent(v.Address, 0, intentVariant{Digest: util.Hash{7}}); err == nil {
+		t.Fatal("a variant added to a final nonce")
+	}
+}
+
+// TestRestoreCancelAfterExpiry: a restored account whose cancel expired
+// cancels again at the same nonce, and that cancel's own record is what
+// its wait follows, not the expired one.
+func TestRestoreCancelAfterExpiry(t *testing.T) {
+	w, _ := newTestWallet(t)
+	if _, err := w.Create("Savings", testPassword); err != nil {
+		t.Fatal(err)
+	}
+	acct := "0xAcc"
+	if err := w.recordIntent(acct, 4, intentVariant{Digest: util.Hash{1}, Route: "A", Deadline: 10, Cancel: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.settleIntent(acct, 4, IntentExpired, util.Hash{}, 0); err != nil {
+		t.Fatal(err)
+	}
+	a := &pqAccount{Address: acct, Restore: RestoreWaiting, RestoreNonce: 4}
+	if err := w.restoreBlock(a); !errors.Is(err, ErrPQRestorePending) || a.Restore != RestoreCancel {
+		t.Fatalf("an expired cancel: %v, %q", err, a.Restore)
+	}
+	// Cancelled again, at the same nonce
+	if err := w.recordIntent(acct, 4, intentVariant{Digest: util.Hash{2}, Route: "A", Deadline: 99, Cancel: true}); err != nil {
+		t.Fatalf("a cancel at an expired record's nonce: %v", err)
+	}
+	a.Restore = RestoreWaiting
+	if err := w.restoreBlock(a); !errors.Is(err, ErrPQRestoreWaiting) || a.Restore != RestoreWaiting {
+		t.Fatalf("waiting on the new cancel: %v, %q", err, a.Restore)
+	}
+	if err := w.settleIntent(acct, 4, IntentFinal, util.Hash{2}, 9); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.restoreBlock(a); err != nil || a.Restore != "" {
+		t.Fatalf("the new cancel final: %v, %q", err, a.Restore)
+	}
+	list, _ := w.intentsOf(acct)
+	if len(list) != 2 || list[0].State != IntentExpired || list[1].State != IntentFinal || list[1].Winner != (util.Hash{2}) {
+		t.Fatalf("records = %+v", list)
+	}
+}
+
 func executedIn(r *types.Receipt) (found, success bool) {
 	ev := pq.AccountABI.Events["Executed"]
 	for _, l := range r.Logs {
@@ -384,7 +597,7 @@ func executedIn(r *types.Receipt) (found, success bool) {
 // stops Route A for the account (§8.5).
 func TestPQGasKeyDrain(t *testing.T) {
 	w, n, v, rec := deployedPQ(t)
-	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword); err != nil {
+	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword); err != nil {
 		t.Fatal(err)
 	}
 	minePool(t, n)
@@ -404,7 +617,7 @@ func TestPQGasKeyDrain(t *testing.T) {
 	if !recs[0].Drained {
 		t.Fatal("the drain wasn't noticed")
 	}
-	if _, err := w.PQSend(v.ID, bob.Hex(), "1", testPassword); !errors.Is(err, ErrPQFeeReserve) {
+	if _, err := w.PQSend(v.ID, bob.Hex(), "1", "", testPassword); !errors.Is(err, ErrPQFeeReserve) {
 		t.Fatalf("a send through a drained gas key: %v", err)
 	}
 }
@@ -413,12 +626,12 @@ func TestPQGasKeyDrain(t *testing.T) {
 // and nothing in the pool, and stops signing (§5.1).
 func TestPQSigningFaultSendsNothing(t *testing.T) {
 	w, n, v, rec := deployedPQ(t)
-	pq.InjectFault(slhref.Fault{Site: slhref.SiteAuthNode, Layer: 0})
-	_, err := w.PQSend(v.ID, bob.Hex(), "1", testPassword)
+	pqfault.Inject(slhref.Fault{Site: slhref.SiteAuthNode, Layer: 0})
+	defer pqfault.Reset()
+	_, err := w.PQSend(v.ID, bob.Hex(), "1", "", testPassword)
 	if !errors.Is(err, pq.ErrSigningFault) {
 		t.Fatalf("PQSend with a fault = %v", err)
 	}
-	defer pq.ResetFaultLatchForTests()
 	if len(poolTxs(n)) != 0 {
 		t.Fatal("something went out")
 	}
@@ -428,7 +641,7 @@ func TestPQSigningFaultSendsNothing(t *testing.T) {
 	if _, q := intentsOf(t, w, v.ID); len(q) != 0 {
 		t.Fatal("the failed payment stayed queued")
 	}
-	if _, err := w.PQSend(v.ID, bob.Hex(), "1", testPassword); !errors.Is(err, pq.ErrFaultLatched) {
+	if _, err := w.PQSend(v.ID, bob.Hex(), "1", "", testPassword); !errors.Is(err, pq.ErrFaultLatched) {
 		t.Fatalf("signing after a fault: %v", err)
 	}
 	if !strings.Contains(ErrorCode(pq.ErrSigningFault), "signingFault") {
@@ -484,7 +697,7 @@ func gasKeyTx(t *testing.T, nonce uint64, to util.Address, value *big.Int, price
 // the payment stays kept and is followed to its block, not forgotten.
 func TestPQSpeedUpAfterItsBlock(t *testing.T) {
 	w, n, v, _ := deployedPQ(t)
-	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword)
+	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -535,7 +748,7 @@ func TestPQSpeedUpGasKeyShort(t *testing.T) {
 		t.Fatal("the gas key wasn't left with what the test needs")
 	}
 
-	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword)
+	sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -556,7 +769,7 @@ func TestPQSpeedUpGasKeyShort(t *testing.T) {
 		t.Fatal("the payment's transaction isn't what waits")
 	}
 	// Nothing new signed at its nonce while it waits
-	if res, err := w.PQSend(v.ID, carol.Hex(), "1", testPassword); err != nil || !res.Queued {
+	if res, err := w.PQSend(v.ID, carol.Hex(), "1", "", testPassword); err != nil || !res.Queued {
 		t.Fatalf("a send while it waits: %+v, %v", res, err)
 	}
 	minePool(t, n)
@@ -601,12 +814,12 @@ func TestPQGasNonceTakenOver(t *testing.T) {
 
 	t.Run("cancel", func(t *testing.T) {
 		w, n, v, rec := deployedPQ(t)
-		sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword)
+		sent, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword)
 		if err != nil {
 			t.Fatal(err)
 		}
 		k := takeOver(t, n, rec)
-		if _, err := w.PQCancel(v.ID, sent.Nonce, testPassword); err != nil {
+		if _, err := w.PQCancel(v.ID, sent.Nonce, "", testPassword); err != nil {
 			t.Fatalf("cancel after the gas-key nonce was taken: %v", err)
 		}
 		if pool := poolTxs(n); len(pool) != 1 || pool[0].Nonce() != k+1 {
@@ -625,7 +838,7 @@ func TestPQGasNonceTakenOver(t *testing.T) {
 		w, n, v, rec := deployedPQ(t)
 		r := newFakeRelayer(t, n, "r")
 		useRelayers(w, r)
-		if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), testPassword); err != nil {
+		if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword); err != nil {
 			t.Fatal(err)
 		}
 		takeOver(t, n, rec)

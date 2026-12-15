@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Clock, OctagonAlert, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
 import { api, walletError, type WalletAccount } from "../../lib/api";
 import { formatInt, formatLax, sameAddress } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
 import { useStagger } from "../../lib/motion";
-import { accountLabel, useWallet } from "../../lib/wallet";
+import { accountLabel, canReceive, usePQAvailable, useWallet } from "../../lib/wallet";
 import { useSettingsSheet } from "../../lib/settingsSheet";
 import { useT } from "../../i18n";
 import { Pill } from "../../components/ui/Pill";
@@ -19,6 +20,7 @@ import { PendingRequests } from "../Offline/Requests";
 import { PendingSection, RecentActivity } from "./Activity";
 import { QuantumSafeOverview } from "./QuantumSafeOverview";
 import { AccountHead, BalanceFigure, CardActions, DamagedRow } from "./AccountCard";
+import { notActivated, useOpenActivation } from "./Activation";
 
 /**
  * WalletPage is the app's home: the selected account's balance, the way
@@ -34,76 +36,132 @@ export default function WalletPage() {
   return wallet.account ? <Overview /> : null;
 }
 
-/** How long "No rush" stays dismissed, per account (implementation plan §4.2). */
+/** How long the row about quantum safety stays put away, per account (implementation plan §4.2). */
 const NUDGE_DISMISS_MS = 30 * 24 * 60 * 60 * 1000;
 const nudgeKey = (address: string) => `pq.nudge.${address.toLowerCase()}`;
 
 /**
  * QuantumRow is the account card's row about quantum safety (implementation
- * plan §4.2): an account that has sent, so its key is public, is asked to
- * move its funds to a Virtual SPHINCS+ account, made in Settings' Accounts;
- * one that never has is told there's no rush, which it can put away for
- * 30 days.
+ * plan §4.2). An account whose key is public, because it has sent or
+ * signed a message (each said as it is), is asked to move its funds to a
+ * Virtual SPHINCS+ account: to one that can receive them already, by Send;
+ * to activating one not activated yet; else to making one. One that never
+ * has is told there's no rush. Either can be put away for 30 days, and
+ * neither shows for an account holding no more than it costs to move, nor
+ * on a network where no quantum-safe account can be made.
  */
 function QuantumRow({
   account,
   balanceWei,
-  exposed,
+  sent,
+  signed,
 }: {
   account: WalletAccount;
   balanceWei: string;
-  exposed: boolean;
+  /** It has sent a transaction: its key is public. */
+  sent: boolean;
+  /** It has signed a message here: its key is public. */
+  signed: boolean;
 }) {
   const t = useT();
+  const { info, select } = useWallet();
+  const available = usePQAvailable();
   const { openAt } = useSettingsSheet();
+  const navigate = useNavigate();
+  const openActivation = useOpenActivation();
+  const exposed = sent || signed;
   const [dismissed, setDismissed] = useState(() => {
     const at = Number(localStorage.getItem(nudgeKey(account.address)) ?? 0);
     return Date.now() - at < NUDGE_DISMISS_MS;
   });
-  if (account.watchOnly || account.hardware || balanceWei === "") return null;
-  const balance = BigInt(balanceWei);
-  if (balance === 0n) return null;
-  if (exposed) {
-    // To Settings' Accounts, where a Virtual SPHINCS+ account is made
+  // What one plain transfer from it costs: below that, there's nothing to move
+  const [fee, setFee] = useState<bigint | null>(null);
+  const holds = balanceWei !== "" && BigInt(balanceWei) > 0n;
+  useEffect(() => {
+    if (!holds || account.watchOnly || account.hardware || !available) return;
+    let alive = true;
+    api.walletQuote(account.address, account.address, "0", "").then(
+      (q) => alive && setFee(BigInt(q.feeWei)),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [account.address, account.watchOnly, account.hardware, holds, available]);
+  if (!available || account.watchOnly || account.hardware || !holds || dismissed) return null;
+  if (fee !== null && BigInt(balanceWei) <= fee) return null;
+
+  const later = (
+    <button
+      type="button"
+      className="btn btn-flat shrink-0"
+      onClick={() => {
+        localStorage.setItem(nudgeKey(account.address), String(Date.now()));
+        setDismissed(true);
+      }}
+    >
+      {t("pq.nudge.later")}
+    </button>
+  );
+  if (!exposed) {
     return (
       <CardRow
-        tone="warn"
-        icon={ShieldAlert}
-        title={t("pq.nudge.exposed")}
-        desc={t("pq.nudge.exposedDesc")}
-        label={t("pq.nudge.exposed")}
-        onClick={() => openAt("accounts")}
+        tone="info"
+        icon={ShieldCheck}
+        title={t("pq.nudge.unexposed")}
+        desc={t("pq.nudge.unexposedDesc")}
+        action={later}
       />
     );
   }
-  if (dismissed) return null;
+
+  // Where the funds go: a Virtual SPHINCS+ account that takes them now, one to activate, or a new one
+  const pqs = (info?.accounts ?? []).filter((a) => a.kind === "pq" && !a.watchOnly);
+  const ready = pqs.find((a) => canReceive(a) && a.pq?.state === "deployed");
+  const dormant = pqs.find(notActivated);
+  const move = () => {
+    if (ready) navigate(`/send?to=${ready.address}`);
+    else if (dormant) {
+      select(dormant.id).then(() => openActivation(dormant.id));
+    } else openAt("accounts", { kind: "accounts.createPQ" });
+  };
   return (
     <CardRow
-      tone="info"
-      icon={ShieldCheck}
-      title={t("pq.nudge.unexposed")}
-      desc={t("pq.nudge.unexposedDesc")}
+      tone="warn"
+      icon={ShieldAlert}
+      title={t("pq.nudge.exposed")}
+      desc={sent ? t("pq.nudge.exposedDesc") : t("pq.nudge.exposedSignedDesc")}
       action={
-        <button
-          type="button"
-          className="btn btn-flat"
-          onClick={() => {
-            localStorage.setItem(nudgeKey(account.address), String(Date.now()));
-            setDismissed(true);
-          }}
-        >
-          {t("pq.nudge.later")}
-        </button>
+        <span className="flex shrink-0 flex-wrap justify-end gap-2">
+          {later}
+          <button type="button" className="btn btn-tinted shrink-0" onClick={move}>
+            {t("pq.nudge.move")}
+          </button>
+        </span>
       }
     />
   );
 }
 
-/** Overview is the selected account's page: a standard account's, or a quantum-safe one's. */
+/**
+ * Overview is the selected account's page: a standard account's, or a
+ * quantum-safe one's. A link for another of the wallet's accounts (a
+ * notification's, ?account= its ID or address) shows that one.
+ */
 function Overview() {
-  const { account } = useWallet();
+  const { info, account, select } = useWallet();
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("account");
+  useEffect(() => {
+    if (!wanted) return;
+    const a = info?.accounts.find((x) => x.id === wanted || sameAddress(x.address, wanted));
+    if (a && a.id !== account?.id) select(a.id).catch(() => {});
+    setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
   if (!account) return null;
-  return account.kind === "pq" ? <QuantumSafeOverview account={account} /> : <StandardOverview />;
+  // Another quantum-safe account's starts from nothing: what was read, opened or asked of one isn't carried to the next
+  return account.kind === "pq" ? <QuantumSafeOverview key={account.id} account={account} /> : <StandardOverview />;
 }
 
 function StandardOverview() {
@@ -170,9 +228,12 @@ function StandardOverview() {
               />
             )}
             <QuantumRow
+              // Its "No rush" put away is the account's own, read again for each
+              key={account.id}
               account={account}
               balanceWei={view?.balanceWei ?? ""}
-              exposed={(view?.nonce ?? 0) > 0 || outgoing > 0 || !!account.signedMessage}
+              sent={(view?.nonce ?? 0) > 0 || outgoing > 0}
+              signed={!!account.signedMessage}
             />
             {!account.backedUp &&
               (account.fromSeed ? (

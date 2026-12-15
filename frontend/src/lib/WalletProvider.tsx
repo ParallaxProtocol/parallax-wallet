@@ -26,6 +26,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
             locked: false,
             seeds: [],
             hardwareWallets: [],
+            pqAvailable: false,
           },
       );
     }

@@ -34,6 +34,7 @@ import { DEVICE_NAME, HardwareReady } from "../../components/hardware/Device";
 import {
   formatGwei,
   formatInt,
+  formatLax,
   formatPercent,
   formatUnits,
   isAddress,
@@ -75,6 +76,8 @@ import { AddressAvatar } from "../../components/ui/AddressAvatar";
 import { GroupedAddress, QuantumSafeBadge, ShortAddress } from "../../components/ui/AccountParts";
 import { usePopup } from "../../components/ui/popup";
 import { PQReviewStep, PQSentStep, type PQDone, type PQReview } from "./SendQuantumSafe";
+import { notMadeAccount, putAwayNotMade } from "../../lib/pqAccount";
+import { toActivity } from "./Activity";
 import { Tooltip } from "../../components/ui/Tooltip";
 
 const LAX_DECIMALS = 18;
@@ -102,10 +105,15 @@ export default function SendPage() {
   const [request, setRequest] = useState<SigningRequest | null>(null);
   const [scanning, setScanning] = useState(false);
   // The form keeps what was typed while the review shows. The contacts page
-  // opens it with a contact's address (/send?to=0x…)
+  // opens it with a contact's address (/send?to=0x…), a payment to send
+  // again with its amount too (&amount=, in LAX), and one a quantum-safe
+  // account didn't make with what puts its row away once it's sent again:
+  // the same amount to the same address, from that account (&notMade=,
+  // notMadeKey)
   const [params, setParams] = useSearchParams();
   const [to, setTo] = useState(params.get("to") ?? "");
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(params.get("amount") ?? "");
+  const [again, setAgain] = useState<{ key: string; to: string; valueWei: string; from: string } | null>(null);
   const [feeMode, setFeeMode] = useState<FeeMode>("suggested");
   const [gwei, setGwei] = useState("");
 
@@ -121,15 +129,25 @@ export default function SendPage() {
 
   // Sent here again from a contact, while already on this page
   const toParam = params.get("to");
+  const amountParam = params.get("amount");
+  const notMadeParam = params.get("notMade");
   useEffect(() => {
     if (!toParam) return;
     setTo(toParam);
+    if (amountParam) setAmount(amountParam);
+    const againWei = amountParam ? parseUnits(amountParam, 18) : null;
+    const againFrom = notMadeParam ? notMadeAccount(notMadeParam) : null;
+    setAgain(
+      notMadeParam && againWei !== null && againFrom
+        ? { key: notMadeParam, to: toParam, valueWei: againWei.toString(), from: againFrom }
+        : null,
+    );
     setQuote(null);
     setSent(null);
     setPQReview(null);
     setPQDone(null);
     setParams({}, { replace: true });
-  }, [toParam, setParams]);
+  }, [toParam, amountParam, notMadeParam, setParams]);
 
   const done = sent || pqDone;
   const reviewing = quote || pqReview;
@@ -177,7 +195,25 @@ export default function SendPage() {
           ) : sent && quote ? (
             <Sent tx={sent} quote={quote} />
           ) : pqReview ? (
-            <PQReviewStep review={pqReview} label={label} onBack={() => setPQReview(null)} onDone={setPQDone} />
+            <PQReviewStep
+              review={pqReview}
+              label={accountLabel(pqReview.from, info.accounts, t)}
+              onBack={() => setPQReview(null)}
+              onDone={(d) => {
+                // Sent again: the payment not made is put away, its row with it; not
+                // for another amount, recipient or account, which is another payment
+                if (
+                  again &&
+                  sameAddress(d.to, again.to) &&
+                  BigInt(d.valueWei) === BigInt(again.valueWei) &&
+                  pqReview.from.id === again.from
+                ) {
+                  putAwayNotMade(again.key);
+                  setAgain(null);
+                }
+                setPQDone(d);
+              }}
+            />
           ) : scanning && request ? (
             <BroadcastFlow expect={request.tx.id} onBack={() => setScanning(false)} />
           ) : request ? (
@@ -421,9 +457,17 @@ function SendForm({
   const from = account.address;
   // A quantum-safe account pays in its own way: priced by the backend, its fee no choice to make
   const pqFrom = account.kind === "pq";
-  const { view } = useSummary(pqFrom ? undefined : from);
+  // Its recent counterparties, and its balance, a quantum-safe account's too
+  const { view } = useSummary(from);
   const [busy, setBusy] = useState<"max" | "quote" | null>(null);
+  // The account shown now: an answer for one no longer selected is dropped,
+  // so a review is never of another account than the one it says
+  const current = useRef(account.id);
+  current.current = account.id;
   const [error, setError] = useState<string | null>(null);
+  // A quantum-safe account's Max leaves out what its payments waiting or
+  // queued may still take: how much, said under it, for the amount set by Max
+  const [held, setHeld] = useState<{ amount: string; committedWei: string } | null>(null);
   const { to, amount, feeMode, gwei } = state;
   const amountId = useId();
 
@@ -438,15 +482,19 @@ function SendForm({
 
   const max = async () => {
     if (!toOk || !feeOk) return;
+    const asked = account.id;
     setBusy("max");
     setError(null);
     try {
-      const most = pqFrom
-        ? (await api.pqQuote(account.id, toTrim, "1")).maxValueWei
-        : (await api.walletQuote(from, toTrim, "0", price())).maxValueWei;
-      set.setAmount(formatUnits(most, LAX_DECIMALS));
+      const q = pqFrom ? await api.pqQuote(account.id, toTrim, "1") : null;
+      const most = q ? q.maxValueWei : (await api.walletQuote(from, toTrim, "0", price())).maxValueWei;
+      if (current.current === asked) {
+        const shown = formatUnits(most, LAX_DECIMALS);
+        set.setAmount(shown);
+        setHeld(q && BigInt(q.committedWei || "0") > 0n ? { amount: shown, committedWei: q.committedWei } : null);
+      }
     } catch (e) {
-      setError(walletError(e, t));
+      if (current.current === asked) setError(walletError(e, t));
     } finally {
       setBusy(null);
     }
@@ -457,15 +505,17 @@ function SendForm({
     setBusy("quote");
     setError(null);
     const value = valueWei!.toString();
+    const asked = account.id;
     try {
       if (pqFrom) {
         const quote = await api.pqQuote(account.id, toTrim, value);
-        onPQReview({ from: account, to: toTrim, valueWei: value, quote });
+        if (current.current === asked) onPQReview({ from: account, to: toTrim, valueWei: value, quote });
       } else {
-        onQuote(await api.walletQuote(from, toTrim, value, price()));
+        const quote = await api.walletQuote(from, toTrim, value, price());
+        if (current.current === asked) onQuote(quote);
       }
     } catch (e) {
-      setError(walletError(e, t));
+      if (current.current === asked) setError(walletError(e, t));
     } finally {
       setBusy(null);
     }
@@ -520,6 +570,12 @@ function SendForm({
               </button>
             )}
           </motion.div>
+          {/* Max came out below the balance: what waiting payments hold back */}
+          {held && held.amount === amount && account.kind === "pq" && (
+            <span className="max-w-md text-center text-sm text-muted-foreground">
+              {t("pq.send.maxHeld", { amount: formatLax(held.committedWei, 6) })}
+            </span>
+          )}
         </div>
         {/* Why it can't go yet, and what went wrong reviewing it */}
         <CardRows className="mt-2">
@@ -1048,9 +1104,20 @@ function RecipientInput({
     if (view) {
       const seen = new Set<string>();
       for (const tx of [...view.pending, ...view.transactions]) {
-        if (tx.kind !== "transfer" || ("failed" in tx && tx.failed)) continue;
-        const out = sameAddress(tx.from, view.address);
-        const other = out ? tx.to : tx.from;
+        let out: boolean;
+        let other: string;
+        if (("pq" in tx && tx.pq) || ("paid" in tx && tx.paid?.length)) {
+          // A quantum-safe account's payment, or one it paid: who it's with is
+          // in its events (the transaction is its submitter's), as its row says
+          const a = toActivity(tx, view.address, false);
+          if (a.failed || a.cancel || a.pq?.activated || (a.kind !== "in" && a.kind !== "out")) continue;
+          out = a.kind === "out";
+          other = a.other;
+        } else {
+          if (tx.kind !== "transfer" || ("failed" in tx && tx.failed)) continue;
+          out = sameAddress(tx.from, view.address);
+          other = out ? tx.to : tx.from;
+        }
         if (!other || sameAddress(other, view.address) || seen.has(other.toLowerCase())) continue;
         seen.add(other.toLowerCase());
         const s = {

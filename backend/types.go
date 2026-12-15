@@ -3,7 +3,11 @@
 
 package backend
 
-import "time"
+import (
+	"time"
+
+	"github.com/ParallaxProtocol/parallax/v2/util"
+)
 
 // GUIVersion is the user-facing version of the desktop app: the release
 // being worked towards. Release builds stamp in their git tag instead
@@ -181,10 +185,12 @@ type GUIConfig struct {
 	AutoLockMinutes int `json:"autoLockMinutes"`
 
 	// Confirmations is how many blocks deep a transaction must be before
-	// the wallet counts it final (PQ-ACCOUNT-SPEC.md §8.7): the
-	// "Confirmations · n of N" badges, a quantum-safe account's payments,
-	// activation, moves and expiry, and how long sends are kept to resend
-	// after a reorg. 0 for the default, pq.DefaultConfirmations
+	// the wallet counts it final (PQ-ACCOUNT-SPEC.md §8.7): a quantum-safe
+	// account's payments, cancels, activation and expiry, a restored
+	// account's wait on its cancel, and how History labels a row until
+	// then. It's the user's: pq.MinConfirmations to pq.MaxConfirmations
+	// (ValidateConfig), with no floor of the wallet's own beneath it; 0 for
+	// the default, pq.DefaultConfirmations (finalDepth)
 	Confirmations int `json:"confirmations"`
 
 	// MCPEnabled serves the node's chain data to AI assistants (Claude Code
@@ -206,12 +212,14 @@ type GUIConfig struct {
 
 	// PQRelayers are the relay services quantum-safe accounts' payments
 	// go through when the account's gas key can't send them
-	// (PQ-ACCOUNT-SPEC.md §8.5), tried in order; https, or http to an
-	// onion service. Each is reached over Tor when Tor is on
+	// (PQ-ACCOUNT-SPEC.md §8.5), tried in order, at most 8; https, or
+	// http to an onion service or to this computer. Each is reached over
+	// Tor when Tor is on, an onion service only then
 	PQRelayers []string `json:"pqRelayers"`
 	// KeepRunning keeps the app running in the tray when its window
-	// closes, so quantum-safe deposits and payments keep moving: nil
-	// until the user chooses
+	// closes, so the node stays in sync and quantum-safe payments waiting
+	// for a block keep going out (the desktop shell honours it only where
+	// a tray shows): nil until the user chooses
 	KeepRunning *bool `json:"keepRunning"`
 
 	// Development builds only (make dev, devchain.go): run a private
@@ -436,16 +444,22 @@ type HistoryTx struct {
 
 // HistoryToken is one token transfer: an ERC-20 amount, an ERC-721 token
 // or an ERC-1155 amount of a token id. Symbol and Decimals are what the
-// token says of itself, when it answers: untrusted text.
+// token says of itself, when it answers: untrusted text. Any contract can
+// say it moved anything (screenTokens): Unverified marks a transfer in a
+// transaction the account didn't make, of a token it has never used
+// itself, to be shown as such with the token's address. SuspectSymbol
+// marks a token whose symbol imitates LAX's: Symbol is left empty.
 type HistoryToken struct {
-	Token    string `json:"token"`
-	Standard string `json:"standard"` // "erc20" | "erc721" | "erc1155"
-	From     string `json:"from"`
-	To       string `json:"to"`
-	Amount   string `json:"amount"`            // base units; "1" for an ERC-721 token
-	TokenID  string `json:"tokenId,omitempty"` // ERC-721 and ERC-1155
-	Symbol   string `json:"symbol,omitempty"`
-	Decimals *uint8 `json:"decimals,omitempty"`
+	Token         string `json:"token"`
+	Standard      string `json:"standard"` // "erc20" | "erc721" | "erc1155"
+	From          string `json:"from"`
+	To            string `json:"to"`
+	Amount        string `json:"amount"`            // base units; "1" for an ERC-721 token
+	TokenID       string `json:"tokenId,omitempty"` // ERC-721 and ERC-1155
+	Symbol        string `json:"symbol,omitempty"`
+	Decimals      *uint8 `json:"decimals,omitempty"`
+	Unverified    bool   `json:"unverified,omitempty"`
+	SuspectSymbol bool   `json:"suspectSymbol,omitempty"`
 }
 
 // HistoryPQ is a quantum-safe account's part in a transaction: the
@@ -453,6 +467,12 @@ type HistoryToken struct {
 type HistoryPQ struct {
 	Executions []HistoryExecution `json:"executions,omitempty"`
 	Received   []HistoryReceived  `json:"received,omitempty"`
+
+	// What the wallet's decoration reads (decoratePQHistory): the token
+	// transfers in the transaction (markRefused), and the factory whose
+	// AccountDeployed named the account in it, an activation
+	moves    []tokenMove
+	deployer util.Address
 }
 
 // HistoryExecution is one intent the account ran: its Executed event,
@@ -462,6 +482,11 @@ type HistoryExecution struct {
 	Digest  string `json:"digest"`
 	Success bool   `json:"success"` // the batch's: a failed batch still pays its submitter
 	Failure string `json:"failure,omitempty"`
+	// FailureCode names a failure the app says in the user's language:
+	// "callFailed" (FailedCall is the call's index, from 0) or
+	// "reserveSpent" (the batch would have left less than the fee reserve)
+	FailureCode string `json:"failureCode,omitempty"`
+	FailedCall  *int   `json:"failedCall,omitempty"`
 	// What it cost the account and who it paid: the submitter's payout
 	FeeWei    string `json:"feeWei"`
 	FeeTo     string `json:"feeTo"`
@@ -490,8 +515,9 @@ type HistoryCall struct {
 	Refused bool `json:"refused,omitempty"`
 }
 
-// HistoryReceived is LAX the account received (its Received event). A
-// deposit through the factory names the transaction's sender instead.
+// HistoryReceived is LAX the account received (its Received event). LAX
+// sent through the factory (an activation's funds) names the
+// transaction's sender instead.
 type HistoryReceived struct {
 	From       string `json:"from"`
 	ValueWei   string `json:"valueWei"`

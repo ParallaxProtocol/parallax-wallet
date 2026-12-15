@@ -22,10 +22,10 @@ import (
 // them, and the wallet adds what only it knows: the calls of an intent a
 // miner or front-runner wrapped in another contract, from its own record
 // of what it signed; which calls topped up the account's own fee reserve;
-// and who really paid an activation the factory forwarded. LAX that came
-// with no event (paid before the account existed, or by a contract's
-// SELFDESTRUCT) shows as "other incoming", from the balance against the
-// sum of what is known.
+// and who really paid a deposit the factory forwarded, its activation
+// among them. LAX that came with no event (paid before the account
+// existed, or by a contract's SELFDESTRUCT) shows as "other incoming",
+// from the balance against the sum of what is known.
 
 // PQHistory reads a page of a quantum-safe account's history, by its ID:
 // History's, which reads one by its address as any other account's.
@@ -97,16 +97,21 @@ func (w *Wallet) decoratePQHistory(a pqAccount, items []HistoryTx) {
 		}
 	}
 	gasKey := util.HexToAddress(a.GasKey)
+	account := util.HexToAddress(a.Address)
 	for i := range items {
 		it := &items[i]
 		w.nameTokens(it.Tokens)
 		if it.PQ == nil {
 			continue
 		}
+		// Anyone can pay an account through the factory's deployAndFund
+		// once it exists: only the transaction that made it activated it
+		activation := factories[it.PQ.deployer]
 		for j := range it.PQ.Received {
 			r := &it.PQ.Received[j]
 			if factories[util.HexToAddress(r.From)] && it.From != "" {
-				r.From, r.ViaFactory = it.From, true
+				r.From = it.From
+				r.ViaFactory = activation
 			}
 		}
 		for j := range it.PQ.Executions {
@@ -122,6 +127,7 @@ func (w *Wallet) decoratePQHistory(a pqAccount, items []HistoryTx) {
 						}
 						e.Calls = append(e.Calls, hc)
 					}
+					markRefused(e, it.PQ.moves, account)
 				}
 			}
 			for k := range e.Calls {
@@ -234,10 +240,19 @@ func (w *Wallet) PQReconcile(id string) (PQReconcile, error) {
 		if !page.Complete {
 			return out, nil
 		}
+		// What a relay service or another contract submitted has its
+		// calls from the wallet's record of what it signed
+		w.decoratePQHistory(a, page.Transactions)
 		for _, it := range page.Transactions {
-			if it.Block <= out.Block {
-				known.Add(known, pqNet(it, out.Block))
+			if it.Block > out.Block {
+				continue
 			}
+			if !pqCallsKnown(it) {
+				// A batch that ran whose calls nothing says (restored
+				// without its record): what it paid out isn't known
+				return out, nil
+			}
+			known.Add(known, pqNet(it, out.Block))
 		}
 		if page.Next == "" {
 			break
@@ -248,7 +263,7 @@ func (w *Wallet) PQReconcile(id string) (PQReconcile, error) {
 	if other.Sign() < 0 {
 		// Something left the account that its events don't show: not
 		// for the user to see as income
-		logging.Warn("A quantum-safe account holds less than its history says", "account", a.Address, "short", new(big.Int).Neg(other))
+		logging.Debug("A quantum-safe account holds less than its history says", "account", a.Address, "short", new(big.Int).Neg(other))
 		other.SetInt64(0)
 	}
 	out.Complete, out.OtherWei = true, other.String()
@@ -259,6 +274,20 @@ func (w *Wallet) PQReconcile(id string) (PQReconcile, error) {
 	w.pqRecon.byID[id] = out
 	w.pqRecon.mu.Unlock()
 	return out, nil
+}
+
+// pqCallsKnown reports whether every batch an item's account ran has its
+// calls known: from its input, or from the wallet's record.
+func pqCallsKnown(it HistoryTx) bool {
+	if it.PQ == nil {
+		return true
+	}
+	for _, e := range it.PQ.Executions {
+		if e.Success && !e.Known {
+			return false
+		}
+	}
+	return true
 }
 
 // pqNet is what an item of a quantum-safe account's changed its balance
@@ -293,14 +322,18 @@ func pqNet(it HistoryTx, head uint64) *big.Int {
 }
 
 // Token names, read from the tokens themselves: what they say of
-// themselves is untrusted, so it's kept short and printable.
+// themselves is untrusted, so it's kept short and plain ASCII, and a
+// symbol that imitates LAX's isn't shown. At most maxTokenMeta tokens' are
+// kept.
 const (
 	maxTokenSymbol = 12
+	maxTokenMeta   = 1024
 	tokenMetaTTL   = time.Hour
 )
 
 type tokenMeta struct {
 	symbol   string
+	suspect  bool // its symbol, as given or as shown, imitates LAX's (laxLookalike)
 	decimals *uint8
 	at       time.Time
 }
@@ -317,6 +350,8 @@ var (
 )
 
 // nameTokens fills in each token's symbol and decimals, when it answers.
+// One whose symbol imitates LAX's is named by its address alone, marked
+// SuspectSymbol and Unverified.
 func (w *Wallet) nameTokens(tokens []HistoryToken) {
 	if len(tokens) == 0 {
 		return
@@ -344,13 +379,16 @@ func (w *Wallet) nameTokens(tokens []HistoryToken) {
 			}
 			m = readTokenMeta(caller, addr)
 			w.tokens.mu.Lock()
-			if w.tokens.m == nil {
+			if w.tokens.m == nil || len(w.tokens.m) >= maxTokenMeta {
 				w.tokens.m = map[util.Address]tokenMeta{}
 			}
 			w.tokens.m[addr] = m
 			w.tokens.mu.Unlock()
 		}
 		t.Symbol, t.Decimals = m.symbol, m.decimals
+		if m.suspect {
+			t.Symbol, t.SuspectSymbol, t.Unverified = "", true, true
+		}
 	}
 }
 
@@ -360,6 +398,9 @@ func readTokenMeta(c pq.Caller, token util.Address) tokenMeta {
 	m := tokenMeta{at: time.Now()}
 	if ret, err := c.Call(ctx, pq.CallMsg{To: token, Data: selSymbol, Gas: 100_000}, nil); err == nil {
 		m.symbol = tokenSymbol(ret)
+		// As it gave it, and as it would be shown: "LAXж" and "LAX$" show
+		// as LAX once kept to ASCII
+		m.suspect = laxLookalike(tokenSymbolRaw(ret)) || laxLookalike(m.symbol)
 	}
 	if ret, err := c.Call(ctx, pq.CallMsg{To: token, Data: selDecimals, Gas: 100_000}, nil); err == nil && len(ret) == 32 {
 		v := new(big.Int).SetBytes(ret)
@@ -371,25 +412,61 @@ func readTokenMeta(c pq.Caller, token util.Address) tokenMeta {
 	return m
 }
 
-// tokenSymbol reads symbol()'s answer: an ABI string, or a bytes32 (as
-// some old tokens have it), kept to printable letters and digits.
-func tokenSymbol(ret []byte) string {
-	var raw string
+// tokenSymbolRaw is symbol()'s answer as the token gave it: an ABI
+// string, or a bytes32 (as some old tokens have it).
+func tokenSymbolRaw(ret []byte) string {
 	if vals, err := stringRet.Unpack(ret); err == nil {
-		raw = vals[0].(string)
-	} else if len(ret) == 32 {
-		raw = strings.TrimRight(string(ret), "\x00")
+		return vals[0].(string)
 	}
+	if len(ret) == 32 {
+		return strings.TrimRight(string(ret), "\x00")
+	}
+	return ""
+}
+
+// tokenSymbol is symbol()'s answer kept to ASCII letters, digits and
+// ".-_", at most maxTokenSymbol of them: no look-alike letters from other
+// scripts, no direction marks, nothing invisible.
+func tokenSymbol(ret []byte) string {
 	var b strings.Builder
-	n := 0
-	for _, r := range raw {
-		if n == maxTokenSymbol {
+	for _, r := range tokenSymbolRaw(ret) {
+		if b.Len() == maxTokenSymbol {
 			break
 		}
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '.' || r == '-' || r == '_' {
+		if r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r) || r == '.' || r == '-' || r == '_') {
 			b.WriteRune(r)
-			n++
 		}
 	}
 	return b.String()
+}
+
+// laxConfusables fold what can pass for the letters of LAX: the Latin,
+// Greek, Cyrillic and full-width look-alikes, and digits and signs that
+// read as them.
+var laxConfusables = map[rune]rune{
+	'l': 'L', '1': 'L', 'I': 'L', 'i': 'L', '|': 'L', 'ǀ': 'L', 'Ӏ': 'L', 'ⅼ': 'L', 'Ⅼ': 'L', 'Ｌ': 'L', 'ｌ': 'L', 'ʟ': 'L', 'ℓ': 'L', 'Ι': 'L', 'І': 'L', 'ӏ': 'L',
+	'a': 'A', '4': 'A', '@': 'A', 'Α': 'A', 'А': 'A', 'а': 'A', 'α': 'A', 'Ａ': 'A', 'ａ': 'A', 'ᴀ': 'A', 'ɑ': 'A',
+	'x': 'X', '×': 'X', 'Χ': 'X', 'Х': 'X', 'х': 'X', 'χ': 'X', 'Ｘ': 'X', 'ｘ': 'X', 'ⅹ': 'X', 'Ⅹ': 'X', '✕': 'X', '✖': 'X',
+}
+
+// laxLookalike reports whether a token's symbol, as it gave it, reads as
+// LAX: once what isn't a letter or a digit is dropped (spaces, dots,
+// invisible and direction marks) and look-alikes are folded, it is "LAX"
+// or "$LAX".
+func laxLookalike(symbol string) bool {
+	var b strings.Builder
+	for _, r := range symbol {
+		if f, ok := laxConfusables[r]; ok {
+			b.WriteRune(f)
+			continue
+		}
+		if r == '$' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(unicode.ToUpper(r))
+		}
+		if b.Len() > 64 {
+			return false
+		}
+	}
+	s := b.String()
+	return s == "LAX" || s == "$LAX"
 }

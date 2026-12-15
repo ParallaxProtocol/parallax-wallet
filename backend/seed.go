@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -85,6 +86,9 @@ type SeedInfo struct {
 	Accounts      int    `json:"accounts"`
 	// QuantumSafe: the phrase owns quantum-safe accounts (pqstore.go)
 	QuantumSafe bool `json:"quantumSafe"`
+	// MadeHere: a new owner phrase the quantum-safe create flow made here
+	// (seedMeta.MadeHere): no copy of it was typed anywhere else
+	MadeHere bool `json:"madeHere"`
 }
 
 // SeedPhrase is a phrase made or shown for its owner: its words, its
@@ -130,6 +134,10 @@ type seedMeta struct {
 	// account: it tells phrases apart without decrypting them, so the
 	// same phrase isn't added twice
 	Fingerprint string `json:"fingerprint"`
+	// MadeHere: a new owner phrase the quantum-safe create flow made
+	// (storeOwnerSeed), shown once and typed nowhere else: it has no
+	// other copies to warn of (spec §6.1)
+	MadeHere bool `json:"madeHere,omitempty"`
 }
 
 // seedRef ties an account to the phrase it comes from, and where.
@@ -189,10 +197,11 @@ func pqLegPath(scheme string, index uint32) bool {
 
 // legReserved reports whether a scan leaves out the account index under
 // scheme, and a pick of it is refused (spec §10.4): at an ECDSA leg's path,
-// under a phrase that owns quantum-safe accounts, or that nothing was ever
-// done with, so it isn't started on as a plain account before the phrase
-// makes one. A used one under a phrase that owns none stays, to be brought
-// in as what it is.
+// under a phrase whose legs are taken (ownsPQ: it owns quantum-safe
+// accounts, did, or may as far as anyone looked: legsTaken), or that
+// nothing was ever done with, so it isn't started on as a plain account
+// before the phrase makes one. A used one under a phrase known to own none
+// stays, to be brought in as what it is.
 func legReserved(scheme string, index uint32, ownsPQ, used bool) bool {
 	return pqLegPath(scheme, index) && (ownsPQ || !used)
 }
@@ -295,6 +304,34 @@ func fingerprint(entropy []byte, passphrase string) (string, error) {
 	return deriveAddress(entropy, passphrase, path)
 }
 
+// phraseFingerprint is the fingerprint of a phrase typed, its passphrase
+// normalised.
+func phraseFingerprint(words, passphrase string) (string, error) {
+	entropy, err := entropyFromWords(words)
+	if err != nil {
+		return "", err
+	}
+	defer clear(entropy)
+	return fingerprint(entropy, passphrase)
+}
+
+// typedLegsTaken reports whether a phrase typed (not in the wallet) has its
+// Ledger Live accounts at the ECDSA legs' paths kept for quantum-safe
+// accounts: a restore of it found some (PQRestore, its dry run as an
+// import shows it included), or none has looked where they can be made
+// (an import with no dry run, as onboarding's): what isn't known to be
+// free is kept (legsTaken).
+func (w *Wallet) typedLegsTaken(entropy []byte, passphrase string) bool {
+	fp, err := fingerprint(entropy, passphrase)
+	if err != nil {
+		return true
+	}
+	if owns, ok := w.pq.typedOwners.Load(fp); ok {
+		return owns.(bool)
+	}
+	return w.PQAvailable()
+}
+
 // ScanSeed lists count accounts of a phrase (with passphrase) under scheme
 // from index from, with what each holds, read from the node's state at its
 // head, so the user can choose which to bring in. Nothing is stored.
@@ -314,8 +351,9 @@ func (w *Wallet) ScanSeed(words, passphrase, scheme string, from, count uint32) 
 		return nil, err
 	}
 	// A phrase the wallet holds is scanned by ScanWalletSeed: one typed
-	// here is new to it, and owns no quantum-safe accounts it knows of
-	return w.scan(entropy, passphrase, scheme, from, count, false)
+	// here is new to it, and owns quantum-safe accounts as a restore of it
+	// found, kept as owning them while none has looked
+	return w.scan(entropy, passphrase, scheme, from, count, w.typedLegsTaken(entropy, passphrase))
 }
 
 // ScanWalletSeed is ScanSeed for a phrase the wallet holds, once the
@@ -340,7 +378,7 @@ func (w *Wallet) ScanWalletSeed(seedID, password, scheme string, from, count uin
 	}
 	defer clear(entropy)
 	defer clear(pass)
-	return w.scan(entropy, string(pass), scheme, from, count, w.ownsPQ(seedID))
+	return w.scan(entropy, string(pass), scheme, from, count, w.legsTaken(seedID))
 }
 
 // scan is ScanSeed once the phrase is read: its entropy, and its
@@ -511,7 +549,10 @@ func (w *Wallet) ImportSeed(name, mnemonic, passphrase, password string, picks [
 	if name != "" {
 		names[0] = name
 	}
-	if err := w.refuseLegPicks(picks, false, func(i int) (util.Address, error) {
+	// Owning quantum-safe accounts as its restore's dry run found, before
+	// they're brought in with it, or with no dry run to say: its legs'
+	// paths are kept
+	if err := w.refuseLegPicks(picks, w.typedLegsTaken(entropy, passphrase), func(i int) (util.Address, error) {
 		addr, err := deriveAddress(entropy, passphrase, paths[i])
 		return util.HexToAddress(addr), err
 	}); err != nil {
@@ -649,7 +690,21 @@ func (w *Wallet) storeOwnerSeed(mnemonic, passphrase, password string, confirmed
 		return "", err
 	}
 	id, _, err := w.storeSeed(entropy, passphrase, nil, password, confirmed, nil)
-	return id, err
+	if err != nil {
+		return "", err
+	}
+	// Made here and shown once: the weakest-copy warning has nothing to
+	// warn of for it (spec §6.1)
+	w.mu.Lock()
+	if m, ok := w.meta.Seeds[id]; ok {
+		m.MadeHere = true
+		w.meta.Seeds[id] = m
+		if err := w.saveMeta(); err != nil {
+			logging.Warn("Failed to save the wallet's labels", "err", err)
+		}
+	}
+	w.mu.Unlock()
+	return id, nil
 }
 
 // seedFor returns the vault's phrase with id, once password proves to be
@@ -760,7 +815,7 @@ func (w *Wallet) AddSeedAccounts(seedID, password string, picks []SeedPick) (Wal
 	}
 	defer clear(entropy)
 	defer clear(pass)
-	if err := w.refuseLegPicks(picks, w.ownsPQ(seedID), func(i int) (util.Address, error) {
+	if err := w.refuseLegPicks(picks, w.legsTaken(seedID), func(i int) (util.Address, error) {
 		addr, err := deriveAddress(entropy, string(pass), paths[i])
 		return util.HexToAddress(addr), err
 	}); err != nil {
@@ -951,7 +1006,21 @@ func (w *Wallet) RemoveSeed(seedID, password string) error {
 	}
 	delete(w.meta.Seeds, seedID)
 	logging.Info("Removed a recovery phrase", "accounts", len(addrs))
-	return w.saveMeta()
+	if err := w.saveMeta(); err != nil {
+		return err
+	}
+	// Its removed quantum-safe accounts' numbers go with it: imported
+	// again, it starts as on a new computer, and Find accounts brings back
+	// what it made
+	if n := len(store.Removed); n > 0 {
+		store.Removed = slices.DeleteFunc(store.Removed, func(r pqRemoved) bool { return r.SeedID == seedID })
+		if len(store.Removed) != n {
+			if err := w.savePQLocked(store); err != nil {
+				logging.Warn("Failed to forget a removed phrase's quantum-safe accounts", "err", err)
+			}
+		}
+	}
+	return nil
 }
 
 // seedInfos lists the wallet's phrases for the frontend, in the order they
@@ -974,6 +1043,7 @@ func (w *Wallet) seedInfosLocked(v *vaultFile) []SeedInfo {
 			HasPassphrase: s.Passphrase != nil,
 			Accounts:      counts[s.ID],
 			QuantumSafe:   w.ownsPQ(s.ID),
+			MadeHere:      m.MadeHere,
 		})
 	}
 	return out

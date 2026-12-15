@@ -1,14 +1,25 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Loader2, MessageSquareOff, OctagonAlert, ScrollText, ShieldCheck, TriangleAlert, Wallet } from "lucide-react";
+import {
+  Loader2,
+  MessageSquareOff,
+  OctagonAlert,
+  RefreshCw,
+  ScrollText,
+  ShieldCheck,
+  TriangleAlert,
+  Wallet,
+} from "lucide-react";
 import { api, onEvent, type PQAccount, type PQCreateProgress } from "../../../lib/api";
+import { formatPercent } from "../../../lib/format";
+import { nodeState, syncProgress, useNode } from "../../../lib/live";
 import { SPRING, useStagger } from "../../../lib/motion";
 import { useWallet } from "../../../lib/wallet";
 import { useT } from "../../../i18n";
 import { Meter, Notice } from "../../../components/ui/bits";
 import { Panel, Rows } from "../../../components/ui/Panel";
 import { CardRow, CardRows } from "../../../components/ui/CardRow";
-import { DrawnCheck } from "../../Wallet/common";
+import { DrawnCheck, NodeOffRow } from "../../Wallet/common";
 import { useBusy, useDefaultName } from "../../Wallet/accountActions";
 import { PhraseGrid, PhraseQuiz, PhraseWarning } from "../../Wallet/Phrase";
 import { Group } from "../fields";
@@ -18,13 +29,26 @@ import { useFinality } from "../../../lib/finality";
 
 type Stage = "intro" | "phrase" | "confirm" | "passphrase" | "check" | "done";
 
+/** pqSteps are the steps making a quantum-safe account goes through, after `lead`, the step before them. */
+export const pqSteps = (t: (k: string) => string, lead: string) => [
+  lead,
+  t("pq.create.step.intro"),
+  t("wallet.create.step.phrase"),
+  t("wallet.create.step.confirm"),
+  t("pq.create.step.check"),
+  t("pq.create.step.done"),
+];
+
 /**
  * CreateQuantumSafe makes a quantum-safe account (implementation plan
  * §4.3): how it works; a new 24-word phrase written down and four of its
  * words typed back, with no "back up later", and an optional passphrase;
  * then the checks against the network, after which the account and its
- * phrase are stored, or nothing is. One from a phrase already in the
- * wallet is made in place, in that phrase's group (lib/pqCreating.ts).
+ * phrase are stored, or nothing is. The checks need the node synced, so
+ * the phrase isn't made until it is: a phrase written down for an account
+ * that then can't be made belongs to nothing. One from a phrase already
+ * in the wallet is made in place, in that phrase's group
+ * (lib/accountCreating.ts).
  */
 export function CreateQuantumSafe({
   lead,
@@ -51,6 +75,8 @@ export function CreateQuantumSafe({
   const [progress, setProgress] = useState<PQCreateProgress | null>(null);
   useEffect(() => onEvent<PQCreateProgress>("pq-create", setProgress), []);
   const { busy, error, setError, run } = useBusy();
+  const node = useNode();
+  const nodeNow = nodeState(node);
 
   // The words live here only while the page shows
   useEffect(
@@ -61,14 +87,7 @@ export function CreateQuantumSafe({
     [],
   );
 
-  const steps = [
-    lead,
-    t("pq.create.step.intro"),
-    t("wallet.create.step.phrase"),
-    t("wallet.create.step.confirm"),
-    t("pq.create.step.check"),
-    t("pq.create.step.done"),
-  ];
+  const steps = pqSteps(t, lead);
   const at = (s: Stage) => ({ intro: 1, phrase: 2, confirm: 3, passphrase: 3, check: 4, done: 5 })[s];
 
   const create = async () => {
@@ -105,12 +124,33 @@ export function CreateQuantumSafe({
             </Panel>
           </Group>
           <Notice tone="info">{t("pq.upgradeOnlyInApp")}</Notice>
+          {/* Its checks go through the node: no phrase is made until they can run */}
+          {nodeNow === "stopped" && (
+            <Panel>
+              <NodeOffRow inPanel desc={t("pq.create.needsNode")} />
+            </Panel>
+          )}
+          {nodeNow === "syncing" && (
+            <Panel>
+              <CardRow
+                inPanel
+                tone="info"
+                icon={RefreshCw}
+                title={
+                  syncProgress(node) > 0
+                    ? `${t("wallet.send.syncingTitle")} · ${formatPercent(syncProgress(node))}`
+                    : t("wallet.send.syncingTitle")
+                }
+                desc={t("pq.create.waitSync")}
+              />
+            </Panel>
+          )}
           {error && <Notice tone="critical">{error}</Notice>}
           <StepFooter onBack={onBack}>
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy}
+              disabled={busy || nodeNow !== "synced"}
               autoFocus
               onClick={async () => {
                 const w = await run(() => api.pqNewWords());

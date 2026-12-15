@@ -48,7 +48,7 @@ const (
 
 	// Deadlines (§8.4, §15).
 	DeadlinePinned   = 24 * time.Hour   // Route A and a pinned relayer
-	DeadlineOpen     = 6 * time.Hour    // an open intent
+	DeadlineOpen     = 6 * time.Hour    // an open intent, at least (OpenDeadline)
 	DeadlineDryRun   = 15 * time.Minute // pre-deployment dry-run intents
 	RelayerFeeCapPct = 25               // of maxRefund (D8)
 )
@@ -57,6 +57,17 @@ const (
 // intent: 3 blocks at the 90th-percentile block time plus the future-
 // timestamp allowance (§8.5 rule 5), about 84 minutes.
 const RelayerDeadlineMargin = HandoffBlocks*P90BlockTime + FutureBlockAllowance
+
+// OpenDeadline is how long an open intent is signed for (§8.5 strategy
+// step 4), with relays relay services to hand it through one at a time:
+// each given HandoffBlocks blocks at the 90th-percentile block time before
+// the next, and the last still before RelayerDeadlineMargin, when relays
+// refuse it. At least DeadlineOpen, at most DeadlinePinned: with 8
+// services, about 12 hours.
+func OpenDeadline(relays int) time.Duration {
+	d := time.Duration(max(relays, 1))*HandoffBlocks*P90BlockTime + RelayerDeadlineMargin
+	return min(max(d, DeadlineOpen), DeadlinePinned)
+}
 
 var ErrNoBasePrice = errors.New("pq: no base gas price")
 
@@ -129,8 +140,9 @@ func RelayerMaxGasPrice(quote, policy *big.Int) (*big.Int, bool) {
 	return new(big.Int).Set(quote), true
 }
 
-// RelayerFeeAllowed reports whether a relayer's fee is within the default
-// cap of 25% of maxRefund (D8); above it, the user must approve.
+// RelayerFeeAllowed reports whether a relayer's fee is within the cap of
+// 25% of maxRefund (D8). A dearer service is skipped for the next: no fee
+// above the cap is put to the user in this release.
 func RelayerFeeAllowed(fee, maxRefund *big.Int) bool {
 	if fee == nil || fee.Sign() < 0 {
 		return false

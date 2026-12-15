@@ -18,18 +18,48 @@ export type Dict = Record<string, string>;
 
 // English ships with the app, as the fallback for every missing key. The
 // other languages are separate chunks (locales/*.ts) loaded on first use,
-// so the webview doesn't parse six dictionaries it won't show.
-export const en: Dict = {
+// so the webview doesn't parse six dictionaries it won't show. Its keys are
+// the app's keys: every locale is typed against them (LocaleDict).
+export const en = {
   // Shell
   "nav.wallet": "Wallet",
   "nav.settings": "Settings",
   "common.technicalDetails": "Technical details",
-  "pq.nudge.exposed": "Migrate this account's funds to a quantum-safe address",
+  "pq.nudge.exposed": "Move this account's funds to a quantum-safe account",
   "pq.nudge.exposedDesc":
-    "Its public key is known to the network because this address has sent transactions in the past. Move its funds to a Virtual SPHINCS+ account.",
-  "pq.nudge.unexposed": "No rush to upgrade",
+    "Its public key is known to the network because this address has sent transactions in the past.",
+  "pq.nudge.unexposed": "No rush to move its funds",
   "pq.nudge.unexposedDesc": "It has never sent, so its key isn't public yet.",
   "pq.nudge.later": "Not now",
+  "pq.nudge.exposedSignedDesc": "Its public key is known to the network because a message was signed with it.",
+  "pq.nudge.move": "Move funds",
+  "pq.activate.noPayer":
+    "Activation is paid from a standard account in this wallet, and it has none yet. Create one from this account's recovery phrase, add LAX to it, then come back here to activate.",
+  "pq.activate.makeStandard": "Create a standard account",
+  "pq.activate.holds": "Its address already holds {amount} LAX. It can send it once it's activated.",
+  "pq.receive.fixedGasTitle": "Some exchanges and mining pools can't pay this account",
+  "pq.receive.fixedGasDesc":
+    "They send with a fixed 21,000 gas, which isn't enough to pay a quantum-safe account. Receive from them on a standard account, then send it on.",
+  "pq.restore.needsNode":
+    "Quantum-safe accounts this phrase made are looked for through your node. Connect it, or use Find accounts on this phrase later.",
+  "pq.restore.waitSync":
+    "Quantum-safe accounts this phrase made are looked for once your node has synced. Wait here, or use Find accounts on this phrase later.",
+  "pq.restore.failed": "Couldn't look for quantum-safe accounts",
+  "pq.restore.failedDesc":
+    "Any this phrase made aren't brought in now. Use Find accounts on this phrase later to look again.",
+  "hello.import.pqLater":
+    "Quantum-safe accounts aren't looked for here. If this phrase made any, use Find accounts on it in Settings › Accounts once your node has synced.",
+  "pq.create.needsNode":
+    "A new account is checked against the network through your node, so its recovery phrase is made once it's connected.",
+  "pq.create.waitSync":
+    "A new account is checked against the network, so its recovery phrase is made once your node has synced.",
+  "pq.derive.weakTitle": "Only as safe as this phrase",
+  "pq.derive.weakBody":
+    "A quantum-safe account made from this recovery phrase is only as safe as every copy of it. If the phrase was ever typed into another wallet or kept online, that copy can give its keys away. For the strongest protection, create one with a new phrase from Create accounts.",
+  "pq.derive.weakCta": "Create from this phrase",
+  "pq.send.timingQueued": "Final about {time} after it goes out.",
+  "settings.keepRunning.noTray":
+    "Your desktop doesn't show tray icons, so closing the window quits Parallax Wallet. Minimize it instead to keep it running.",
   "tray.open": "Open Parallax Wallet",
   "tray.quit": "Quit",
   "settings.keepRunning": "Keep running in the background",
@@ -39,18 +69,16 @@ export const en: Dict = {
   "notify.pq.unlockToSend.body": "A payment from your quantum-safe account needs signing again, or waits in its queue.",
   "pq.restore.searching": "Searching the chain…",
   "pq.restore.searchingDesc":
-    "Every account this phrase made is looked for, on every contract version. This can take a minute.",
-  "pq.restore.fingerprint": "Phrase fingerprint:",
-  "pq.restore.fingerprintDesc": "If you wrote a fingerprint down with your phrase, check it's this one.",
+    "Every quantum-safe account this phrase made is looked for, on every contract version. This can take a minute.",
   "pq.restore.accountN": "Account {n}",
   "pq.restore.watchNote":
     "This account's keys were changed to ones this phrase doesn't make. It's shown here, but it can't send from this wallet.",
-  "pq.restore.cancelTitle": "Restored on this computer.",
+  "pq.restore.cancelTitle": "Restored on this computer",
   "pq.restore.cancelBody":
     "Payments signed on another computer may still be waiting. Cancel them before sending: it costs a small network fee, and new payments wait until the cancel is final, about {time}.",
   "pq.restore.cancelCta": "Cancel anything pending",
   "pq.restore.waitingBody":
-    "Cancelling anything pending from another computer: new payments can go once that's final, in about {time}.",
+    "Canceling anything pending from another computer: new payments can go once that's final, in about {time}.",
   "pq.err.nothingFound": "No quantum-safe accounts were found for this recovery phrase on this network.",
   "pq.err.restorePending": "This account was restored: cancel anything it may have pending first.",
   "pq.err.restoreNotAsked": "This account has nothing to cancel.",
@@ -64,27 +92,46 @@ export const en: Dict = {
   "pq.activity.failure": "Reason: {reason}",
   "pq.activity.submitter": "Sent to the network by",
   "notify.pq.final": "Payment final: {amount}",
-  "notify.pq.final.body": "{account}'s payment is final and can no longer be undone.",
+  "notify.pq.final.body": "The payment from {account} is deep enough in the chain to count as final.",
   "notify.pq.failed": "Payment failed: {amount}",
-  "notify.pq.failed.body": "{account}'s payment didn't go through in block {block}. Only the network fee was paid.",
+  "notify.pq.failed.body":
+    "The payment from {account} didn't go through in block {block}. Only the network fee was paid.",
   "pq.relays.title": "Relay services",
   "pq.relays.desc":
-    "When an account's fee reserve can't send a payment, a relay service sends it and your account pays it back with a small fee. A relay service can delay a payment, never change it or take more than you signed. Tried in order; reached over Tor when Tor is on.",
-  "pq.relays.invalid": "A relay service needs an https address, or http to an onion service.",
+    "When an account's fee reserve can't send a payment, a relay service sends it and your account pays it back with a small fee. A relay service can delay a payment, never change it or take more than you signed. Tried in order; reached over Tor when Tor is on, except one on this computer.",
+  "pq.relays.invalid":
+    "A relay service needs an https address, or http to an onion service or to this computer, written in full (https://…). It can't have a user name, a query (?) or fragment (#), or a host ending in a dot.",
   "pq.err.noRelayer": "No relay service could take this payment. It will be tried again.",
+  "pq.err.noRelayerNow":
+    "No relay service could take this payment, so nothing was sent. Try again later, or add another relay service in Settings › General › Relay services.",
+  "pq.err.priceChanged": "The fee went up since you reviewed this payment. Nothing was sent: review it again.",
+  "pq.err.gasNonceTaken":
+    "Another transaction from this account's fee reserve took this payment's place, so it can't be sped up. The wallet signs it again on its own.",
+  "pq.err.gasNonceNoRoute":
+    "Another transaction from this account's fee reserve took this payment's place, so it can't be sped up. It can go out again only through a relay service: add one in Settings › General › Relay services.",
+  "pq.err.gasNonceLapsed":
+    "Another transaction from this account's fee reserve took this payment's place, and its time to go out has passed. It won't be sent: send it again if you still want to.",
+  "pq.err.mayBeOut":
+    "This may have gone out, though nothing confirmed it. It shows as waiting for its block, and the wallet follows it: don't send it again.",
+  "pq.err.refusedMayHaveRun":
+    "A payment from this account that a relay service refused may still be made, so nothing was sent. The wallet knows within a few seconds, or once the payment in its place is in a block and final. Then send this again if it's still due.",
+  "pq.err.noRelayerCancel":
+    "No relay service could take the cancel, so nothing was sent. The payment still waits for its block.",
   "pq.send.timing": "Goes out in the next block (about 10 minutes). Final in about {time}.",
   "pq.send.needFees": "Add LAX for fees. This account needs to hold the amount and the fee to send.",
   "pq.send.willQueue":
     "A payment from this account is already waiting for a block. This one will go out right after, together with any others you add.",
   "pq.send.blocked":
     "After a cancel, this account can't send again until the cancel is final (about {time}). This payment will wait in the queue until then.",
+  "pq.send.refusedMayRun":
+    "A payment from this account that a relay service refused may still be made, so this one can't be sent or queued yet. The wallet knows within a few seconds, or once the payment in its place is in a block and final.",
   "pq.send.addToQueue": "Add to queue",
   "pq.send.signing": "Signing securely…",
   "pq.send.queuedDone": "Queued. It goes out with the next payment, right after the one waiting.",
   "pq.payments.queued": "Queued",
   "pq.payments.unqueue": "Remove from queue",
   "pq.payments.waiting": "Waiting for a block",
-  "pq.payments.cancelling": "Cancelling",
+  "pq.payments.cancelling": "Canceling",
   "pq.payments.failed": "Failed: nothing was sent",
   "pq.payments.speedUpTip": "Pays a higher fee, up to the limit you signed ({amount} LAX).",
   "pq.payments.cancelTitle": "Try to cancel this payment?",
@@ -94,47 +141,50 @@ export const en: Dict = {
   "pq.payments.tryCancel": "Try to cancel",
   "pq.err.blocked": "This account can't send until its cancel is final.",
   "pq.err.feeReserve":
-    "Your account's fee reserve can't send this, and no relay service is set up. Your funds are safe. Add a relay service below.",
+    "Your account's fee reserve can't send this, and no relay service is set up. Your funds are safe. Fund the fee reserve from a standard account, or add a relay service in Settings › General › Relay services.",
   "pq.err.noFunds": "The account doesn't hold enough to pay this and its fee.",
   "pq.err.notWaiting": "That payment isn't waiting for a block any more.",
   "pq.err.bumpTooHigh": "A higher fee would be above the limit this payment was signed with.",
   "pq.err.bumpReserve": "The account's fee reserve doesn't hold enough to pay a higher fee for this payment.",
   "pq.err.simulation": "This payment would fail, so it wasn't sent. Nothing was spent.",
   "pq.err.unknownQueue": "No such queued payment.",
+  "pq.err.queueFull": "This account already has 32 payments waiting to go out. Send this one once they have.",
   "pq.title": "Quantum-safe accounts",
   "pq.badge": "Quantum-safe account",
   "pq.kind": "Virtual SPHINCS+",
-  "pq.restore.comeIn": "This phrase made these: they come in with it.",
+  "pq.restore.comeIn": "This phrase made these: they come in with it. Phrase fingerprint: {fingerprint}.",
   "settings.group.transactions": "Transactions",
   "settings.confirmations": "Confirmations needed",
   "settings.confirmations.desc":
-    "How many blocks deep a transaction must be before the wallet counts it final. Payments from quantum-safe accounts, their activation and moves into them wait for it. More is safer against recent blocks being replaced; each block takes about 10 minutes.",
+    "How many blocks deep a transaction must be before the wallet counts it final. Payments from quantum-safe accounts and their activation wait for it. More is safer against recent blocks being replaced; each block takes about 10 minutes.",
   "pq.activate.cta": "Activate",
   "pq.activate.open": "Activate account",
   "pq.activate.heroTitle": "Not activated yet",
-  "pq.activate.heroDesc": "A payment from one of your accounts activates it. Until then it can't send or receive.",
+  "pq.activate.heroDesc":
+    "A payment from one of your accounts activates it. Until then it can't send and Receive stays off, but payments to its address still arrive.",
   "pq.activate.movesIn": "Moves into the account",
   "pq.activate.pickDesc": "{amount} LAX required to activate",
   "pq.activate.noneEnough":
     "None of your accounts holds the {amount} LAX it takes. Add LAX to one of them, then come back.",
   "pq.activate.loading": "Checking what it takes…",
   "pq.create.toActivate": "Activate it",
-  "pq.review.fee": "Up to {max} LAX, usually about {typical}",
+  "pq.review.fee": "Up to {max} LAX, usually about {typical} LAX",
   "pq.review.reserve": "Fee reserve top-up",
-  "pq.review.reserveValue": "{amount} LAX, which stays yours",
+  "pq.review.reserveValue": "{amount} LAX, kept by the account to pay its network fees",
   "pq.sent.wait":
     "It goes out in the next block, in about 10 minutes, and is final in about {time}. You can close this.",
   "pq.sent.queuedTitle": "Queued",
   "pq.explain":
-    "A quantum-safe account is protected by a second, quantum-resistant signature, so it stays safe even if today's keys are broken. Payments cost a little more and take about {time} to become final.",
+    "A quantum-safe account is protected by a second, quantum-resistant signature, so its funds stay safe even if today's keys are broken. Only its small fee reserve, which pays its network fees, is guarded by a standard key alone. Payments cost a little more and take about {time} to become final.",
   "pq.upgradeOnlyInApp":
-    "Parallax Wallet only asks you to upgrade inside the app. Never enter your recovery phrase on a website or in reply to a message.",
+    "Parallax Wallet only asks you to move funds to a quantum-safe account inside the app. Never enter your recovery phrase on a website or in reply to a message.",
   "pq.state.created": "Not activated",
   "pq.state.deploying": "Activating",
   "pq.state.deployed": "Quantum-safe",
-  "pq.state.watch": "Watch-only: its keys were changed elsewhere",
+  "pq.state.watch": "Watch-only",
   "pq.create.kind": "Quantum-safe account",
-  "pq.create.kindDesc": "Stays safe even if today's keys are broken, with a new 24-word recovery phrase.",
+  "pq.create.kindDesc":
+    "Keeps its funds safe even if today's keys are broken. Made with a new 24-word recovery phrase.",
   "pq.create.title": "Create a quantum-safe account",
   "pq.create.step.intro": "How it works",
   "pq.create.step.check": "Check",
@@ -143,12 +193,12 @@ export const en: Dict = {
   "pq.create.fact1Desc": "Only Parallax Wallet can restore this account: keep the phrase as carefully as any other.",
   "pq.create.fact2": "Fees are higher",
   "pq.create.fact2Desc":
-    "About 0.002 LAX a payment today, paid by the account itself. Activating it costs a little more, once.",
+    "Each payment costs more than a standard account's, paid by the account itself from a small fee reserve. Activating it costs a little more, once.",
   "pq.create.fact3": "Signing messages isn't supported yet",
   "pq.create.fact3Desc": "Nor logging in to apps with it. Keep a standard account for those.",
   "pq.create.writeDown":
     "Write these 24 words down, in order, and keep them offline. They're the only way to restore this account.",
-  "pq.create.passphraseDesc": "You'll need it to restore the account too. Nothing can tell a forgotten one.",
+  "pq.create.passphraseDesc": "You'll need it to restore the account too. A forgotten passphrase can't be recovered.",
   "pq.create.cta": "Create and check",
   "pq.create.checking": "Checking your new account works",
   "pq.create.checkingDesc": "Making your keys and trying them against the network. This takes up to a minute.",
@@ -165,22 +215,150 @@ export const en: Dict = {
   "pq.create.retry": "Try again",
   "pq.create.ready": "{name} is ready to activate",
   "pq.create.readyDesc":
-    "Activate it with a payment from one of your accounts. It can send and receive once that's final, in about {time}.",
+    "Activate it with a payment from one of your accounts. Send and Receive open once that's final, in about {time}; payments to its address arrive before then too.",
   "pq.create.oneComputer": "Use this recovery phrase on one computer at a time.",
-  "pq.receive.activating": "Activating your account. It can send and receive once that's final, in about {time}.",
+  "pq.receive.activating":
+    "Activating your account. Send and Receive open once that's final, in about {time}. Payments to its address arrive meanwhile.",
   "pq.err.noDeployment": "Quantum-safe accounts aren't available on this network yet.",
+  "pq.err.codeMismatch":
+    "This network's quantum-safe account contracts aren't the ones this app checks for, so nothing was made or sent.",
+  "pq.err.feeCap":
+    "This payment's highest possible fee is above the node's transaction fee cap, so nothing was sent. Raise it in Settings › RPC › Transaction fee cap (it applies once the node restarts), or try again when fees are lower.",
+  "pq.err.noPrice": "The node has no fee price to go by yet, so nothing was sent. Try again once it has synced.",
+  "pq.relays.tooMany": "At most 8 relay services can be set.",
+  "settings.confirmations.range": "Confirmations needed must be between 1 and 100.",
+  "pq.send.noRouteTitle": "Can't be sent now",
+  "pq.send.drainedNoRoute":
+    "This account's fee reserve is set aside, and no relay service is set up, so nothing can send this. Your funds are safe. Trust the reserve again on the account's Overview, or add a relay service in Settings › General › Relay services.",
+  "pq.review.route": "Sent through",
+  "pq.review.relayed": "A relay service, its fee included above",
+  "pq.payments.stuck.noFunds": "Can't be paid yet",
+  "pq.payments.stuck.priceChanged": "Fee went up",
+  "pq.payments.stuck.noFundsDesc":
+    "The account doesn't hold enough to pay this beside the payments before it. It goes out once it does, or remove it from the queue.",
+  "pq.payments.stuck.priceChangedDesc":
+    "The fee is now higher than when you reviewed this payment, so it waits. Remove it from the queue and send it again to review the new fee.",
+  "wallet.token.unverified": "Unverified token",
+  "wallet.token.unverifiedDesc":
+    "This account didn't make this transaction and has never used this token, so it may not be what it says it is. Check the token's address before you trust it.",
+  "wallet.token.suspectDesc":
+    "This token's symbol imitates LAX, so it isn't shown. It isn't LAX. Check the token's address before you trust it.",
+  "wallet.token.address": "Token",
+  "pq.activity.callFailed": "Payment {n} failed: {reason}",
+  "pq.activity.callFailedBare": "Payment {n} failed",
+  "pq.activity.reserveSpent": "Its payments would have spent its fee reserve, so none was made",
+  "pq.activate.reserveUnfunded":
+    "Its fee reserve wasn't funded with the activation. Until it is, payments can go only through a relay service: fund it now from a standard account.",
+  "pq.overview.feeReserve":
+    "Fee reserve: {amount} LAX. It pays this account's network fees from a standard key's address, outside its quantum-safe protection.",
+  "pq.overview.feeReserveEmpty":
+    "Fee reserve: empty. It pays this account's network fees from a standard key's address, outside its quantum-safe protection.",
+  "pq.foreign.title": "A payment of {amount} LAX wasn't made",
+  "pq.foreign.desc":
+    "A payment signed with this account's keys, but not on this computer, took the place of the one to {to}. Send it again if it's still due. If this recovery phrase isn't in use anywhere else, move this account's funds.",
+  "pq.foreign.again": "Send again",
+  "pq.drain.title": "Its fee reserve is set aside",
+  "pq.drain.takenOver":
+    "A transaction not signed here, from the fee reserve's key, took the place of one of its payments.",
+  "pq.drain.unexpected": "The fee reserve's key sent transactions this wallet can't account for.",
+  "pq.drain.trust": "Trust it again",
+  "pq.fund.open": "Fund fee reserve",
+  "pq.fund.title": "Fund the fee reserve",
+  "pq.fund.desc":
+    "Sends LAX from one of your standard accounts to this account's fee reserve, up to what its next payment's network fee can cost. The reserve pays fees from a standard key's address, outside its quantum-safe protection, so it's kept small.",
+  "pq.fund.noPayer":
+    "The fee reserve is funded from a standard account in this wallet, and it has none. Create one, add LAX to it, then come back.",
+  "pq.fund.cta": "Fund",
+  "pq.fund.to": "Fee reserve",
+  "pq.fund.holds": "It holds",
+  "pq.fund.unfundedTitle": "Its fee reserve wasn't funded",
+  "pq.fund.lowTitle": "Its fee reserve is running low",
+  "pq.fund.noRelayDesc":
+    "It can't pay a payment's network fee, and no relay service is set up, so this account can't send until the reserve is funded.",
+  "pq.fund.relayedDesc": "Until it's funded, payments go through relay services, which charge a fee of their own.",
+  "pq.fund.comingTitle": "Its fee reserve is being funded",
+  "pq.fund.comingDesc":
+    "A transfer to this account's fee reserve is on its way. Payments can go out once it's in a block (about 10 minutes).",
+  "pq.fund.comingActivating":
+    "A transfer to this account's fee reserve is on its way. There's nothing more to do: the account can send once its activation is final.",
+  "pq.fund.comingCancel":
+    "A transfer to this account's fee reserve is on its way, and the reserve can't pay a cancel until it's in a block. Try again then.",
+  "pq.fund.cancelledTitle": "Its fee reserve's funding was cancelled",
+  "pq.fund.cancelledAgain": "The reserve can be funded again once the cancel is final.",
+  "pq.fund.cancelledDesc":
+    "A transfer to this account's fee reserve was cancelled. The reserve can be funded again once the cancel is final.",
+  "pq.fund.cancelledNoRelay": "Until then, with no relay service set up, this account can't send.",
+  "pq.fund.heldTitle": "Its fee reserve's funding is held up",
+  "pq.fund.heldAgain":
+    "The reserve can be funded again once that transfer has gone through or is gone (at the latest when the app restarts).",
+  "pq.fund.heldDesc":
+    "A transfer to this account's fee reserve waits in this computer's node, behind a transaction of the paying account's that's gone. The reserve can be funded again once it has gone through or is gone (at the latest when the app restarts).",
+  "pq.quote.loading": "Working out the fee…",
+  "pq.notMade.expired": "It expired before it went out to {to}. Send it again if it's still due.",
+  "pq.notMade.replaced":
+    "Another version of this payment went out without the one to {to}. Send it again if it's still due.",
+  "pq.drain.relayed":
+    "Until you trust the reserve again it isn't used or topped up, and payments go through relay services. Trust it again if this recovery phrase is on another computer of yours.",
+  "pq.drain.noRelay":
+    "Until you trust the reserve again it isn't used or topped up, and with no relay service set up, this account can't send. Trust it again if this recovery phrase is on another computer of yours, or add a relay service.",
+  "pq.payments.noRouteNotice":
+    "Queued payments can't go out: neither the fee reserve nor a relay service can send them. Fund the fee reserve, or add a relay service in Settings › General › Relay services.",
+  "pq.payments.drainedNoRoute":
+    "Queued payments can't go out: the fee reserve is set aside, and no relay service is set up. Trust the reserve again on the account's Overview, or add a relay service in Settings › General › Relay services.",
+  "pq.payments.stuck.wouldFail": "Would fail",
+  "pq.payments.stuck.wouldFailDesc":
+    "This payment would fail now, so it waits while the others go without it. Its recipient may be refusing it: remove it from the queue, or leave it to be tried again.",
+  "pq.payments.stuck.noRoute": "Can't go out",
+  "pq.payments.stuck.noRouteDesc":
+    "Neither the account's fee reserve nor a relay service can send the queue. Fund the fee reserve, or add a relay service in Settings › General › Relay services.",
+  "pq.send.maxHeld": "{amount} LAX is held back for the payments waiting to go out.",
+  "pq.sent.unsureTitle": "It may have gone out",
+  "pq.sent.unsureDesc":
+    "Nothing has confirmed it yet. It shows as waiting for its block, and the wallet follows it: don't send it again.",
+  "notify.pq.expired": "Payment not made: {amount}",
+  "notify.pq.expired.body":
+    "The payment from {account} to {to} expired before it went out. Send it again if it's still due.",
+  "notify.pq.notMade.replaced.body":
+    "Another version of the payment from {account} went out without the one to {to}. Send it again if it's still due.",
+  "pq.relays.onionNoTor":
+    "Onion relay services are skipped while Tor is off. Turn on Use Tor in Settings › Privacy to use them.",
   "pq.err.accountGap":
     "The last 20 quantum-safe accounts of this recovery phrase haven't been used. Use one of them first.",
   "pq.err.createRaced": "An account was added from this phrase while this one was checked. Try again.",
   "pq.remove.desc":
-    "It goes from this computer. Its recovery phrase stays and brings it back: Find accounts on the phrase, or import the phrase again.",
+    "It's removed from this computer only. Its recovery phrase brings it back: use Find accounts on the phrase, or import the phrase again.",
   "pq.remove.feeReserve": "Its fee reserve holds {amount} LAX. It isn't lost: it comes back with the account.",
+  "pq.remove.balance":
+    "This account holds {amount} LAX. It isn't lost, but it can't be sent from this computer until the account is brought back.",
+  "pq.remove.balanceUnknown":
+    "The node couldn't read what this account holds. Whatever it holds isn't lost, but it can't be sent from this computer until the account is brought back.",
   "pq.err.removePending":
     "A payment from this account isn't in a block yet. Wait for it, or cancel it, then remove the account.",
+  "pq.err.removeActivating": "This account's activation isn't final yet. Wait for it, then remove the account.",
+  "pq.err.removeHeld":
+    "This account's activation or fee-reserve transfer still waits in this computer's node, behind an earlier transaction of the paying account's, and may still go through. Wait until it has gone through or is gone (at the latest when the app restarts), then remove the account.",
+  "pq.err.payerRaced":
+    "Another payment from the paying account went out at the same moment, so nothing was sent. Try again.",
+  "pq.err.payerWaiting":
+    "An earlier activation or fee-reserve transfer from the paying account is waiting to be sent again, so nothing was sent. Try again later, or pay from another account.",
+  "pq.err.payerHeld":
+    "An earlier activation or fee-reserve transfer from the paying account still waits in this computer's node, behind a transaction of that account's that's gone. A new one from that account would let it go through as well, so nothing was sent. It goes through if the missing transaction comes back; otherwise it's dropped, at the latest when the app restarts.",
+  "pq.err.reserveDrained": "This account's fee reserve is set aside. Trust it again before you fund it.",
+  "pq.err.reserveFull":
+    "This account's fee reserve already holds enough, or a transfer to it may still arrive: one on its way, or one cancelled whose cancel isn't final yet.",
+  "pq.err.activationCheck":
+    "The activation's check didn't pass, so nothing was sent. The account is as it was: try again later.",
   "pq.err.notDeployed": "This quantum-safe account isn't activated yet.",
   "pq.err.activation": "An activation pays at least 0.01 LAX.",
   "pq.err.alreadyActive":
     "This account is already active on the chain, so nothing was sent. It's been brought up to date.",
+  "pq.err.alreadyWatch":
+    "This account is already active on the chain, with keys changed from another copy of its recovery phrase, so nothing was sent. It's watch-only here.",
+  "pq.err.deploying": "This account's activation is already on its way. It's active once that payment is final.",
+  "pq.err.keyMismatch":
+    "Nothing was sent: this account's keys don't match what its recovery phrase gives on this computer. Restart Parallax Wallet and try again; if it happens again, remove the account and make a new one.",
+  "pq.err.deprecated":
+    "This account's contracts were retired before it was activated, so it can't be activated. What its address holds stays yours: keep the account while it holds funds. With nothing in it, you can remove it and make a new one.",
   "pq.err.unknown": "No such quantum-safe account in this wallet.",
   "pq.err.checks": "We couldn't confirm your new account works, so nothing was created. No funds were touched.",
   "pq.err.signingFault":
@@ -950,7 +1128,7 @@ export const en: Dict = {
   "contacts.countOf": "{n} of {total} contacts",
   "contacts.empty.title": "No contacts yet",
   "contacts.empty.desc":
-    "Save the addresses you send to under a name, so you can pick them when sending and recognise them in your activity.",
+    "Save the addresses you send to under a name, so you can pick them when sending and recognize them in your activity.",
   "contacts.importShort": "Import",
   "contacts.export": "Export",
   "contacts.import": "Import contacts…",
@@ -999,7 +1177,6 @@ export const en: Dict = {
   "wallet.tx.status.failed": "Failed",
   "wallet.tx.confirmations.one": "{n} confirmation",
   "wallet.tx.confirmations.other": "{n} confirmations",
-  "wallet.tx.finalizing": "Confirmations · {n} of {total}",
   "wallet.tx.block": "Block",
   "wallet.tx.position": "position {n}",
   "wallet.tx.time": "Time",
@@ -1161,10 +1338,10 @@ export const en: Dict = {
   "wallet.create.next": "Next, you'll write down your recovery phrase.",
   "wallet.create.cta": "Create account",
   "wallet.derive.cta": "New account from this phrase",
-  "wallet.derive.native": "Native account",
+  "wallet.derive.native": "Standard account",
   "wallet.derive.nativeDesc": "A standard account, as this phrase's others are.",
-  "wallet.derive.pq": "Virtual SPHINCS+ account",
-  "wallet.derive.pqDesc": "Quantum-safe, made from this phrase and activated by a payment from another account.",
+  "wallet.derive.pq": "Quantum-safe account",
+  "wallet.derive.pqDesc": "Virtual SPHINCS+, made from this phrase and activated by a payment from another account.",
   "wallet.created.later": "I'll do it later",
   "wallet.created.savedDesc": "Keep the file and the password safe, and apart.",
   "wallet.create.step.type": "Type",
@@ -1273,8 +1450,7 @@ export const en: Dict = {
   "wallet.find.account": "Account {n}",
   "wallet.find.accountsDesc": "Those that have been used are already selected; those in the wallet are ticked off.",
   "wallet.err.accountsInWallet": "The accounts picked are already in the wallet.",
-  "wallet.err.pqLegPath":
-    "Ledger Live accounts 98 to 100 are kept for the second key of quantum-safe accounts. Pick another account.",
+  "wallet.err.pqLegPath": "Ledger Live accounts 99 to 101 are kept for quantum-safe accounts. Pick another account.",
   "wallet.accounts.show": "Show {name}",
   "wallet.accounts.rename": "Rename",
   "wallet.accounts.noBackup": "No backup",
@@ -1429,8 +1605,7 @@ export const en: Dict = {
     "This recovery phrase owns quantum-safe accounts. It can't be removed while they're in the wallet.",
   "wallet.err.ownerSeedLength": "A quantum-safe account's new recovery phrase has 24 words.",
   "wallet.err.notices": "The notifications couldn't be kept.",
-  "wallet.err.requote":
-    "The recipient became a contract since this was prepared. Review the send again: it needs a new fee.",
+  "wallet.err.requote": "The recipient's address holds a contract now, so the fee changed. Review the send again.",
   "wallet.err.seedExists": "This recovery phrase is already in the wallet.",
   "wallet.err.badMnemonic": "Not a valid recovery phrase. Check each word and their order.",
   "wallet.err.longPassphrase": "The passphrase is too long.",
@@ -1965,7 +2140,8 @@ export const en: Dict = {
   "settings.rpc.gasCap": "Gas cap for calls",
   "settings.rpc.gasCap.desc": "The most gas eth_call and eth_estimateGas may use. 0 means no cap.",
   "settings.rpc.txFeeCap": "Transaction fee cap",
-  "settings.rpc.txFeeCap.desc": "Refuse transactions sent through RPC that pay more than this in fees. 0 means no cap.",
+  "settings.rpc.txFeeCap.desc":
+    "The node refuses transactions that pay more than this in fees, this wallet's own included. 0 means no cap.",
   "settings.rpc.pvmTimeout": "Call timeout",
   "settings.rpc.pvmTimeout.desc": "How long eth_call may run. 0 means no limit.",
   "settings.rpc.logQueryLimit": "Log filter limit",
@@ -2047,9 +2223,27 @@ export const en: Dict = {
   "notify.lowDisk": "Node stopped",
   "notify.lowDisk.body":
     "The disk is nearly full, so the node stopped to protect its database. Free up space, then start it again.",
-};
+} satisfies Dict;
 
-const LOADERS: Record<Exclude<Lang, "en">, () => Promise<{ default: Dict }>> = {
+/** Key is a string key the app's English dictionary has. */
+export type Key = keyof typeof en;
+
+// Plural strings are "<base>.<form>", picked by Intl.PluralRules. Every
+// language has "other", and only the forms its rules use (Russian adds few
+// and many, Chinese has no one), so those forms are optional per locale.
+type PluralForm = "zero" | "one" | "two" | "few" | "many" | "other";
+type PluralBase<K> = K extends `${infer B}.other` ? B : never;
+type PluralKey = `${PluralBase<Key>}.${PluralForm}`;
+
+/**
+ * LocaleDict is the shape of a translation (locales/*.ts): every English
+ * key but the plural forms, each plural's "other", and any plural form its
+ * language uses. A missing or unknown key is a compile error.
+ */
+export type LocaleDict = Record<Exclude<Key, PluralKey> | `${PluralBase<Key>}.other`, string> &
+  Partial<Record<PluralKey, string>>;
+
+const LOADERS: Record<Exclude<Lang, "en">, () => Promise<{ default: LocaleDict }>> = {
   de: () => import("./locales/de"),
   "es-419": () => import("./locales/es-419"),
   fr: () => import("./locales/fr"),

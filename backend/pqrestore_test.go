@@ -52,6 +52,7 @@ func restoreChain(t *testing.T) (*Wallet, *berlintest.Node, []pq.Deployment) {
 	b := a
 	b.Factory = pqFactoryB
 	w.SetPQDeployments(&pq.DeploymentList{Version: 1, Entries: []pq.Deployment{a, b}})
+	indexChecks(w, idx)
 	return w, n, []pq.Deployment{a, b}
 }
 
@@ -298,7 +299,7 @@ func TestPQRestoreCancelsFirst(t *testing.T) {
 	if res.Accounts[0].Restore != RestoreCancel || res.Accounts[0].Address != acc.Hex() {
 		t.Fatalf("%+v", res.Accounts[0])
 	}
-	if _, err := w.PQSend(id, bob.Hex(), "1", testPassword); !errors.Is(err, ErrPQRestorePending) {
+	if _, err := w.PQSend(id, bob.Hex(), "1", "", testPassword); !errors.Is(err, ErrPQRestorePending) {
 		t.Fatalf("send before the cancel: %v", err)
 	}
 	sent, err := w.PQCancelPending(id, testPassword)
@@ -315,7 +316,7 @@ func TestPQRestoreCancelsFirst(t *testing.T) {
 	if err := w.PQRefresh(testPassword); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.PQSend(id, bob.Hex(), "1", testPassword); !errors.Is(err, ErrPQRestoreWaiting) {
+	if _, err := w.PQSend(id, bob.Hex(), "1", "", testPassword); !errors.Is(err, ErrPQRestoreWaiting) {
 		t.Fatalf("send before the cancel is final: %v", err)
 	}
 	n.MineEmpty(12)
@@ -325,7 +326,7 @@ func TestPQRestoreCancelsFirst(t *testing.T) {
 	if recs, _ := w.pqAccounts(); recs[0].Restore != "" {
 		t.Fatalf("still restoring: %q", recs[0].Restore)
 	}
-	if _, err := w.PQSend(id, bob.Hex(), "1", testPassword); err != nil {
+	if _, err := w.PQSend(id, bob.Hex(), "1", "", testPassword); err != nil {
 		t.Fatalf("send after the cancel is final: %v", err)
 	}
 	intents, _ := w.intentsOf(acc.Hex())
@@ -426,11 +427,11 @@ func TestMergeRestoredKeepsOtherAddress(t *testing.T) {
 	}
 	other := mine
 	other.Address, other.State, other.ECDSASigner = util.Address{0x0b, 0xad}.Hex(), PQWatch, "0xbad"
-	if _, err := w.mergeRestored("seed-1", "", []pqAccount{other}, nil); err != nil {
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{other}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	other.State, other.Generation = PQDeployed, 3
-	if _, err := w.mergeRestored("seed-1", "", []pqAccount{other}, nil); err != nil {
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{other}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := w.pqAccounts()
@@ -440,10 +441,244 @@ func TestMergeRestoredKeepsOtherAddress(t *testing.T) {
 	// The same address found watch-only still is
 	same := mine
 	same.State = PQWatch
-	if _, err := w.mergeRestored("seed-1", "", []pqAccount{same}, nil); err != nil {
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{same}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := w.pqAccounts(); got[0].State != PQWatch {
 		t.Fatalf("the same address found watch-only: %+v", got[0])
+	}
+}
+
+// TestPQRestoreChecksCode: restore checks every entry's contracts against
+// the chain before it looks for the phrase's accounts (L2): an entry from
+// another build, its factory deploying another account code, is refused
+// with the coded pq.ErrCodeMismatch, not a "nothing found", and nothing is
+// kept, the dry run's look included.
+func TestPQRestoreChecksCode(t *testing.T) {
+	w, n, entries := restoreChain(t)
+	deployAt(t, n, entries[0], keysOf(t, phraseSeed(ownerPhrase), pq.Own, 0, 0), lax(1, 1))
+	for name, spoil := range map[string]func(e *pq.Deployment){
+		"factory code":  func(e *pq.Deployment) { e.FactoryCodeHash = util.Hash{1} },
+		"verifier code": func(e *pq.Deployment) { e.VerifierCodeHash = util.Hash{2} },
+		// What the factory deploys isn't the creation code listed
+		"creation code": func(e *pq.Deployment) {
+			e.AccountCreationCode = slices.Clone(e.AccountCreationCode)
+			e.AccountCreationCode[len(e.AccountCreationCode)/2] ^= 0xff
+		},
+	} {
+		bad := entries[1]
+		spoil(&bad)
+		w.SetPQDeployments(&pq.DeploymentList{Version: 1, Entries: []pq.Deployment{entries[0], bad}})
+		for _, dry := range []bool{true, false} {
+			_, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase, DryRun: dry}, testPassword)
+			if !errors.Is(err, pq.ErrCodeMismatch) || ErrorCode(err) != "pq.err.codeMismatch" {
+				t.Fatalf("%s (dry run %v): %v", name, dry, err)
+			}
+		}
+		if id, _ := w.seedIDOf(ownerPhrase, ""); id != "" {
+			t.Fatalf("%s: the phrase was kept", name)
+		}
+		if recs, _ := w.pqAccounts(); len(recs) != 0 {
+			t.Fatalf("%s: accounts kept: %+v", name, recs)
+		}
+	}
+	// The list as the chain has it: found
+	w.SetPQDeployments(&pq.DeploymentList{Version: 1, Entries: entries})
+	if res, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase}, testPassword); err != nil || len(res.Accounts) != 1 {
+		t.Fatalf("restored %+v, %v", res, err)
+	}
+}
+
+// TestPQRestoreCancelCutOff (R26): a restored account's cancel cut off as
+// it went to the node (the wallet locked, so its record couldn't note it)
+// says it may be out, not that it failed; the account waits on that
+// cancel all the same, none is asked for again, and once it's final the
+// account sends.
+func TestPQRestoreCancelCutOff(t *testing.T) {
+	w, n, entries := restoreChain(t)
+	seed := phraseSeed(ownerPhrase)
+	k := keysOf(t, seed, pq.Own, 0, 0)
+	deployAt(t, n, entries[0], k, lax(3, 1))
+	fund(t, n, crypto.PubkeyToAddress(k.Gas.PublicKey).Hex(), lax(1, 10))
+	res, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase}, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := res.Accounts[0].ID
+	pqBeforeBroadcast = w.Lock
+	t.Cleanup(func() { pqBeforeBroadcast = nil })
+	sent, err := w.PQCancelPending(id, testPassword)
+	pqBeforeBroadcast = nil
+	if err != nil || !sent.Unsure || sent.Nonce != 0 {
+		t.Fatalf("cut off: %+v, %v", sent, err)
+	}
+	if err := w.Unlock(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if recs, _ := w.pqAccounts(); recs[0].Restore != RestoreCancel {
+		t.Fatalf("noted though locked: %q", recs[0].Restore)
+	}
+	// Not asked again: waited on, the record brought up to date
+	if _, err := w.PQCancelPending(id, testPassword); !errors.Is(err, ErrPQRestoreNotAsked) {
+		t.Fatalf("cancelled again: %v", err)
+	}
+	if recs, _ := w.pqAccounts(); recs[0].Restore != RestoreWaiting || recs[0].RestoreNonce != 0 {
+		t.Fatalf("not waiting on its cancel: %+v", recs[0])
+	}
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	minePool(t, n)
+	n.MineEmpty(int(w.finalDepth()))
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if recs, _ := w.pqAccounts(); recs[0].Restore != "" {
+		t.Fatalf("still restoring: %q", recs[0].Restore)
+	}
+	intents, _ := w.intentsOf(res.Accounts[0].Address)
+	if len(intents) != 1 || intents[0].State != IntentFinal {
+		t.Fatalf("intents %+v", intents)
+	}
+}
+
+// TestPQRestoreAgainCancelsAgain (R49): an account restored, its cancel
+// final, then removed and restored once more, cancels again before it
+// sends: the cancel kept from its first restore, final and below its
+// nonce as found again, isn't this restore's (spec §6.3).
+func TestPQRestoreAgainCancelsAgain(t *testing.T) {
+	w, n, entries := restoreChain(t)
+	seed := phraseSeed(ownerPhrase)
+	k := keysOf(t, seed, pq.Own, 0, 0)
+	deployAt(t, n, entries[0], k, lax(3, 1))
+	fund(t, n, crypto.PubkeyToAddress(k.Gas.PublicKey).Hex(), lax(1, 10))
+	res, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase}, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := res.Accounts[0].ID
+	if _, err := w.PQCancelPending(id, testPassword); err != nil {
+		t.Fatal(err)
+	}
+	minePool(t, n)
+	n.MineEmpty(int(w.finalDepth()))
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if recs, _ := w.pqAccounts(); recs[0].Restore != "" {
+		t.Fatalf("still restoring: %q", recs[0].Restore)
+	}
+	if err := w.PQRemove(id, testPassword); err != nil {
+		t.Fatal(err)
+	}
+
+	// Meanwhile the phrase signs elsewhere; restored again
+	res, err = w.PQRestore(PQRestoreRequest{SeedID: res.Accounts[0].SeedID}, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Accounts) != 1 || res.Accounts[0].Restore != RestoreCancel {
+		t.Fatalf("restored again: %+v", res.Accounts)
+	}
+	id = res.Accounts[0].ID
+	if recs, _ := w.pqAccounts(); recs[0].RestoreNonce != 1 {
+		t.Fatalf("its nonce as found: %+v", recs[0])
+	}
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if recs, _ := w.pqAccounts(); recs[0].Restore != RestoreCancel {
+		t.Fatalf("the earlier restore's cancel taken for this one's: %+v", recs[0])
+	}
+	if _, err := w.PQSend(id, bob.Hex(), "1", "", testPassword); !errors.Is(err, ErrPQRestorePending) {
+		t.Fatalf("send before this restore's cancel: %v", err)
+	}
+	sent, err := w.PQCancelPending(id, testPassword)
+	if err != nil || sent.Nonce != 1 {
+		t.Fatalf("cancelled: %+v, %v", sent, err)
+	}
+}
+
+// TestMergeRestoredAdoptsOnlyChecked (R35): an account in the wallet
+// found deployed is adopted only once its check passed as restore looked;
+// one on its way here is left to the engine, whatever restore found.
+func TestMergeRestoredAdoptsOnlyChecked(t *testing.T) {
+	w, _ := newTestWallet(t)
+	if _, err := w.Create("Savings", testPassword); err != nil {
+		t.Fatal(err)
+	}
+	mine := testPQAccount("seed-1", 0)
+	if err := w.addPQAccount(mine); err != nil {
+		t.Fatal(err)
+	}
+	found := mine
+	found.State, found.Generation, found.Restore = PQDeployed, 2, RestoreCancel
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{found}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := w.pqAccounts(); got[0].State != PQCreated || got[0].Generation != mine.Generation {
+		t.Fatalf("adopted unchecked: %+v", got[0])
+	}
+	checked := map[restoredKey]bool{keyOfRestored(found): true}
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{found}, nil, checked); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := w.pqAccounts(); got[0].State != PQDeployed || got[0].Generation != 2 || got[0].Restore != RestoreCancel {
+		t.Fatalf("not adopted once checked: %+v", got[0])
+	}
+
+	// On its way here: left as it is
+	if err := w.updatePQ(func(s *pqStoreFile) error {
+		s.Accounts[0] = cloneAccount(mine)
+		s.Accounts[0].State, s.Accounts[0].DeployTx = PQDeploying, util.Hash{1}.Hex()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	found.State = PQWatch
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{found}, nil, checked); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := w.pqAccounts(); got[0].State != PQDeploying || got[0].DeployTx != (util.Hash{1}).Hex() || got[0].Generation != mine.Generation {
+		t.Fatalf("an activation on its way rewritten: %+v", got[0])
+	}
+}
+
+// TestKeptRestoreCancel: a restored account waits on a record of cancels
+// alone, the newest not expired, at or past its nonce as the restore found
+// it; a payment's cancel, which shares the payment's record, one only
+// refused, or one from before the restore (an earlier life of the account,
+// removed and restored again: R49), isn't one.
+func TestKeptRestoreCancel(t *testing.T) {
+	cancel := intentVariant{Cancel: true}
+	pay := intentVariant{}
+	refused := intentVariant{Cancel: true, Refused: true}
+	for _, c := range []struct {
+		name    string
+		intents []intentRecord
+		from    uint64
+		nonce   uint64
+		ok      bool
+	}{
+		{"none", nil, 0, 0, false},
+		{"a cancel", []intentRecord{{Nonce: 3, State: IntentPending, Variants: []intentVariant{cancel}}}, 0, 3, true},
+		{"the newest", []intentRecord{
+			{Nonce: 3, State: IntentFinal, Variants: []intentVariant{cancel}},
+			{Nonce: 5, State: IntentPending, Variants: []intentVariant{cancel, refused}},
+		}, 0, 5, true},
+		{"expired", []intentRecord{{Nonce: 3, State: IntentExpired, Variants: []intentVariant{cancel}}}, 0, 0, false},
+		{"a payment's cancel", []intentRecord{{Nonce: 3, State: IntentFinal, Variants: []intentVariant{pay, cancel}}}, 0, 0, false},
+		{"only refused", []intentRecord{{Nonce: 3, State: IntentPending, Variants: []intentVariant{refused}}}, 0, 0, false},
+		{"an earlier restore's, final", []intentRecord{{Nonce: 3, State: IntentFinal, Variants: []intentVariant{cancel}}}, 4, 0, false},
+		{"an earlier restore's, pending", []intentRecord{{Nonce: 3, State: IntentPending, Variants: []intentVariant{cancel}}}, 4, 0, false},
+		{"this restore's beside an earlier one", []intentRecord{
+			{Nonce: 3, State: IntentFinal, Variants: []intentVariant{cancel}},
+			{Nonce: 4, State: IntentPending, Variants: []intentVariant{cancel}},
+		}, 4, 4, true},
+		{"this restore's, final", []intentRecord{{Nonce: 4, State: IntentFinal, Variants: []intentVariant{cancel}}}, 4, 4, true},
+	} {
+		if nonce, ok := keptRestoreCancel(c.intents, c.from); nonce != c.nonce || ok != c.ok {
+			t.Errorf("%s: %d, %v", c.name, nonce, ok)
+		}
 	}
 }

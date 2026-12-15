@@ -15,7 +15,7 @@ const (
 
 // WalletPQ is what the account list tells of a quantum-safe account
 // (WalletAccount.PQ): enough to show it and route to what it can do.
-// Its deposits, balances and payments are read with the PQ* methods.
+// Its balance, history and payments are read with the PQ* methods.
 type WalletPQ struct {
 	// State is "created", "deploying", "deployed" or "watch" (pqaccount.go)
 	State string `json:"state"`
@@ -27,10 +27,10 @@ type WalletPQ struct {
 }
 
 // pqWalletAccountLocked is a quantum-safe account as the account list
-// shows it: by its pqID, which the PQ* methods take, and its address, shown
-// from the start. The owner chose to show it before its activation is
-// final (overriding spec §9.1): the app offers no way to receive at it
-// until then. The caller holds w.mu.
+// shows it: by its pqID, which the PQ* methods take, and its address,
+// shown and copyable from its creation (spec §9.1, D21), with the
+// 21,000-gas notice while it isn't activated; Send and Receive open once
+// its activation is final. The caller holds w.mu.
 func (w *Wallet) pqWalletAccountLocked(a pqAccount) WalletAccount {
 	return WalletAccount{
 		ID:      pqID(a),

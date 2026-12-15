@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -22,6 +22,7 @@ import {
   shell,
   session,
   systemPreferences,
+  nativeImage,
   Tray,
 } from "electron";
 import { Backend } from "./backend";
@@ -55,6 +56,7 @@ const TEST_USER_DATA = process.env.PARALLAX_USER_DATA;
 if (!app.isPackaged && TEST_USER_DATA) app.setPath("userData", TEST_USER_DATA);
 const isMac = process.platform === "darwin";
 const isWindows = process.platform === "win32";
+const isLinux = process.platform === "linux";
 
 // What the frontend may load and run. Inline styles stay allowed: Motion
 // animates through the style attribute.
@@ -114,14 +116,82 @@ let quitting = false;
 
 /**
  * Background (tray) mode (PQ-ACCOUNT-SPEC.md §10.4, D18): with it on,
- * closing the window hides it and leaves the app in the tray, so the
- * background signer keeps moving quantum-safe deposits; Quit, from the
- * tray or the app menu, still quits. The frontend sets it from the
- * Settings, with the tray's labels in the app's language.
+ * closing the window hides it and leaves the app in the tray, so the node
+ * stays in sync and the backend keeps sending quantum-safe payments that
+ * wait for a block (it signs nothing new while the wallet is locked);
+ * Quit, from the tray or the app menu, still quits. The frontend sets it
+ * from the Settings, with the tray's labels in the app's language. Where
+ * the desktop shows no tray (GNOME without an extension), the window
+ * isn't hidden, as nothing would bring it back: closing it quits, and
+ * Settings says so.
  */
 let keepRunning = false;
 let tray: Tray | null = null;
 let trayLabels = { open: "Open Parallax Wallet", quit: "Quit", tip: "Parallax Wallet" };
+/** Whether the desktop shows the tray, as last looked (hasTray). */
+let trayShown = !isLinux;
+
+/**
+ * hasTray reports whether the desktop shows tray icons: always on macOS
+ * and Windows; on Linux when a StatusNotifier host is there (KDE, Cinnamon,
+ * XFCE, GNOME with an AppIndicator extension), asked on the session bus.
+ * What can't be asked counts as none.
+ */
+function hasTray(): Promise<boolean> {
+  if (!isLinux) return Promise.resolve(true);
+  const name = "org.kde.StatusNotifierWatcher";
+  const ask = (cmd: string, args: string[], yes: RegExp) =>
+    new Promise<boolean | null>((resolve) =>
+      execFile(cmd, args, { timeout: 2000 }, (err, out) => resolve(err ? null : yes.test(out))),
+    );
+  return ask(
+    "gdbus",
+    [
+      "call",
+      "--session",
+      "--dest",
+      "org.freedesktop.DBus",
+      "--object-path",
+      "/org/freedesktop/DBus",
+      "--method",
+      "org.freedesktop.DBus.NameHasOwner",
+      name,
+    ],
+    /\btrue\b/,
+  )
+    .then(
+      (r) =>
+        r ??
+        ask(
+          "dbus-send",
+          [
+            "--session",
+            "--print-reply",
+            "--dest=org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus.NameHasOwner",
+            `string:${name}`,
+          ],
+          /boolean true/,
+        ),
+    )
+    .then((r) => r === true);
+}
+
+/**
+ * trayIcon is the tray's icon, small: macOS's menu bar takes a template
+ * image (the mark alone, which it tints), Windows an .ico of its sizes,
+ * Linux the app's icon at 16 and 32 pixels.
+ */
+function trayIcon() {
+  const dir = path.join(__dirname, "..", "resources");
+  if (isMac) {
+    const image = nativeImage.createFromPath(path.join(dir, "trayTemplate.png"));
+    image.setTemplateImage(true);
+    return image;
+  }
+  return path.join(dir, isWindows ? "tray.ico" : "tray.png");
+}
 
 function showWindow() {
   if (!mainWindow) return;
@@ -137,7 +207,7 @@ function updateTray() {
     return;
   }
   if (!tray) {
-    tray = new Tray(path.join(__dirname, "..", "resources", "icon.png"));
+    tray = new Tray(trayIcon());
     tray.on("click", showWindow);
   }
   tray.setToolTip(trayLabels.tip);
@@ -554,8 +624,9 @@ function createWindow() {
   });
   win.on("close", (e) => {
     saveWindowState(win);
-    // In background mode the window only hides: the app runs on, in the tray
-    if (keepRunning && !quitting) {
+    // In background mode the window only hides: the app runs on, in the tray.
+    // With no tray to bring it back, it closes as without
+    if (keepRunning && trayShown && !quitting) {
       e.preventDefault();
       win.hide();
     }
@@ -711,6 +782,14 @@ function wireIpc() {
       tip: text(c.tip, trayLabels.tip),
     };
     updateTray();
+    // On, whether closing may hide the window: only with a tray to bring it back
+    if (keepRunning) hasTray().then((shown) => (trayShown = shown));
+  });
+  // Whether the desktop shows the tray, looked at again each time it's asked (an extension may have come on)
+  ipcMain.handle("tray:available", async (event) => {
+    if (!trusted(event)) return false;
+    trayShown = await hasTray();
+    return trayShown;
   });
   ipcMain.on("theme:set", (event, pref: unknown) => {
     if (trusted(event) && (pref === "system" || pref === "light" || pref === "dark")) {

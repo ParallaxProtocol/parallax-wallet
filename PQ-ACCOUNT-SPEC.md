@@ -1,11 +1,11 @@
 # Parallax post-quantum accounts: specification
 
-|        |                                                                         |
-| ------ | ----------------------------------------------------------------------- |
-| Status | 1.1, design frozen for external audit; not implemented, not audited     |
-| Date   | 2026-12-09                                                              |
-| Layer  | Application only: contracts and wallet, no consensus or protocol change |
-| Chain  | Parallax mainnet (chain ID 2110), testnet (2111)                        |
+|        |                                                                                                                               |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Status | 1.2, amended to match the wallet as implemented (branch `pq-accounts`); contracts deployed on the dev chain only; not audited |
+| Date   | 2026-12-14                                                                                                                    |
+| Layer  | Application only: contracts and wallet, no consensus or protocol change                                                       |
+| Chain  | Parallax mainnet (chain ID 2110), testnet (2111); no deployment is listed for either yet (§7.5, §11 D22)                      |
 
 ## 1. Summary
 
@@ -32,17 +32,18 @@ still change later.
 
 The account pays its own transaction fees back to whoever submits it: the
 wallet's own gas key, which the account keeps topped up, or a third-party
-relayer (§8.5). Users never have to fund an unprotected address
-themselves. The only funds that sit outside the protected account are the
-gas key's float, which is bounded (§8.5), and deposits waiting to be swept
-(§9), which hold whatever a sender sent until the wallet next runs. Both are
-named in the UI, and every deposit address ever used stays watched and swept.
+relayer (§8.5). Users never fund an unprotected address from the account;
+the fee reserve's first funds come with the activation, from the standard
+account paying it (§9.2). The only funds that sit outside the protected
+account are the gas key's float, which is bounded (§8.5). The UI names it
+the **fee reserve** and says it is guarded by a standard (ECDSA) key alone;
+the wallet reports its balance with the account. (Version 1 has no deposit
+addresses: §9.3.)
 
 **An account needs some LAX to act.** Both routes are paid in LAX from the
 account (§7.1, step 4). An account holding only tokens therefore can't move
-them until it receives some LAX, at least one intent's `maxRefund`. The
-wallet shows this as "needs LAX for fees" and offers a deposit address for
-it.
+them until it receives some LAX, at least one intent's `maxRefund`. It
+receives that LAX at its own address (§9.1).
 
 ### Revision history
 
@@ -66,7 +67,7 @@ it.
   - the wallet's data model and send paths (§10);
   - ERC-7739 for signed messages (§7.1);
   - bounded signed fields, empty-batch behaviour and history details;
-  - production pools running proprietary software (§9.4);
+  - production pools running proprietary software (now §9.3.3);
   - an uncertain market gas price (§3).
 - **0.4**: review round 2 fixes:
   - redundant signing against fault attacks; verifying alone doesn't catch
@@ -158,19 +159,125 @@ it.
   - spending funds that aren't final yet (§8.7);
   - background sweeps only for deployed accounts (§10.4);
   - auto-lock deferred during a move, and a background mode (§10.4).
+- **1.2** (2026-12-14): owner decisions and amendments from the wallet's
+  release review, so that the spec states what the wallet does:
+  - **Dropped from version 1, on purpose** (owner): deposit addresses and
+    their sweeps, background sweeps and "move deposits while locked" (§9.3,
+    §10.4); pool mode (§9.3); the exchange outbox (§8.10); the "upgrade"
+    flow from plain accounts, its move engine and retired accounts
+    (§10.1); the resend list for plain sends (§10.4); a separate
+    Quantum-safe page in the app. D5, D9 and D16–D18 re-decided (§11).
+  - **The address is shown from creation, before activation** (owner,
+    D21). Receive and the not-activated account card warn that some
+    exchanges and mining pools pay with a fixed 21,000 gas and can't pay
+    the account (§9.1).
+  - **Activation** is one `deployAndFund` paid from a standard account in
+    the wallet, of the suggested amount (the wallet accepts any amount of
+    at least 0.01 LAX), bound to the reviewed total; the first-funding
+    split by exposure is dropped (§7.3, §9.2). Its two transactions are
+    kept before they are sent; the fee reserve's transfer is followed like
+    the activation's, an unfunded reserve is marked, and the user can fund
+    it (§8.5, §9.2).
+  - **Availability per network** (owner, D22): contracts are deployed only
+    on the dev chain; the deployment list has no mainnet or testnet entry,
+    and the wallet offers no quantum-safe flow where it has none (§7.5).
+  - **Confirmation depth `N` is the user's setting** (owner, D20): default
+    3, from 1 to 100, with no floor of the wallet's own. §8.7 states what
+    the safety rules rely on and the reorganisation risk left at a low
+    setting.
+  - **Not in this release** (owner): default relay services (none exist to
+    ship, D7), a zero-float setting, approval of a relay fee above 25%, and
+    a user-confirmed price ceiling (§8.4, §8.5, D8).
+  - Relayer API: a normative wire format with a worked quote (§8.5).
+  - Relay hand-off: only a 4xx is a definite refusal; a mined-but-reverted
+    transaction, or one without a hash past its grace, is handed on; open
+    intents get a deadline from the number of relay services (§8.4, §8.5).
+  - Route A is used when the gas key holds `price × G`, the price it
+    submits at, not `maxGasPrice × G` (§8.5).
+  - Quotes, Send max and the queue are priced by the route the send will
+    take, and payments already waiting or queued count against the balance
+    (§8.4, §8.8). The reviewed fee, the estimate's slack included, binds
+    what is signed, a cancel's too; a queued payment that would fail, or
+    a queue with no route, is marked and doesn't hold up the rest, found
+    in a bounded number of simulations, and a node that can't answer
+    marks nothing (§8.6, §8.8).
+  - `G`'s memory term is replaced by the figure measured on the compiled
+    account, with a per-call term (§8.4, §15).
+  - Finality: a nonce won by an intent the wallet didn't sign is shown as
+    not paid; a nonce whose record expired unused gets a new record; the
+    payments of an expired record, and those only a losing variant
+    carried, are shown as not made and notified, with why (§8.7, §8.9).
+  - A payment, cancel or speed-up cut off after it was kept may be out:
+    it is reported as sent, unsure, never as a failure (§8.5). A payment
+    asked for while a refused one may have run, or may still run behind
+    another or until another's block at its nonce is final, is neither
+    signed nor queued, and its review says so; a refused cancel holds
+    nothing back; a payment the winner carried isn't shown as not made
+    under another queue entry (§8.5, §8.7). A
+    relayed transaction left waiting where it won't run (below the price
+    as it was handed over, behind its sender's unused nonce, or 12 blocks
+    on) is handed on; onion services are refused on every request while
+    Tor is off, and a relay service on this computer is reached directly,
+    only at a loopback address; one service written with and without its
+    default port is one (§8.5).
+  - A key or address mismatch at creation or activation latches as a signing
+    fault for every quantum-safe account until restart, and is said as one;
+    the gas key then signs nothing either, a Route A speed-up included, and
+    nothing is queued, cancelled or sped up; the gas key's own signature is
+    made twice and recovered to it, a mismatch latching the same way (§5.1,
+    §9.2). A not-activated account under a deprecated entry stays listed
+    while it holds funds, and a release that ships a second entry for a
+    chain must not let restore move an account off an address that holds
+    funds (§7.5). A phrase's Ledger Live leg paths follow what is known of
+    its quantum-safe accounts, forgotten as the wallet locks (§6.3, §10.4).
+  - Activation and the fee reserve's funding: nothing is signed over a
+    transaction kept to be sent again; a transfer isn't sent again to a
+    reserve set aside; one waiting behind a lost payment of the paying
+    account is given up on after 6 blocks, its payer paying no second one,
+    its reserve funded from no other account, and its account kept while the
+    pool still holds it, each said in its own words (an activation from
+    another account is allowed, and the held one then pays into the account
+    a second time should it run); a cancel is recorded before it's signed,
+    and taken back if refused before anything went out, also once the wallet
+    unlocks if it locked meanwhile; the account's view says when funding is
+    on its way, and when that transfer was cancelled, and it isn't funded
+    twice, a cancelled transfer counted until its cancel is final; a send
+    cut off at the node (30 s) is reported as sent, unsure (§9.2). Restore
+    adopts only an account it checked, never one being activated, and a
+    cancel kept from an earlier restore of the same account doesn't stand
+    for this one's (§6.3).
+  - History counts a token as used when a genuine account ran an intent
+    touching it, sent to the account directly (an intent run inside
+    another contract's call counts for nothing, and the index writes such
+    a use only where it can tell the account genuine); the LAX look-alike
+    check also runs on the symbol shown; a block indexed without its
+    receipts is looked for again for 30 minutes of a run, and one where
+    an account couldn't be told for genuine (a snap sync's) once it can,
+    for 30 minutes too should it still not tell then (a damaged state);
+    the index is format 6, rebuilt once (§10.2).
+  - The gas-key drain rule (a payment taken over goes through relay
+    services only), the queue cap, the price bump, the node fee cap
+    default, restore's code check and adoption, history genuineness, and
+    what runs while locked are stated as implemented (§6.2, §6.3, §8.5,
+    §8.8, §8.9, §10.2, §10.4).
+  - Still in version 1's scope but not in the wallet yet: rotation, the
+    offline signer's version 2 (§10.3) and advisories (§7.6, waiting on
+    D12).
 
 ### Version 1 scope
 
-Decided 2026-12-10 (§11). Where a later section describes something listed
-here as left out, that part applies only to a later version.
+Decided 2026-12-10 and amended 2026-12-14 (§11). Where a later section
+describes something listed here as left out, that part applies only to a
+later version, or, where it is marked dropped, to none.
 
-| In version 1                                                   | Left out of version 1 (reason)                                                                                                     |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Software-mode accounts; the offline signer for the SLH-DSA leg | **Hardware mode** (§6.4): blind signing only, no quantum benefit (D10)                                                             |
-| LAX payments, migration, deposits and sweeps                   | **Token transfers**: the wallet has no token support. Tokens are detected and shown read-only, and moves warn about them (D14)     |
-| `execute`, rotation to the owner's next generation             | **ERC-1271** (D11); **transfer of ownership** (§7.4)                                                                               |
-| Mining-pool addresses (pool mode) for every pool               | **Pool outreach** and a published list of pools that can pay contracts; no pool ever gets the account address from the wallet (D9) |
-| Relayers run by the project                                    | A public testnet: the soak runs on private devnets (D15)                                                                           |
+| In version 1                                                                 | Left out of version 1 (reason)                                                                                                                                                                                   |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Software-mode accounts; the offline signer for the SLH-DSA leg               | **Hardware mode** (§6.4): blind signing only, no quantum benefit (D10)                                                                                                                                           |
+| LAX payments; activation paid from a standard account in the wallet (§9.2)   | **Token transfers**: the wallet has no token support. Tokens are detected and shown read-only (D14)                                                                                                              |
+| `execute`, rotation to the owner's next generation                           | **ERC-1271** (D11); **transfer of ownership** (§7.4)                                                                                                                                                             |
+| The account's own address, from creation, with the 21,000-gas warning (§9.1) | **Dropped** (2026-12-14): deposit addresses and sweeps, pool mode (D5, D9); the exchange outbox (D16); the upgrade flow, its move engine and retired accounts (§10.1, D17); the plain-send resend list (§10.4)   |
+| Relay services the user sets up, at most 8 (§8.5)                            | **Default relay services**: none ship, as none exist yet (D7). A zero-float setting, approving a relay fee above 25% (D8) and a user-confirmed price ceiling (§8.4): not in this release. **Pool outreach** (D9) |
+| Deployment on the dev chain                                                  | Mainnet and testnet entries in the deployment list, until the contracts are audited and deployed (D22). A public testnet: the soak runs on private devnets (D15)                                                 |
 
 ## 2. Motivation and threat model
 
@@ -201,7 +308,7 @@ here as left out, that part applies only to a later version.
 
 | Attacker capability                                            | Plain account (EOA) today                                                              | PQ account                                                                                                                                                                  |
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Recovers a secp256k1 private key from a revealed public key    | Steals the funds of every account that has ever sent a transaction or signed a message | Can't move account funds: SLH-DSA is still required. Can take the gas-key float (§8.5) or pool payouts not yet swept (§9.3), and can block Route A (§8.5).                  |
+| Recovers a secp256k1 private key from a revealed public key    | Steals the funds of every account that has ever sent a transaction or signed a message | Can't move account funds: SLH-DSA is still required. Can take the gas-key float (§8.5), and can block Route A (§8.5).                                                       |
 | Above, plus reads the mempool                                  | Can also outbid an account's first-ever spend while it waits in the mempool            | Same as above                                                                                                                                                               |
 | Breaks SHA-256 (second preimages)                              | —                                                                                      | Can forge SLH-DSA, but still needs the ECDSA key                                                                                                                            |
 | Finds Keccak-256 collisions                                    | Can forge transactions                                                                 | Can forge both legs, since both sign the same digest. Out of reach of every known attack.                                                                                   |
@@ -223,23 +330,23 @@ here as left out, that part applies only to a later version.
 
 All checked against `parallax` v2.1.6 and mainnet on 2026-12-09.
 
-| Constraint                  | Value                                                                                                                                                                                                                                                                                                                                             | Consequence                                                                                                                                                                                                            |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Block timestamps            | Must exceed the median of the last 11 (MTP) and be at most 5 minutes ahead of the node's clock (`kernel/xhash/consensus.go:182-187`). Not monotonic.                                                                                                                                                                                              | Expiry is judged by MTP (§8.7).                                                                                                                                                                                        |
-| EVM fork                    | Berlin. London disabled; no PUSH0, BASEFEE, MCOPY or transient storage (`kernel/chainparams/config.go:55-56`)                                                                                                                                                                                                                                     | Compile everything with `evm_version = "berlin"`. CI must reject any post-Berlin opcode (§13). Reentrancy locks use storage.                                                                                           |
-| EIP-2929                    | Active (Berlin)                                                                                                                                                                                                                                                                                                                                   | Cold account access costs 2,600 and cold SLOAD 2,100. Precompiles are always warm.                                                                                                                                     |
-| Gas refunds                 | Pre-London rules: up to half the gas used (`validation/state_transition.go:338`)                                                                                                                                                                                                                                                                  | Submitters get a little gas back that `execute` doesn't see, e.g. 2,800 from resetting the lock. Accepted; bounded by the signed caps.                                                                                 |
-| SHA-256 precompile (0x02)   | 60 + 12 per word                                                                                                                                                                                                                                                                                                                                  | Used by the SLH-DSA-SHA2 verifier                                                                                                                                                                                      |
-| ecrecover (0x01)            | 3,000                                                                                                                                                                                                                                                                                                                                             | Used for the ECDSA leg                                                                                                                                                                                                 |
-| Calldata                    | 16 gas per non-zero byte, 4 per zero byte; no EIP-7623 floor                                                                                                                                                                                                                                                                                      | A 7,856-byte signature costs about 126k gas                                                                                                                                                                            |
-| Block gas limit             | 600,000,000                                                                                                                                                                                                                                                                                                                                       | A verification of about 1M gas uses about 0.17% of a block                                                                                                                                                             |
-| Gas price                   | **1 gwei** on mainnet (owner's measurement, 2026-12-10; D6). That is `eth_gasPrice`, the node's default miner minimum (`node/nodeconfig/config.go:81`). The fee estimator (`eth_estimateSmartFee`, `internal/api/api.go:95`) returns 66.26 gwei, but that only reflects pools paying their own payouts at a configured price in their own blocks. | **Costs in this spec are in gas; LAX figures are at 1 gwei** (66 gwei shown only for comparison). The wallet prices per §8.4, which today's code doesn't (§10.4).                                                      |
-| Node fee cap                | `RPCTxFeeCap` defaults to 1 LAX (`node/nodeconfig/config.go:88`). The node refuses to submit transactions whose `gasPrice × gasLimit` exceeds it.                                                                                                                                                                                                 | At 132 gwei, any transaction over about 7.5M gas is refused. The wallet's embedded node and the reference relayer set the cap to 5 LAX, and the wallet refuses intents whose `maxGasPrice × G` exceeds the cap (§8.4). |
-| Transaction pool size limit | 128 KB (`validation/tx_pool.go:53`)                                                                                                                                                                                                                                                                                                               | Fits even multisig batches                                                                                                                                                                                             |
-| Contract code size          | 24,576 bytes (EIP-170)                                                                                                                                                                                                                                                                                                                            | The verifier must fit, or be split across helper contracts                                                                                                                                                             |
-| ERC-4337                    | No EntryPoint and no bundlers (and a ~1M-gas verification would exceed typical ERC-7562 bundler validation limits)                                                                                                                                                                                                                                | Own submit-and-refund design (§8.4); function shapes leave room for a 4337 adapter later                                                                                                                               |
-| 21,000-gas senders          | Pool payouts on mainnet use `gasLimit 21000` (all 8 transactions in block 67786)                                                                                                                                                                                                                                                                  | They can't pay any contract (§9)                                                                                                                                                                                       |
-| Devchain                    | The wallet's devchain (chain ID 1337, `backend/devchain.go`) uses `AllCliqueProtocolChanges`, which has **London on**. It also has a base fee, Clique and an 11.5M gas limit.                                                                                                                                                                     | Its refund, `tx.gasprice` and BASEFEE rules differ from mainnet. PQ tests use a Berlin-only test chain (§13).                                                                                                          |
+| Constraint                  | Value                                                                                                                                                                                                                                                                                                                                             | Consequence                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Block timestamps            | Must exceed the median of the last 11 (MTP) and be at most 5 minutes ahead of the node's clock (`kernel/xhash/consensus.go:182-187`). Not monotonic.                                                                                                                                                                                              | Expiry is judged by MTP (§8.7).                                                                                                                                                                                                                                                                                                                                                                       |
+| EVM fork                    | Berlin. London disabled; no PUSH0, BASEFEE, MCOPY or transient storage (`kernel/chainparams/config.go:55-56`)                                                                                                                                                                                                                                     | Compile everything with `evm_version = "berlin"`. CI must reject any post-Berlin opcode (§13). Reentrancy locks use storage.                                                                                                                                                                                                                                                                          |
+| EIP-2929                    | Active (Berlin)                                                                                                                                                                                                                                                                                                                                   | Cold account access costs 2,600 and cold SLOAD 2,100. Precompiles are always warm.                                                                                                                                                                                                                                                                                                                    |
+| Gas refunds                 | Pre-London rules: up to half the gas used (`validation/state_transition.go:338`)                                                                                                                                                                                                                                                                  | Submitters get a little gas back that `execute` doesn't see, e.g. 2,800 from resetting the lock. Accepted; bounded by the signed caps.                                                                                                                                                                                                                                                                |
+| SHA-256 precompile (0x02)   | 60 + 12 per word                                                                                                                                                                                                                                                                                                                                  | Used by the SLH-DSA-SHA2 verifier                                                                                                                                                                                                                                                                                                                                                                     |
+| ecrecover (0x01)            | 3,000                                                                                                                                                                                                                                                                                                                                             | Used for the ECDSA leg                                                                                                                                                                                                                                                                                                                                                                                |
+| Calldata                    | 16 gas per non-zero byte, 4 per zero byte; no EIP-7623 floor                                                                                                                                                                                                                                                                                      | A 7,856-byte signature costs about 126k gas                                                                                                                                                                                                                                                                                                                                                           |
+| Block gas limit             | 600,000,000                                                                                                                                                                                                                                                                                                                                       | A verification of about 1M gas uses about 0.17% of a block                                                                                                                                                                                                                                                                                                                                            |
+| Gas price                   | **1 gwei** on mainnet (owner's measurement, 2026-12-10; D6). That is `eth_gasPrice`, the node's default miner minimum (`node/nodeconfig/config.go:81`). The fee estimator (`eth_estimateSmartFee`, `internal/api/api.go:95`) returns 66.26 gwei, but that only reflects pools paying their own payouts at a configured price in their own blocks. | **Costs in this spec are in gas; LAX figures are at 1 gwei** (66 gwei shown only for comparison). The wallet prices per §8.4, which today's code doesn't (§10.4).                                                                                                                                                                                                                                     |
+| Node fee cap                | `RPCTxFeeCap` defaults to 1 LAX (`node/nodeconfig/config.go:88`). The node refuses to submit transactions whose `gasPrice × gasLimit` exceeds it.                                                                                                                                                                                                 | At 132 gwei, any transaction over about 7.5M gas is refused. The wallet's embedded node (unless the user sets another cap) and the reference relayer set the cap to 5 LAX, and the wallet refuses intents whose `maxGasPrice × G` exceeds the cap in effect (§8.4). The embedded node's cap is node-wide: it also bounds the wallet's plain sends and what outside tools send through the node's RPC. |
+| Transaction pool size limit | 128 KB (`validation/tx_pool.go:53`)                                                                                                                                                                                                                                                                                                               | Fits even multisig batches                                                                                                                                                                                                                                                                                                                                                                            |
+| Contract code size          | 24,576 bytes (EIP-170)                                                                                                                                                                                                                                                                                                                            | The verifier must fit, or be split across helper contracts                                                                                                                                                                                                                                                                                                                                            |
+| ERC-4337                    | No EntryPoint and no bundlers (and a ~1M-gas verification would exceed typical ERC-7562 bundler validation limits)                                                                                                                                                                                                                                | Own submit-and-refund design (§8.4); function shapes leave room for a 4337 adapter later                                                                                                                                                                                                                                                                                                              |
+| 21,000-gas senders          | Pool payouts on mainnet use `gasLimit 21000` (all 8 transactions in block 67786)                                                                                                                                                                                                                                                                  | They can't pay any contract (§9)                                                                                                                                                                                                                                                                                                                                                                      |
+| Devchain                    | The wallet's devchain (chain ID 1337, `backend/devchain.go`) uses `AllCliqueProtocolChanges`, which has **London on**. It also has a base fee, Clique and an 11.5M gas limit.                                                                                                                                                                     | Its refund, `tx.gasprice` and BASEFEE rules differ from mainnet. PQ tests use a Berlin-only test chain (§13).                                                                                                                                                                                                                                                                                         |
 
 ## 4. Components
 
@@ -261,11 +368,11 @@ All checked against `parallax` v2.1.6 and mainnet on 2026-12-09.
 - **`PQAccountFactory`**: one per chain. Has no owner and no fee, and holds
   no state.
 - **`PQAccount`**: one per user and key set. Always **full bytecode**, never
-  a proxy (§7.1). Always deployed before its address is shown to anyone
-  (§9.1).
-- **Wallet**: derives the keys, builds and signs the intent, submits it
-  through the gas key or a relayer, gives out deposit addresses for senders
-  that can't pay contracts, and sweeps them.
+  a proxy (§7.1). Its address is fixed by CREATE2 before deployment, and
+  the wallet shows it from creation (§9.1).
+- **Wallet**: derives the keys, activates the account with a payment from
+  another of the user's accounts (§9.2), builds and signs the intent, and
+  submits it through the gas key or a relayer.
 - A published **deployment list** (§7.5) names every (factory, verifier,
   scheme) combination the wallet supports.
 
@@ -321,12 +428,37 @@ All checked against `parallax` v2.1.6 and mainnet on 2026-12-09.
      check;
   3. on any mismatch or failure, releases nothing. It wipes both results,
      logs the event, tells the user the computer may have faulty memory, and
-     refuses to sign with that key until the wallet restarts;
+     signs nothing more for any quantum-safe account (no SLH-DSA key made
+     or used, no ECDSA leg signature, and no gas-key transaction, not even
+     a Route A speed-up's, which reuses an intent signed before) until the
+     wallet restarts: the fault may be the computer's, not the key's.
+     Nor is a payment queued to be signed later: a send, a cancel and a
+     speed-up asked for then are refused at once with the fault's own
+     message, the queue and the pool left as they are. Standard accounts
+     still sign;
   4. checks that the signature verifies with the deployed verifier through
      `eth_call` before every submission (§8.4).
 
   The same rules apply to the offline signer (§10.3), to the liveness check
-  (§7.3), and to key generation, which is also run twice and compared.
+  (§7.3), and to key generation, which is also run twice and compared. At
+  creation the wallet builds the BIP-39 seed twice, derives every key
+  (SLH-DSA, ECDSA leg, gas key) from each copy, and creates nothing if
+  they differ. Before activation it derives them again from the phrase
+  and refuses unless they match the stored record (§9.2). Either mismatch
+  of keys or address counts as a fault: it latches as a signing fault
+  does, and nothing signs until the wallet restarts (a factory or verifier
+  that differs from the record is the record's, and doesn't latch). The
+  gas key's own transactions (Route A, §8.5) are signed twice too, the
+  two compared, and the signature recovered to the gas key's address
+  before the transaction is kept; any difference latches in the same way
+  and nothing is kept, queued or sent. The gas key holds only the fee
+  reserve, which bounds what a fault there could cost (a faulty
+  deterministic ECDSA signature can give its key away). The
+  fault hooks the tests use live in an internal package
+  (`backend/internal/pqfault`) that is linked into the app, as the latch
+  itself is, but that only the signer imports outside tests, enforced by a
+  test; nothing in the app can clear the latch or inject a fault, and
+  there is no development-build gate.
   Signing therefore takes about three times as long, about 0.65 s on the reference
   machine. ECC memory is **required** for custodial setups and strongly
   recommended for large balances. OpenSSL is used only to generate test
@@ -397,7 +529,13 @@ BIP-39 passphrase, restore needs it too, and setup says so.
 or on a phone, and the PQ account would then be only as safe as its weakest
 copy. The create flow therefore generates a new phrase and requires the user
 to confirm the backup. Reusing an existing phrase is allowed after a warning
-that explains this.
+that explains this. As implemented (1.2): the create flow always makes a
+new 24-word phrase; an account from a phrase already in the wallet is made
+from that phrase's "New account from this phrase", after a one-time dialog
+per phrase ("Only as safe as this phrase"), Cancel its default. A phrase
+already in the wallet may be shorter than 24 words; it is not refused. A
+phrase the create flow made here (recorded with it, `SeedInfo.madeHere`)
+had no other copies when made, so no dialog is shown for it.
 
 | User has                                     | Owner phrase                                                                                                    |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -424,6 +562,15 @@ every used account.
 (§7.5). An account created under a newer factory takes the next unused `i`,
 never reuses one, so two accounts never share a gas key or deposit
 addresses.
+
+As implemented (1.2): a new account takes the index after the phrase's
+accounts, removed ones included (a removed account's number stays taken).
+It skips an index whose generation-0 ECDSA leg path is a plain Ledger Live
+account of the same phrase already in the wallet, since that key also
+signs for dApps. Where the last 20 indexes are all unused, the gap rule
+would refuse every new account for good; the wallet then makes again the
+lowest removed account that was never activated (same keys, same
+address). Removing a phrase forgets its removed accounts' numbers.
 
 **SLH-DSA key** (ERC-8499, Draft, pinned to commit `e4f5340`):
 
@@ -504,7 +651,12 @@ SK.seed = okm[0:16]   SK.prf = okm[16:32]   PK.seed = okm[32:48]
   set, and the known-answer test catches any regression.
 - The SLH-DSA private key is derived when a signature is needed and wiped
   afterwards, as far as Go allows. circl's heap structures are not in the
-  wallet's locked session memory (`backend/session.go`).
+  wallet's locked session memory (`backend/session.go`). The wallet clears
+  the `SK.seed` and `SK.prf` that circl's private key keeps after each key
+  generation and signature (pinned by a test against circl v1.6.4). What
+  stays on the heap until reused: the HMAC state that `PRF_msg` keys with
+  `SK.prf` (in circl and in the second implementation), and copies the Go
+  runtime makes when it moves stacks. Accepted.
 - Pin all of this with a known-answer test, so a library change can't
   silently move users' addresses.
 - Hash-based keys have no non-hardened derivation (no "xpub" equivalent),
@@ -538,6 +690,10 @@ never coincide with one of the owner's own accounts.
 `C` is the chain ID (2110 on mainnet, 2111 on testnet). `A` is 100 on
 mainnet, 99 on testnet and 98 on any other chain, so it stays inside
 Trezor's 0–100 range. Below, "account `100'`" means mainnet's `A`.
+
+The deposit-address paths (own and received branch) stay reserved, so no
+later key ever takes them; version 1 derives none (deposit addresses were
+dropped, §9.3).
 
 - **ECDSA leg path.**
   - It has to fit the Ethereum paths Trezor accepts under its default
@@ -578,12 +734,13 @@ everything:
    (§7.5), compute `predict(verifier, pk(i, 0), ecdsa(i, 0), 0)`, the
    generation-0 address.
    - An index counts as used if, under **any** entry, the account address
-     has code, a LAX balance, a nonce or token history (step 3). It also
-     counts if its gas key or any of its first 20 deposit addresses has
-     activity.
-     - A new user's first funds normally arrive at a deposit address before
-       the account is ever deployed (§9.1, §9.2). Without this rule, a
-       restore before the first sweep would show nothing.
+     has code, a LAX balance, a nonce or any history in the wallet's
+     history index, a token received included (step 3). It also counts if
+     its gas key has any of these.
+     - The address is shown from creation (§9.1), so funds can arrive at
+       it before the account is ever deployed. They count as use.
+     - (1.1 also counted the first 20 deposit addresses; version 1 has
+       none, §9.3.)
    - Stop after 20 indexes in a row that are unused under every entry. The
      gap is over the union, because `i` is shared across entries (§6.2).
 2. **Find the current keys.** If the account is deployed, read `signer()`. It
@@ -593,18 +750,16 @@ everything:
      type before giving up.
    - If none matches, show the account as watch-only and tell the user the
      keys came from elsewhere.
-3. **Tokens.** An undeployed account normally can't hold anything, because
-   its address is shown only once its deployment is final (§9.1). One can
-   arise if a reorganisation undoes a `deployAndFund` after tokens arrived.
-   Such an account has no code and no LAX. The wallet searches `eth_getLogs` for ERC-20 and
-   ERC-721 `Transfer` and ERC-1155 `TransferSingle`/`TransferBatch` events
-   whose recipient topic is the address. Parallax's chain is short
-   (about 68,000 blocks), so a full-range search is cheap.
-4. **Deposit addresses and gas keys.** For **every** `i` up to the end of the
-   account scan, scan `j = 0, 1, …` with the same tests (balance, nonce, token
-   history) and a gap of 20, and check the gas key. Offer to sweep anything
-   found. Received accounts' gas keys and deposit addresses are scanned the
-   same way, by `r`.
+3. **Tokens.** An undeployed account can hold tokens and LAX, since its
+   address is shown from creation (§9.1); a reorganisation that undoes a
+   `deployAndFund` after tokens arrived leaves one too. Such an account may
+   have no code and no LAX. The wallet finds its token history in its
+   history index, which records ERC-20 and ERC-721 `Transfer` and
+   ERC-1155 `TransferSingle`/`TransferBatch` recipients (§10.2).
+   Parallax's chain is short (about 68,000 blocks).
+4. **Gas keys.** Each index's gas key is checked in step 1. (1.1 also
+   scanned deposit addresses here and offered to sweep them; dropped with
+   them, §9.3.)
 5. **Intents that may still be pending.** A restored wallet can't know about
    intents signed before the restore that are still valid (up to 24 h). For
    every account it offers **"cancel anything pending"**, which signs an
@@ -621,6 +776,49 @@ After a restore, or on a second computer, the wallet therefore:
   wait can't account for intents the old computer signed but never
   broadcast;
 - only then sends new intents.
+
+**As implemented (1.2):**
+
+- Before scanning, restore (and its dry run, which Find accounts and
+  phrase import use to show what would come in) runs each entry's code
+  check (§7.5) for the chain. A mismatch refuses the restore with
+  `codeMismatch`, and nothing is stored. Without it, a wrong entry would
+  quietly find nothing.
+- An account the wallet already has but never activated, found deployed,
+  is taken exactly as an activation that finds it deployed takes it
+  (§7.3 step 3): after step 4's check with the phrase's keys, it gets the
+  deployed address, that entry's factory, the verifier from `signer()`,
+  the keys and generation, and the "cancel anything pending first" state.
+  Restore reads the wallet's accounts for that check before it takes the
+  lock that operations hold, and runs the check for each account waiting
+  for an activation or on its way then. It takes such an account so only
+  if the account waits for an activation when restore stores what it
+  found, one that was on its way as restore looked and has come back to
+  waiting since included: its check ran. An account whose check didn't
+  run (neither waiting nor on its way as restore looked) is taken by its
+  next activation instead, and one mid-activation when restore stores
+  what it found is left to the activation's own follow-up (§9.2),
+  whatever restore found of it.
+- The account can't send, and the app offers no Send for it, until its
+  cancel is `N` deep, `N` being the user's setting (§8.7). If the cancel's
+  record expires unused (its deadline passes before any variant runs), the
+  account asks for "cancel anything pending" again; that cancel is signed
+  at the account's nonce as it is then, in a record of its own (§8.7). A
+  cancel cut off as it went out (the wallet locked) is reported as sent,
+  unsure (§8.5); the record of the cancel kept is what the account then
+  waits on, though the account's own record couldn't be updated as the
+  wallet locked: it's brought up to date by the next engine pass or
+  payment, and "cancel anything pending" isn't asked for again. Only a
+  cancel at or past the account's nonce as restore found it counts: one
+  kept from an earlier restore of the same account, removed since and
+  restored again, is below it and cancels nothing signed elsewhere in
+  between, so the account asks for its cancel again.
+- A phrase that restore or its dry run looked at, typed or in the wallet,
+  counts as owning quantum-safe accounts or not, as found, for its Ledger
+  Live scans and picks (§10.4), until the wallet locks: what was found,
+  a typed phrase's fingerprint among it, is forgotten then, and the
+  phrase's Ledger Live accounts at the legs' paths count as kept again
+  until a restore looks.
 
 ### 6.4 Hardware-wallet mode
 
@@ -1080,31 +1278,38 @@ wallet deploys an account, shows its address or sends it any funds:
    below a real intent's `maxRefund`.
 5. It aborts on any failure.
 
-**How the first funds arrive.** The pre-deployment dry run (step 3) runs the
-real factory, constructor and `execute`. It covers what a "small amount
-first" would test, so moving funds doesn't depend on waiting for step 4.
-How the first funds arrive depends on whether the source's public key is
-already exposed:
+**When the checks run (1.2).** Steps 1–3 run at creation, before the
+account is stored and its address shown. Step 3 runs again at activation,
+after the keys the phrase derives now are compared with the stored record
+(§9.2). Step 4 runs once the activation's block is `N` deep (§8.7); only
+then is the account marked deployed. If step 4 fails, the account stays
+"activating", the check is tried again on later passes, and the wallet
+sends nothing from it.
 
-- **Exposed source** (an old account that has sent before, the gas key): the
-  first transfer is a small `deployAndFund` of
-  `min(1 LAX, max(0.01 LAX, 1% of the amount being moved))`. The rest follows after
-  step 4 passes. Waiting costs nothing, because the source key is exposed
-  anyway.
-- **Unexposed source** (an old account that has never sent, a deposit
-  address): everything moves in **one** broadcast once step 3 has passed:
-  `deployAndFund` with the whole balance minus the companion transactions'
-  fees, together with the token transfers and any companion LAX transfer.
-  At quote time the account has no code, so those companions are quoted with
-  a **fixed gas allowance**, never at 21,000 gas (`wallet.go:1131`). On this
-  node `eth_estimateGas` takes no state overrides (`internal/api/api.go:1137`;
-  only `eth_call` does). Splitting it would reveal the key and
-  leave the rest waiting for at least a block.
-- **Using the address.** The account's address is shown, and used by anything
-  other than its sources, only once step 4 has passed against the deployed
-  account. The one exception: an unexposed source sends its own token
-  transfers in the same broadcast as its `deployAndFund` (§10.1), backed by
-  step 3.
+**How the first funds arrive (1.2).** The account is activated by one
+`deployAndFund` from a standard account in the wallet (§9.2), carrying the
+suggested amount: five times the deployment's cost plus the fees and the
+fee reserve's float, 0.01 LAX at least. The app has no field to change it;
+the wallet accepts any amount of at least 0.01 LAX, bound to the reviewed
+total. The amount is not capped by the paying account's exposure, and the
+rest of a balance moves with ordinary payments to the address whenever
+the user sends them.
+
+- The pre-deployment dry run (step 3) runs the real factory, constructor
+  and `execute` with the keys just checked against the record, so the
+  activation doesn't wait for step 4.
+- What 1.1 bounded here, funds arriving before step 4 passes, is the
+  suggested amount in version 1: a failure of step 4 after the dry run passed
+  would leave whatever was sent at an account the wallet doesn't spend
+  from. The review shows the amount; nothing else moves on its own.
+- The address is shown from creation (§9.1), so funds may already be there
+  before activation; they become spendable once it is final.
+
+  1.1's split by the source's exposure (a small first `deployAndFund` of
+  `min(1 LAX, max(0.01 LAX, 1%))` from an exposed source, one broadcast with
+  fixed gas allowances from an unexposed one) belonged to the upgrade flow
+  from plain accounts, which was dropped (§10.1). Nothing in version 1
+  sends companion transfers in the activation's broadcast.
 
 This catches derivation bugs, wrong verifier addresses, verifier bugs that
 reject valid signatures, and any mismatch between how the wallet and the
@@ -1125,8 +1330,7 @@ differential fuzzing with key-structure edge cases (§13), and stated in §11
 (D10).
 
 There is deliberately no "deploy and execute". Every account is deployed
-before it is spent from (and before its address is shown), so `baseGas` never
-includes deployment.
+before it is spent from, so `baseGas` never includes deployment.
 
 ### 7.4 Rotation semantics
 
@@ -1210,6 +1414,59 @@ entry is:
   verifier problem, or "move to a new account" for an account-code problem
   (§7.6).
 
+**Checks (1.2).**
+
+- When the list is parsed, some suffix of each entry's account creation
+  code must hash to its listed account code hash (Solidity appends the
+  runtime code to the creation code, and `PQAccount` has no immutables).
+  This catches a creation code and a code hash taken from different
+  builds; it doesn't prove that running the creation code returns that
+  suffix. What does is the chain: an account counts as genuine only with
+  the listed code hash at its address, and the pinned-artifacts test
+  checks each shipped entry against the contracts' build. An entry that
+  fails makes the list invalid.
+- The code check (`CheckCode`) compares the factory's, the verifier's and
+  the helpers' on-chain code hashes with the entry, and requires the
+  factory's code to contain the entry's account creation code. Activation
+  and restore run it before anything is sent or scanned, and refuse with
+  `codeMismatch`.
+- A deprecated entry is never used to create or activate an account:
+  activation, its quote and the suggested amount refuse with `deprecated`.
+  An account of it that wasn't activated keeps whatever its address
+  received, which only an activation under that entry could move. The
+  rule (1.2): such an account stays listed, and the app never suggests
+  removing it while its address holds a balance (the `deprecated` text
+  says to keep it while it holds funds, and the removal view shows what the
+  address holds); removing it is still allowed, and its phrase finds it
+  again with its balance (§6.3). Moving such funds out, by an activation
+  made only for that, is left to the release that first deprecates an
+  entry; none can be deprecated in 1.2 (no entry ships but the dev
+  chain's).
+- An account the wallet made under one entry, never activated, that
+  restore finds deployed under another (an older entry's factory) is
+  taken at the deployed address (§6.3), and its record leaves the address
+  shown since it was made, with whatever that address received. Keeping
+  that address listed while it holds a balance needs two addresses per
+  account index, which the account's identity (phrase, chain, branch,
+  index) doesn't allow. It can't happen in 1.2, which ships one entry per
+  chain; the release that ships a second entry for a chain keeps such an
+  address listed while it holds a balance, or doesn't adopt the account
+  while it does.
+- Every shipped entry must match the contract artifacts pinned in the
+  wallet (a test). The verifier's build is pinned too: the contracts'
+  `test_BuildPinned` checks its runtime code hash (`0x4d8ec36c…5def`),
+  because the vendored SLH-DSA code passes values between memory-safe
+  blocks above the free-memory pointer, which another compiler or
+  optimizer setting could break.
+
+**Availability (1.2, D22).** The shipped list has no entry for mainnet or
+testnet: the contracts are deployed only on the dev chain (chain ID 1337),
+whose genesis places them and whose list the wallet builds from it. The
+wallet reports whether the node's network has a listed entry that isn't
+deprecated (`pqAvailable`). Where it hasn't, the app offers no
+quantum-safe flow and recommends none, and making a phrase, creating,
+restoring and activating refuse with `noDeployment`.
+
 ### 7.6 Incident response
 
 `rotate` can change keys and verifier, but never the account's code. A bug in
@@ -1289,6 +1546,8 @@ Rotate(uint256 nonce,address verifier,bytes32 pqKeyHash,address ecdsaSigner,uint
   call.
 - `digest = keccak256(0x19 ‖ 0x01 ‖ domainSeparator ‖ hashStruct(Execute))`.
 - Both legs sign this same `digest`.
+- The wallet checks an intent's signed-field bounds (§15) and its chain ID
+  before it signs (1.2).
 - §13 checks every encoding against an independent EIP-712 implementation
   (for example ethers or viem).
 
@@ -1343,26 +1602,45 @@ pays the gas up front; a contract can't start one. The PQ account therefore
    - `reserve` comes from a first pass: estimate with `reserve = 0`, compute
      `G` and `maxRefund`, then estimate again with the real `reserve`. A batch
      that would dip into the reserve then fails here instead of on chain.
-   - **"Send max"** sends `balance − maxRefund − relayerFee`.
+   - **"Send max"** sends `balance − maxRefund − relayerFee`, less what is
+     already committed (1.2): the worst case of the intents still waiting
+     (their calls and reserve) and the values of the queued payments, and
+     the batch's own reserve and fee-reserve top-up, priced by the route
+     the send will take (below).
 2. Compute `G`:
 
    ```
    G = ceil(callsGas × 64 / 63) + 143,000        // gas check, CALL, POST_GAS kept back
      + VERIFY_GAS_BOUND + 3,000                  // PQ verifier, ecrecover
      + 60,000                                    // account logic, storage, events
-     + 4·(3·w + w² / 512)                        // memory: calls copied about twice (w words)
+     + 2,500·n + 4·(7·w + w² / 512)              // execute's own frame: n calls, w words
      + baseGas
    ```
 
    `baseGas` is computed from the exact calldata size, which is fixed in
    advance: signatures have fixed lengths. Every non-zero byte is counted at
-   16 gas. The memory term is replaced by a figure measured on the compiled
-   contract before release.
+   16 gas. `n` is the number of calls in the batch and `w` the 32-byte words
+   of `executeBatch(calls, reserve)`'s ABI-encoded arguments.
+
+   The batch term is the figure measured on the compiled account (1.2):
+   `execute`'s own frame (hashing each call, copying the calls into
+   `executeBatch`'s calldata, and the memory that takes) costs about 18 gas
+   a word plus `w²/128`, and about 2,000 gas a call. 1.1's `4·(3w + w²/512)`
+   undercounted it. The contracts' `test/MemoryTerm.t.sol` checks the bound
+   from 1 to 300 calls and up to about 2 MB of call data (one call of
+   2 MB, two of 500 kB, eight of 125 kB), and the wallet's `G` uses the
+   same figures. The quadratic part is exactly the measured `w²/128`, so
+   the whole margin is in the linear part: `28·w` allowed against about
+   `18.4·w` spent; the tests require at least `9·w` of it for every batch
+   above 1,000 words.
 
 3. `price`, from the fee policy below.
 4. `maxGasPrice` = 1.25 × `price`, at most a user-confirmed ceiling.
    `maxRefund = maxGasPrice × G`. The wallet refuses an intent whose
    `maxGasPrice × G` exceeds the node fee cap (§3).
+   - **Not in this release (1.2, owner):** there is no user-confirmed
+     ceiling; `maxGasPrice` is always 1.25 × the policy price (for a relay
+     service, its quoted price when that is lower, §8.5).
 5. Sign, and verify the signature locally (§5.1).
 6. Before broadcasting, `eth_estimateGas` the fully signed `execute` from the
    submitting address. It must succeed, use no more than `G`, and return
@@ -1408,16 +1686,34 @@ hashing, the assembly batch, `rotate` and the token callbacks
 is plausibly 4–8 KB, hence 0.9–1.8M gas. **Runtime code is budgeted at 8 KB
 or less.** The real figure replaces this estimate once compiled.
 
-**Wallet defaults:** `deadline` = now + 24 h for Route A and pinned relayers,
-now + 6 h for open intents (§8.5). The open-intent deadline must exceed the
-hand-off window (3 blocks) times the number of relayers tried, plus the
-relayers' 3-block margin. Calls that depend on timing get shorter
-deadlines (§8.3).
+**Wallet defaults:** `deadline` = now + 24 h for Route A and pinned relayers
+(§8.5). An open intent's deadline must exceed the hand-off window (3
+blocks) times the number of relayers tried, plus the relayers' 3-block
+margin. As implemented (1.2) it is exactly that, at the 90th-percentile
+block time, counted from the head block's time:
+
+```
+OpenDeadline(r) = r × 3 × 1,588 s + RelayerDeadlineMargin   // r = relay services set up, at least 1
+RelayerDeadlineMargin = 3 × 1,588 s + 5 min                 // about 84 minutes
+clamped to between 6 h and 24 h                             // 6 h for up to 3 services; about 12 h with 8
+```
+
+Calls that depend on timing get shorter deadlines (§8.3).
+
+**Priced by route (1.2).** The quote, Send max, the max fee shown and the
+queue's funds check use the route the send will take, picked by the same
+test as the send (§8.5 strategy step 1). Route B is priced with the
+tail for a payee other than `tx.origin` and the worst-case relay fee, 25%
+of `maxRefund`, so the intent's reserve is `maxRefund + relayerFee`. The
+max fee shown is that reserve and the estimate's 10% slack, rounded up,
+which is also the most the send may sign (§8.8). When neither route can
+send (the fee reserve can't, and no relay service is set up), the quote
+says so.
 
 ### 8.5 Submitting: the gas key and relayers
 
 The wallet uses two routes. Neither requires the user to fund anything outside
-the PQ account.
+the PQ account once its fee reserve has its first funds (Bootstrap, below).
 
 **Route A: the wallet's own gas key (default)**
 
@@ -1432,10 +1728,19 @@ the PQ account.
   current intent's own up-front cost, the intent goes through Route A and
   carries a call `Call(gasKey, F − balance, "")`. If it can't cover even that,
   the intent goes through Route B carrying the same top-up call. Either way
-  the protected account tops the gas key up itself; the user never does.
-- **Bootstrap:** the gas key is funded with `F` during migration (§10.1) or
-  by the first deposit sweep (§9.2), when a plain transaction is being sent
-  anyway. Route B with a top-up call is only the fallback.
+  the protected account tops the gas key up itself; the user doesn't,
+  except to fund a reserve the activation left unfunded (below).
+- **Bootstrap:** the gas key is funded with `F` by the activation (§9.2): a
+  plain 21,000-gas transfer from the paying account at the nonce after its
+  `deployAndFund`, when a plain transaction is being sent anyway. The
+  transfer is kept and followed like the activation itself. If it isn't
+  sent (the node refuses it) or another transaction takes its nonce, the
+  activation still succeeds and the reserve is marked unfunded. An empty
+  gas key can't submit, so the account's first payment can then carry
+  the top-up only through Route B; with no relay service set up (the
+  default in 1.2) it can't send until the user funds the reserve from a
+  standard account (§9.2). The user funds it only then, or when it holds
+  less than one payment takes at the current price (`feeReserveLow`).
 - **Risk:** the gas key's public key is exposed. Someone who breaks it can:
   - take up to `F`;
   - keep replacing the gas key's pending transactions, blocking Route A;
@@ -1453,8 +1758,32 @@ the PQ account.
   drain. Setup also recommends using one owner phrase on one computer at a
   time.
 
+  **Drain rule as implemented (1.2).** The wallet watches the gas key's
+  nonce, not its balance:
+  - Gas-key nonces past every transaction the wallet signed for it count
+    as its own when the chain shows them running the account's own
+    `Executed` intents (another computer with the same phrase). It checks
+    up to 64 such nonces, among the account's newest 512 `Executed`
+    events, and remembers the nonces it accepted.
+  - Otherwise the account is marked drained, with a reason: `takenOver`
+    when a payment's gas-key nonce was used by a transaction not signed
+    here, `unexpected` when gas-key transactions ran nothing of the
+    account's. A payment taken over is signed again through relay services
+    only, the account being drained; with none set up it waits, and lapses
+    at its deadline as not made (§8.7, §8.9). Only a payment whose gas-key
+    nonce went to a transaction of the wallet's own that ran nothing (it
+    reverted, a speed-up's replaced one among them) is signed again from
+    the gas key's next nonce, while the reserve can pay it.
+  - A drained account gets no top-ups and sends through Route B. The app
+    shows the drain, and the user can clear it ("trust the fee reserve
+    again"), which accepts the gas-key nonces up to then.
+  - A Route A transaction a speed-up replaced is still the wallet's own:
+    if it is mined and reverts, that isn't taken for a drain.
+
 - **Zero-float option:** a setting turns Route A off, so the gas key holds
-  nothing and every intent uses Route B.
+  nothing and every intent uses Route B. **Not in this release (1.2,
+  owner):** every account keeps a fee reserve; the only way off Route A is
+  a drain (above).
 
 **Route B: relayers**
 
@@ -1467,7 +1796,10 @@ relayer is trusted with nothing:
 | Choose when, within the deadline, to submit                       | Collect more than the signed payout               |
 | Learn which account is spending, and the IP the request came from | Replay the intent; the nonce is used exactly once |
 
-The wallet reaches relayers over Tor when Tor is on, to hide the IP.
+The wallet reaches relayers over Tor when Tor is on, to hide the IP. As
+implemented (1.2), each (relay service, account) pair gets its own circuit,
+so a service can't link the user's accounts by circuit; status queries
+aren't staggered, so their timing still can. Accepted.
 
 **Relayer API, version 1** (HTTPS or onion, JSON):
 
@@ -1481,8 +1813,139 @@ The wallet reaches relayers over Tor when Tor is on, to hide the IP.
   over `keccak256(abi.encode(chainId, account, gasReserved, gasPrice,
 relayerFee, validUntil))`. It commits the relayer to
   submitting an intent that matches it within `validUntil`.
-- A relayer that takes a quoted intent and doesn't submit it goes down the
-  wallet's preference order.
+- (1.1 said a relayer that takes a quoted intent and doesn't submit it goes
+  down the wallet's preference order. As implemented, services are tried in
+  the order the user set; one that fails is waited out instead, below.)
+
+**Wire format (normative, 1.2).** What the wallet (`backend/pq/relayer.go`)
+sends and accepts, and what the reference relayer
+(`parallax-pq-account/relayer`) serves. A third-party service that follows
+it is used like the reference one.
+
+- **Transport.** The service is named by a base URL: `https`, or `http` only
+  to a `.onion` host or to this computer (`localhost`, `127.0.0.1`, `::1`);
+  no user info, query (a bare `?` included) or fragment, no trailing dot
+  on the host, and no port 0 or above 65535. The host is taken in lower
+  case and the port without leading zeros or the scheme's own (443 for
+  `https`, 80 for `http`), so one service written in two cases or with
+  and without its port is one, and a trailing `/` is dropped. Paths are
+  appended to it. The wallet never follows a redirect: a 3xx answer is a
+  failure, not a definite refusal. When Tor is on, each (service, account)
+  pair gets its own Tor circuit; an onion service is skipped while Tor is
+  off, checked again on each request, so an onion name never reaches the
+  system's resolver, even when Tor is turned off while a client made
+  earlier is in use. A service on this computer is reached directly,
+  also while Tor is on (Tor's exit can't reach it), and only at a
+  loopback address. Requests time out after 30 s (a status query after
+  10 s). The user sets at most 8 services.
+- **Bodies.** UTF-8 JSON, one object, `Content-Type: application/json` on
+  requests. Answers are read up to 64 KiB; a longer one is a failure. The
+  wallet ignores fields it doesn't know in an answer. The reference
+  relayer refuses unknown fields and trailing data in a request, and reads
+  at most 4 KiB of a quote request and 192 KiB of a submit.
+- **Encodings** (Ethereum JSON-RPC conventions):
+  - _quantity_: a `0x`-prefixed hex string with no leading zeros (`"0x0"`
+    for zero). `chainId` (the chain ID), `gasReserved` (gas),
+    `gasPrice` and `relayerFee` (wei), `validUntil` (Unix seconds) and
+    `blockNumber` are quantities.
+  - _address_: `0x` and 40 hex digits; any case is accepted, the reference
+    relayer answers in lower case.
+  - _data_: `0x` and an even number of hex digits (`data`, `signature`).
+  - _hash_: `0x` and 64 hex digits (`txHash`, and the path of a status
+    query).
+- **HTTP status.** `200` with the body below is success. A `4xx` is a
+  definite refusal: the service took nothing. Anything else (no answer, a
+  timeout, a `5xx`, a body that doesn't decode) is not definite; after a
+  submit the service may hold the intent (§8.5 strategy step 3). Error
+  bodies are plain text. The reference relayer answers `400` to a
+  malformed request, `403` to an account that isn't genuine (rule 1),
+  `422` to an intent it refuses under rules 2–6, `429` when rate-limited,
+  `404` to a status query for a hash it didn't send, and `503` when busy,
+  out of funds or without its node.
+
+`POST /v1/quote`
+
+- Request: `chainId`, `account` (the PQ account), `gasReserved`: the `G`
+  (§8.4) of the intent the wallet means to sign for this service, priced
+  for a payee other than `tx.origin` before it knows the service's address.
+- Answer: `relayer` (the address that will submit and be paid), `gasPrice`,
+  `relayerFee`, `validUntil`, `signature`.
+- `signature` is 65 bytes `r ‖ s ‖ v`, `v` 27 or 28 (the wallet also takes
+  0 or 1), a secp256k1 signature by `relayer` over
+
+  ```
+  quoteHash = keccak256(abi.encode(uint256 chainId, address account, uint256 gasReserved,
+                                   uint256 gasPrice, uint256 relayerFee, uint256 validUntil))
+  signed    = keccak256("\x19Ethereum Signed Message:\n32" ‖ quoteHash)
+  ```
+
+  with `chainId`, `account` and `gasReserved` taken from the **request**,
+  each field ABI-encoded as one 32-byte word.
+
+- The wallet accepts a quote only if: it decodes; `gasPrice > 0` and
+  `relayerFee ≥ 0`; the signature recovers `relayer`; `validUntil` is more
+  than 30 s ahead of the wallet's clock; `gasPrice` is at most 1.25 × the
+  policy price (§8.4); `relayerFee` is at most 25% of the resulting
+  `maxRefund`; the account can pay the payments, `maxRefund`, the fee and
+  any fee-reserve top-up; and the intent's reserve is within what the user
+  reviewed (§8.8). It then signs the intent with `refundReceiver =
+relayer`, `maxGasPrice = gasPrice` and the quoted `relayerFee`, with a
+  24-hour deadline, and submits it to the same service. Otherwise the
+  service is skipped for the next one; there is no asking the user (1.2,
+  D8).
+- What a quote commits the reference relayer to: until `validUntil` it
+  accepts a pinned intent for that account whose `relayerFee` is at least
+  the smallest fee among its live quotes for that account with
+  `gasReserved` at or above the intent's `G` (or its fee at the current
+  price when none is live). Its fee is 10% of `gasReserved × gasPrice`
+  and its price 10% above the node's, by default.
+
+`POST /v1/submit`
+
+- Request: `chainId`, `to` (the account) and `data`: the complete calldata
+  of `execute(...)`, selector included, in its canonical ABI encoding
+  (rule 2), with the 7,856-byte SLH-DSA signature and the 65-byte ECDSA
+  signature, or an empty one when the account's ECDSA leg is off. A
+  pinned intent pays `refundReceiver = relayer`; an open one pays
+  `refundReceiver = 0` (whoever submits).
+- Answer: `txHash`, non-zero: the transaction the service sent (the same
+  hash again for the same intent).
+- The wallet keeps the signed variant **before** it submits. If the node
+  knows `txHash`, the transaction must be sent to the account, carry
+  exactly `data` as its input, and have a gas limit of at least `G`;
+  otherwise the service has failed for sure (strategy step 3). A hash the
+  node doesn't know proves nothing yet.
+
+`GET /v1/status/{txHash}`
+
+- Answer: `state`, one of `"pending"`, `"mined"`, `"dropped"`; when mined,
+  `blockNumber` and `success` (the intent's `Executed.success`). Any other
+  `state` is a failure. The wallet acts only on `"dropped"`; whether an
+  intent ran it reads from the chain's `Executed` event.
+
+**Worked quote** (checkable with `pq.VerifyQuote`). Relayer key
+`0x4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318`
+(address `0x2c7536e3605d9c16a7a3d7b1898e529396a65c23`), chain 2110, an
+account at `0x1111…1111`, `G` = 1,500,000 gas, a price of 1.1 gwei (a node
+price of 1 gwei plus the reference relayer's 10% markup), its default fee
+of 10% of `G × price` = 0.000165 LAX, valid until 2026-12-14 00:00:00 UTC:
+
+```
+→ POST /v1/quote
+{"chainId":"0x83e","account":"0x1111111111111111111111111111111111111111","gasReserved":"0x16e360"}
+
+← 200
+{"relayer":"0x2c7536e3605d9c16a7a3d7b1898e529396a65c23","gasPrice":"0x4190ab00",
+ "relayerFee":"0x96110e635000","validUntil":"0x6b1f3180",
+ "signature":"0x28295707594b2fb283175537173a2fd411f12d2ba5aaec9203e9d9061b7c908c592470cf65a7c1d7a17cf1db6811476ae00ef7650cef02ec465c739e7b800e941b"}
+
+quoteHash = 0xaeb4799561d26fbba642fa1391cc70ae2c0dc687b05bd292ed616a0b31c59d98
+signed    = 0x750511533ec763b157096b4d18137ed8fec93a7bb838c81fc9c152647b70f071
+```
+
+With a policy price of 1 gwei, the wallet takes it: 1.1 gwei ≤ 1.25 gwei,
+and the fee is about 10% of `maxRefund` (1.1 gwei × the signed intent's `G`),
+within 25%.
 
 **Rules for relayers** (normative, so that relaying stays safe for them):
 
@@ -1564,6 +2027,95 @@ relayerFee, validUntil))`. It commits the relayer to
    guarantee that all but one lose a race. Open intents mostly end up with
    miners, who can include them without racing anyone.
 
+**As implemented (1.2):**
+
+- **Step 1.** Route A is used when the account isn't drained and the gas
+  key holds `price × G`, the price the gas key submits at, not
+  `maxGasPrice × G`. More payments go through the fee reserve that way; a
+  speed-up the gas key then can't pay isn't offered (§8.9).
+- **Step 2.** A service whose quote fails, is past or within 30 s of
+  `validUntil`, is priced above the cap, asks a fee above 25% of
+  `maxRefund`, or asks a fee the account can't keep in reserve beside the
+  payment, is skipped for the next. A fee above 25% is never put to the
+  user (D8, not in this release). A service above what the user reviewed
+  is skipped too (§8.8).
+- **Step 3, definite failure.** Only a `4xx` answer to a submit is a
+  definite refusal. The variant is still kept, marked refused and without
+  its signed bytes, so that if the service runs it anyway the chain's
+  digest still matches it and nothing it paid is paid again. A timeout,
+  no answer, a `5xx`, a `3xx`, an answer that doesn't decode, or a named
+  transaction that isn't the payment's leaves the variant kept and live,
+  and the nonce waits for it. A kept variant is handed on when:
+  - the service reports `dropped`;
+  - its named transaction is in a block and the account's nonce there is
+    still at or below the intent's (it reverted, for example with too
+    little gas, and nothing will run it again);
+  - the node knows a transaction by that hash that isn't the payment
+    (another target or input, or a gas limit below `G`);
+  - it has no transaction hash and `min(signed + 30 min, the quote's
+validUntil)` has passed (a quote's `validUntil` is clamped to now + 30
+    min when kept; an open intent has none, so 30 min applies);
+  - or 3 blocks passed with its transaction neither mined nor known, or
+    known and waiting where it won't run: at a gas price below the policy
+    price (§8.4) as it was handed over (kept with it; a price that rose
+    since is no fault of the service's, and doesn't hand an honest one
+    on), or behind a nonce of its sender's not yet used (a gap, or the
+    sender's own transaction that doesn't run), or, whatever it is, 12
+    blocks after it was handed over. A service could otherwise name the
+    exact transaction where no block takes it and hold the payment until
+    its deadline.
+- **Step 4.** The open intent's deadline is `OpenDeadline` (§8.4), its fee
+  10% of `maxRefund`. It is offered to one service at a time; handed on, the
+  same signed intent goes round every other service in turn, from the next
+  one, and is never signed again.
+- **Waiting out failing services.** The background engine remembers, per
+  account nonce and service (pinned and open intents apart), a service
+  that fails to quote, quotes outside the caps, or refuses or fails a
+  submit. It asks it again for that nonce after 1 minute, doubling up to
+  30 minutes, and signs no open intent while every service is waiting. A
+  success clears it. Payments, cancels and speed-ups the user asks for try
+  every service. This memory is in memory only; a restart asks every
+  service again.
+- **Nothing taken.** A payment the user asked for that no service takes
+  fails with `noRelayerNow`, a cancel with `noRelayerCancel` (the payment
+  it was for still waits): nothing was sent. What was signed stays kept
+  only as refused (step 3), out of the payment's way, so a service that
+  runs it all the same is still recognised. Only the engine's hand-off of
+  a payment it already holds keeps it live and tries again (`noRelayer`).
+  Once the account's nonce is past such a nonce, and the engine (every 15
+  seconds) hasn't seen what used it, a payment the user asks for is
+  neither signed nor queued (`refusedMayHaveRun`): told nothing was sent,
+  the user may be sending the same payment again, which queued behind the
+  one that ran would be paid twice. Once the engine has looked, the
+  payment shows as made, or not. Before the nonce is used, a payment the
+  user asks for is signed at that same nonce, so only one of the two can
+  run; but while another payment of the wallet's waits there (signed
+  after the refusal), or is in a block there that isn't final, which a
+  reorganisation can take away, one is neither queued behind it nor
+  signed past it (`refusedMayHaveRun`) until that nonce's block is
+  final: should the refused one run there, the same payment would go out
+  again. Nor are the queued payments the refused one carries sent past
+  it meanwhile: they wait in the queue, and go once that block is final.
+  The review says so beforehand (`PQQuote.refusedMayRun`). Refused and
+  live variants are compared payment by payment, each counted, the fee
+  reserve's top-up aside: a refused variant holds back only a payment
+  that no live variant at its nonce, nor the one that ran there, makes as
+  many times. So a refused hand-off of a payment still waiting with
+  another service, or a refused variant whose payments a live one makes
+  among others, holds nothing back, and nor does a refused cancel, which
+  pays nothing.
+- **May be out.** A payment, cancel or speed-up the user asked for that was
+  kept and then cut off as it went out (the wallet locked, its time ran
+  out, a service didn't answer a submit) may be out. It isn't reported as
+  a failure, which would invite sending it again: it returns as sent,
+  marked unsure, with no transaction hash, shows as waiting for its
+  block, and the engine follows it (and sends a Route A one again). Its
+  time (2 minutes for a payment or a cancel, the restore's cancel among
+  them, 1 minute for a speed-up) starts once it has the accounts to
+  itself, not while it waits for an engine pass. An activation, or a
+  funding of the fee reserve, has 30 s at the node once kept, its own
+  time, which a lock doesn't cut short (§9.2).
+
 **Who runs relayers:**
 
 - The Parallax project runs a reference relayer (open source, Go) on clearnet
@@ -1571,6 +2123,9 @@ relayerFee, validUntil))`. It commits the relayer to
 - Mining pools are encouraged to run one: they can include the transactions
   in their own blocks and collect both the gas and the payout.
 - Users can add their own relayer URLs in settings.
+- **1.2:** no relay service ships as a default, as none exists yet to ship
+  (D7). With none set up, an account whose fee reserve can't send can't
+  pay, and the app points to Settings › General › Relay services.
 
 **Relayer economics.** A relayer earns `relayerFee`. It can lose a race in
 two honest cases:
@@ -1607,6 +2162,20 @@ records `success = true` (§7.1, step 9).
 - The UI offers "cancel" on every pending intent, and especially on open
   intents, which a relayer may hold until their deadline.
 - A cancel is final only under the finality rule in §8.7.
+- **Priced before it is sent (1.2).** The wallet can price a cancel without
+  signing anything, by the same route the cancel would take: a
+  replacement of the gas key's transaction at a bumped price, a race from
+  the gas key's next nonce, or a relay service at the worst-case 25% fee.
+  It reports the most it can cost, the typical cost, whether it goes
+  through a relay service, whether there is no route at all, and whether
+  the account can pay it beside what its other waiting payments may still
+  take. A cancel carries no calls, so it never tops up the fee reserve.
+  The most it can cost is shown with the estimate's 10% slack, and the
+  cancel is bound to it as a payment is (§8.8): a replacement or race from
+  the gas key that would cost more isn't sent, a relay service asking more
+  is skipped, and the cancel fails with `priceChanged`, to be priced
+  again. When no relay service takes it, it fails with `noRelayerCancel`:
+  nothing was sent, and the payment still waits for its block.
 
 ### 8.7 Finality and reorganisations
 
@@ -1616,8 +2185,12 @@ with that share can reorganise recent blocks at will. Waiting a fixed number
 of confirmations can't protect against it, only make it slower and more
 visible. The wallet's rules:
 
-- **Confirmation depth `N = 12` blocks** (about two hours) before it treats
-  anything as final:
+- **Confirmation depth `N`** before it treats anything as final. 1.1 fixed
+  `N = 12` blocks (about two hours). **As of 1.2 `N` is the user's setting**
+  ("Confirmations needed", Settings; D20): 3 blocks (about 30 minutes) by
+  default, any whole number from 1 to 100, with no floor of the wallet's
+  own beneath it. `N` deep means the block and `N − 1` above it. The
+  wallet waits until `N` deep before it treats as final:
   - a nonce as used, which also makes every other signed variant of that
     nonce dead;
   - a cancel as successful;
@@ -1632,7 +2205,7 @@ visible. The wallet's rules:
       the deadline. Only that makes an intent permanently dead.
     - A miner with most of the hashrate can hold the MTP back on purpose, so
       expiry is slow, never wrong;
-  - a deposit sweep or incoming payment as received.
+  - an incoming payment, and an activation, as received.
 - **No conflicting re-send before finality.** Whenever a nonce has signed
   variants with different calls (a cancel, a hand-off, a merge under §8.8),
   no intent at a later nonce may contain any call from a variant that didn't
@@ -1641,7 +2214,19 @@ visible. The wallet's rules:
   doesn't let the user send a different payment to replace the cancelled one
   until the cancel is `N` deep. Otherwise a reorganisation could include the
   original at nonce `n` and the replacement at `n + 1`, and both would be
-  paid.
+  paid. A variant every relay service refused counts here as one that
+  didn't win (as of 1.2): a service may run it all the same (§8.5,
+  "Nothing taken"). While its record is in a block another variant took
+  that isn't `N` deep yet, the queued payments the refused variant
+  carried stay in the queue, shown as queued, and aren't signed at a
+  later nonce; they go once the winner is `N` deep. Should a
+  reorganisation leave nonce `n` waiting again, they stay queued while it
+  waits, and go at `n` if it expires, or past it once the payment there
+  is `N` deep. A payment the user asks
+  for meanwhile is refused (`refusedMayHaveRun`) rather than signed past
+  it, and the review says so beforehand, unless what the refused variant
+  pays is made, as many times, by a live variant or by the winner; a
+  refused cancel, which pays nothing, holds nothing back.
 - **Watch every variant.** The pending-intent store (§10.4) keeps every
   signed variant of a nonce until one of them is `N` deep. It alerts the
   user if a reorganisation replaces the one that had been mined.
@@ -1653,7 +2238,77 @@ visible. The wallet's rules:
   spendable at once; the UI shows incoming funds as "Arriving" until `N`
   deep. If a reorganisation removes funds a payment relied on, the batch
   fails (`ReserveSpent()` or a failed call) and the payout is still made.
-- `N` is a constant in §15. It is revisited as mining decentralises.
+- `N` is the user's setting (above, §15). Its default is revisited as
+  mining decentralises.
+
+**What these rules rely on, and the risk left at a low `N` (1.2).** Every
+safety argument in this section holds against reorganisations **shallower
+than `N` blocks**, and only those:
+
+- _No conflicting re-send._ A payment queued behind a cancel (or behind any
+  nonce whose variants differ) goes out only once the winner is `N` deep.
+  A reorganisation that replaces `N` or more blocks can still put the
+  original at `n` and the queued payment at `n + 1`, and both are paid.
+- _Cancels and restore._ A cancel counts as successful, and a restored
+  account may send again, once the cancel is `N` deep; a deeper
+  reorganisation can still let the cancelled intent, or one the other
+  computer signed, run.
+- _Expiry._ An intent counts as expired by the median time past of the
+  block `N` deep; a deeper reorganisation can bring back a chain where it
+  hadn't expired.
+- _Finality is not re-checked._ A record marked final, or expired, is
+  never read again from the chain. A reorganisation deeper than `N` that
+  changes its outcome goes unnoticed: the wallet keeps showing what it
+  showed, for example "Cancelled" for a payment that ran.
+
+With `N = 1` a cancel is final in its own block: a reorganisation of a
+single block, which a pool with most of the hashrate (§2.2) can make at
+will, is enough to pay a recipient twice in the case above. The default of
+3 needs a reorganisation of 3 blocks; the user can raise it to 100. The
+settings text says that more confirmations are safer against recent blocks
+being replaced. The reference relayer follows its own transactions to 12
+blocks, independently of the wallet's setting. Accepted by the owner
+(D20), and listed with the residual risks (D10).
+
+**Records (1.2).**
+
+- **A nonce won by an intent not signed here.** When the `Executed` digest
+  at a nonce matches none of the variants the wallet signed for it
+  (refused ones included), the record is marked as executed by an intent
+  not signed here. It still becomes mined and final, but it is shown with
+  its calls as **not paid**. The wallet doesn't queue them again on its
+  own; the user may send them again. A reorganisation clears the mark.
+- **Payments not made.** A record shows, for the user to send again,
+  the payments it signed that weren't made and never will be: all of an
+  expired record's, unless it was being cancelled, and, once a variant of
+  the wallet's own that pays is `N` deep, those only the nonce's other
+  variants carried (a payment signed at a nonce that a refused variant,
+  run anyway, then won). Their queue entries no longer count as sent:
+  one the account's file still lists (its save was lost) waits in the
+  queue again instead, and isn't shown as not made, nor is it once a
+  later record has paid it from there. Everything the winner carried
+  counts as paid, under whichever queue entry: the same payment, sent
+  again at the nonce of a refused one that then ran, isn't shown as not
+  made. The app is told once, as a notification,
+  as payments are found not made, with why: the record expired
+  (`expired`), or a variant of its own that pays became final without
+  them (`replaced`). It is told from what the engine has just kept, so
+  the wallet locking meanwhile doesn't lose it. A cancelled payment that
+  expires is what the user asked for: no notification. In the app, each
+  payment not made is a row on the account's Overview, as a foreign
+  record's is ("A payment of X LAX wasn't made": it expired, or another
+  version of the payment went out without it), with Send again
+  (prefilled; put away once the same amount goes to the same address
+  from that account) and Done to put it away. Each is put away by its
+  record and an ID of its own (`PQCallView.id`: what it pays and which
+  copy of that it is), which stays the same as other payments come off
+  the list; the notification opens that Overview.
+- **One open record per nonce.** A nonce has at most one record that
+  isn't expired. A record expires while its nonce is still unused on
+  chain, so the nonce can be signed for again: a payment, a cancel or a
+  restore's cancel at that nonce starts a **new** record beside the
+  expired one, which stays as it ended, for history. A final record still
+  refuses anything more at its nonce.
 
 ### 8.8 One intent at a time
 
@@ -1672,6 +2327,60 @@ block: 685 s on average, about 1,600 s at the 90th percentile.
 - High-volume users, such as pools paying out from a PQ account, batch their
   payouts into one intent.
 
+**As implemented (1.2):**
+
+- **Merging.** A payment asked for while an intent waits is queued, never
+  merged into the waiting nonce; queued payments go out together in the
+  next intent. A payment asked for while a cancel waits is queued too, not
+  refused. Only a restored account's wait (§6.3) refuses a payment.
+- **Cap.** At most 32 payments wait in an account's queue
+  (`queueFull`), and one intent carries at most 32 of them, oldest first.
+- **Moving a payment out of the queue is idempotent.** Each signed variant
+  records which queued payments it pays, in the pending-intent store,
+  before it is broadcast. A queued payment that a kept variant carries
+  counts as sent, whatever the account's own file still says after a
+  crash, a lock or a save that failed: it can't be taken off the queue and
+  is never signed again. A variant is kept only if every payment it
+  carries is still queued at that moment, so one taken off the queue while
+  it was being signed is never sent; the queue tries again on the next
+  pass.
+- **Unsettled nonces.** The queue is never signed at nonce `n` while a kept
+  intent below `n` is still unaccounted for (pending). A payment asked for
+  then is queued.
+- **Funds.** A payment is checked against what the account can pay before
+  it is queued, counting what the waiting intents may still take and the
+  payments queued before it (§8.4). Queued payments the account can't pay
+  beside those before them stay queued and are marked as such; later ones
+  that fit go out.
+- **Bound to the review.** A payment carries the max fee the user reviewed,
+  and a queued payment keeps it. The review shows the intent's reserve
+  (`maxRefund + relayerFee`) and 10% (the estimate's slack), rounded up,
+  as the most it can cost, and that is the bound: an intent whose reserve
+  is above it isn't signed: "the fee went up, review again"
+  (`priceChanged`); a queued batch over it is marked so and waits. A
+  cancel is bound to its own review the same way.
+- **Queued payments that can't go.** One that would fail now (its
+  recipient refuses it, at any amount or at its own) is marked `wouldFail`
+  and waits while the others go, and isn't priced into later reviews; so
+  is, oldest first, each that makes the batch fail beside those kept
+  before it (a recipient that refuses a second payment), all found in one
+  look of at most two tries a payment; and, when not even that can be
+  found, the whole batch. When the payments as they are fail, those the
+  balance couldn't hold beside them are each tried at their amounts too,
+  and each that fails alone is marked in the same round. A send drops
+  what fails in at most 4 such rounds; the last still simulates what it
+  picked, sends what of it runs, and marks only what fails, those it
+  couldn't afford waiting for funds; nothing is marked without its batch
+  simulated.
+  What the node can't answer (no connection, state it can't read, its
+  time up) isn't a payment failing: nothing is marked, and the next look
+  tries again. A queue that neither the fee reserve nor a relay service
+  can send is marked `noRoute`, and no payment is queued behind a waiting
+  one while that's so. The fee
+  reserve's top-up isn't bound: it is the user's own money moved to their
+  own fee reserve, at most `F`. An activation is bound to its reviewed
+  total (amount, fees and float) with no slack (§9.2).
+
 ### 8.9 Cancel and speed-up on Route A
 
 On Route A the gas key's own transaction is what's pending.
@@ -1686,7 +2395,32 @@ On Route A the gas key's own transaction is what's pending.
   intent's cap, or the gas key can't cover it), the cancel goes out through
   Route B instead.
 
+**As implemented (1.2):**
+
+- The bump is the node's configured transaction-pool price bump
+  (`--txpool.pricebump`), not a fixed 10%, for the speed-up, the cancel and
+  whether a speed-up is offered.
+- A cancel whose replacement the node refuses falls back to the relay
+  services when any are set up.
+- A speed-up applies only when the newest live variant of the nonce is the
+  gas key's own transaction; it is never sent over a newer relayed
+  variant, such as a cancel through a relay service.
+- No speed-up is offered once another transaction has taken the payment's
+  gas-key nonce, or when the gas key can't pay the bumped price
+  (`bumpReserve`). Such a payment is signed again by the background
+  engine (`gasNonceTaken`), unless every variant's deadline is already
+  behind the head block's time; then it lapses and expires (§8.7), shown
+  as not made (`gasNonceLapsed`). When another's transaction took the
+  nonce, the fee reserve counts as drained (§8.5), so the payment can go
+  again only through a relay service; with none set up the speed-up says
+  so (`gasNonceNoRoute`), and the payment waits for one until it lapses.
+
 ### 8.10 Sending to exchanges (outbox)
+
+> **Dropped from version 1** (owner, 2026-12-14; §11, D16). A payment to an
+> exchange is a payment like any other: there is no "sending to an
+> exchange" switch, no outbox branch and no shipped exchange list. The
+> outbox path stays reserved (§15). Kept here as a record of the design.
 
 Exchanges often don't credit native coins sent **from** a contract account:
 they don't watch the internal transfer a contract makes, so the coins reach
@@ -1719,17 +2453,40 @@ the exchange's deposit address but aren't credited (Ambire, 3 Nov 2026).
 
 ### 9.1 Directly, and when the account is deployed
 
-- **The wallet never shows the address of an account whose deployment isn't
-  final** (`N` blocks deep, §8.7).
-  An undeployed address has no code, so 21,000-gas senders can pay it. Once
-  it is deployed they can't. A pool or exchange set up during the first
-  period would then break silently.
+**As of 1.2 (owner decision, D21): the wallet shows the account's address
+from creation, before activation, and copies it like any other.** Its
+address is fixed by CREATE2 from the moment the keys exist (§7.3), so it is
+shown once the liveness check and the pre-deployment dry run have passed at
+creation (§7.3, steps 1–3).
+
+- **Why.** Payments to the address arrive before activation as well as
+  after. An undeployed address has no code, so any sender can pay it, and
+  what arrives is the account's once it is activated: the not-activated
+  account card shows a balance already there, which the account can send
+  once activated. Withholding the address doesn't remove the hazard 1.1
+  hid it for (below): a 21,000-gas sender set up at any time fails once the
+  account is deployed. The wallet tells the user instead.
+- **The 21,000-gas notice.** Receive (for every quantum-safe account) and
+  the account card while the account isn't activated carry a warning: some
+  exchanges and mining pools send with a fixed 21,000 gas, which isn't
+  enough to pay a quantum-safe account; receive from them on a standard
+  account, then send it on. Deposit addresses and pool mode, which 1.1
+  offered for these senders, are dropped (§9.3), so this notice is the
+  wallet's only answer to them.
+- **Before activation** the account can't send, and its Receive page stays
+  off, but payments to its address still arrive. Send and Receive open once
+  the activation is final (`N` deep, §8.7) and step 4 has passed (§7.3).
+
+  1.1's rule, kept for the record: the wallet never showed the address of an
+  account whose deployment wasn't final, because an undeployed address
+  accepts 21,000-gas senders and a deployed one doesn't, so a pool or
+  exchange set up during the first period would later break silently.
+
 - **An account is deployed in the transaction that first funds it,**
-  through `factory.deployAndFund` (§7.3), after the liveness check:
-  - Migration (§10.1): the first transfer from a plain account calls
-    `deployAndFund` instead of sending to the address.
-  - A new user with no funds yet: they receive at a deposit address first
-    (§9.2), and its first sweep calls `deployAndFund`.
+  through `factory.deployAndFund` (§7.3), after the liveness check. In
+  version 1 that transaction is the activation, paid from a standard
+  account in the wallet (§9.2). (1.1 also deployed through migration and a
+  deposit address's first sweep; both are dropped, §9.3, §10.1.)
 - Once deployed, the address works for:
   - senders that estimate gas, such as wallets using `eth_estimateGas`;
   - contracts using `transfer()` (§7.1);
@@ -1737,12 +2494,195 @@ the exchange's deposit address but aren't credited (Ambire, 3 Nov 2026).
 - **The wallet's own send quote.** The wallet currently uses exactly 21,000
   gas when the recipient has no code at quote time (`backend/wallet.go:1131`).
   It must also estimate gas when the recipient is a PQ account the wallet
-  knows of, its own or a contact's, deployed or not (§10.4).
+  knows of, its own or a contact's, deployed or not (§10.4). As
+  implemented (1.2): any recipient with code gets an estimate, and the
+  wallet's own PQ accounts do whether deployed or not, at no less than
+  30,000 gas; a contact's undeployed account is quoted as a plain address,
+  which it still is.
 - **Coming from other wallets:** a sender whose wallet hard-codes 21,000
-  gas fails to pay the account, and loses only the fee. The wallet's "receive"
-  screen says so and offers a deposit address instead.
+  gas fails to pay the account, and loses only the fee. The wallet's
+  Receive screen says so (above).
 
-### 9.2 Deposit addresses, for senders that send exactly 21,000 gas
+### 9.2 Activation (version 1)
+
+An account is activated by a payment from another of the user's accounts:
+one `deployAndFund` transaction (§7.3) sent from a **standard account in
+the wallet whose key is on this computer** (the app offers no watch-only or
+hardware account to pay it) that holds enough.
+
+- **Amount.** The suggested amount: five times the deployment's cost plus
+  the fees and the fee reserve's float, 0.01 LAX at least. The app always
+  pays that amount and has no field to change it. The wallet itself
+  accepts any amount of at least 0.01 LAX (`activation` below that),
+  bound to the reviewed total like the suggested one.
+- **Fee reserve.** The gas key's float `F` (§8.5) goes in a second plain
+  transfer from the same account at the next nonce. If it isn't signed or
+  sent (the node refused it), or another transaction takes its nonce (a
+  cancel), the activation still
+  stands, and the account's record keeps the reserve marked unfunded
+  (`reserveUnfunded`). The account view also says when the reserve, in
+  use, holds less than one payment's most fee at the current price
+  (`feeReserveLow`), and shows the gas key's address. Through a relay
+  service the account's first payment tops the reserve up; with none set
+  up (the default, L40) it can't send at all (`feeReserve`) until the
+  reserve is funded. The user funds it with **fund the fee reserve**: a
+  plain transfer from a standard account in the wallet to the gas key,
+  topping it up to `F` at the current price, reviewed (amount, fee,
+  total) and bound to that total with no slack (`priceChanged`). It is
+  refused while the reserve is set aside (`reserveDrained`, §8.5), when
+  it holds `F` already, what's on its way to it counted, and while a
+  transfer of the wallet's to it is followed, even one the pool lost or
+  one cancelled whose cancel isn't final yet, which may still win
+  (`reserveFull`): a second would make the record forget the first, which
+  may still come. Nor is it funded, from any account, while a transfer to
+  it given up on behind a gap (below) is still in this computer's pool
+  (`reserveFull`). The account view says while such a transfer is on its
+  way or held (`reserveFunding`), a cancelled one until its cancel is
+  final, and that it was cancelled (`reserveCancelling`) or is held
+  behind a gap (`reserveHeld`), so the app says so in neutral words
+  rather than that it's coming, and keeps Relay services to send
+  meanwhile.
+  The mark goes once a float transfer of the wallet's is final, or the
+  reserve holds what one payment takes. The app offers **Fund fee
+  reserve** wherever it matters: on the activating card while the mark is
+  set, on the Overview while the reserve is unfunded or low (saying the
+  account can't send with no relay service set up, or that payments go
+  through relay services meanwhile), in the review of a payment nothing
+  can send and beside a send refused with `feeReserve`, beside queued
+  payments nothing can send (`noRoute`), and in the cancel dialog of a
+  payment whose cancel nothing can send. It isn't offered while the
+  reserve is set aside (`drained`, §8.5) or a transfer to it is on its way
+  (`reserveFunding`, a cancelled one included); these places say so
+  instead.
+- **Kept before sent.** Both transactions are signed first, then kept in
+  the account's record, and only then handed to the node, so a lock, a crash
+  or a failed save after it can't lose them and a retry can't pay twice.
+  Neither an activation nor a reserve's funding is signed at a nonce of
+  the paying account where an activation or reserve transfer it keeps
+  waits to be sent again (`payerWaiting`): it would take that one's place.
+  If the record can't be saved, nothing is sent. If the paying account's
+  nonce was taken in between by another of its transactions, or the node
+  refuses the activation, nothing went out and the record goes back
+  (`payerRaced`, or the node's refusal). If only the reserve's transfer is
+  refused, the activation stands with the reserve unfunded. A send cut
+  off after the record was saved (its 30 s at the node ran out) is
+  reported as sent, unsure, and followed (below). The fee reserve's
+  funding transfer follows the same order.
+- **Review.** The review shows the paying account, the amount, the fees and
+  the float. The activation pays only from the account the review was
+  priced for, and is bound to the reviewed total (amount, fees and float)
+  with no slack: if it would cost more, it fails with `priceChanged`,
+  nothing is sent, and the review is priced again.
+- **Checks before anything is sent.** The entry must not be deprecated and
+  must pass its code check (§7.5). The keys the phrase derives now must
+  equal the stored record: SLH-DSA key, ECDSA leg, gas key, predicted
+  address, factory and verifier. Another factory or verifier is the
+  record's or the list's (`keyMismatch`); a key or address that differs
+  may be this computer's fault, stops signing until restart (§5.1), and is
+  said as one (`signingFault`), not as advice to remove the account. Then the
+  pre-deployment dry run (§7.3 step 3) runs with them; its failure is
+  said as the activation's (`activationCheck`: nothing was sent, the
+  account is as it was), not as a creation's. An account found already
+  deployed is taken as restore takes it, with nothing sent
+  (`alreadyActive`, or `alreadyWatch` when its keys were changed
+  elsewhere).
+- **No payer.** When the wallet has no account that can pay, the
+  activation panel says that activation is paid from a standard account in
+  this wallet and offers to create one from the quantum-safe account's own
+  phrase, then opens its Receive. 1.1's deposit-to-activate is dropped.
+- **Following it.** The wallet keeps the paying account, the nonce and the
+  signed transaction. While unlocked, the background engine follows it
+  without needing its receipt:
+  - in a block and `N` deep: step 4 runs (§7.3), then the account is
+    deployed; a failed transaction returns the account to "not activated".
+    If the factory's `AccountDeployed` event names another transaction,
+    someone deployed the account first and the activation only funded it:
+    it is taken as restore takes it (§6.3), keys perhaps changed
+    elsewhere, anything signed elsewhere cancelled before a payment;
+  - a speed-up of it (from this wallet, or another holding the paying
+    key) is found through the factory's `AccountDeployed` event from the
+    same sender at the same nonce, and followed;
+  - a deployment by anyone else is taken as restore takes it (§6.3), once
+    final;
+  - if the paying account's nonce moves past it with no deployment (a
+    cancel or another replacement), the account returns to "not
+    activated" and can be activated again, once that nonce is used `N`
+    deep, since a shallow reorganisation could still bring the activation
+    back;
+  - if it was dropped and nothing waits at its nonce, the kept transaction
+    is sent again, never over another pending transaction of that
+    account, and only the transaction the record follows (its hash). A
+    cancel made from Activity stops this, and a speed-up replaces what is
+    sent again. The fee reserve's transfer is followed the same way until
+    its nonce is used `N` deep: sent again while dropped, and once final,
+    the reserve counts as funded if it ran, as unfunded if another
+    transaction took its nonce. It isn't sent again to a gas key set aside
+    or with the reserve off (§8.5), though it's still followed; one
+    cancelled whose cancel is gone from the pool too counts as unfunded
+    at once. An account whose activation isn't final can't be removed
+    (`removeActivating`);
+  - it waits behind a gap in the paying account's nonces (an earlier plain
+    transaction of that account gone from the pool and the chain, which
+    nothing sends again, §10.4), it's sent again into the pool's queue, and
+    given up on 6 blocks (about an hour) after the gap was first seen: the
+    account returns to "not activated", and can be activated again. Should
+    the earlier transaction come back and the activation run after it, the
+    next activation finds the account deployed and takes it as restore does.
+    A reserve transfer behind a gap is given up on the same way, the reserve
+    then counting as unfunded. One given up on stays in the node's pool,
+    queued, where anything that fills the gap (a transaction of the paying
+    account at its nonce) lets it run. So while it's there, the paying
+    account pays no activation and no reserve funding (`payerHeld`), which
+    could pay a second time; a held reserve transfer's reserve isn't funded
+    from another account either (`reserveFull`); and the account isn't
+    removed (`removeHeld`, the removal view's `held`), which it would
+    activate or fund out of sight. This lasts until it leaves the pool: it
+    runs, or the app restarts, which empties this computer's pool (it keeps
+    no journal), though peers that still hold it may bring it back, unheld.
+    A plain payment from the paying account still fills the gap: the
+    activation then runs, into the user's own account, and the next
+    activation takes it as above. An activation paid meanwhile from another
+    account is allowed, nothing of that account's being held, but it leaves
+    the earlier one to fund the account a second time once it runs (the
+    amount into the account, its float into the gas key, both still the
+    user's); `payerHeld` therefore doesn't suggest paying from another
+    account. A reserve's funding is refused from every account instead
+    (`reserveFull`, above), since the record follows only one transfer to
+    it.
+- **While locked** the background signer sends a kept activation
+  transaction, and a kept fee-reserve transfer, again under the same rule
+  (its nonce unused, nothing waiting at it, only the transaction
+  followed); a speed-up or cancel updates what it would send at once
+  (§10.4). A cancel is recorded before it's signed, so neither a lock nor
+  the app quitting after it brings the activation or transfer back. A
+  cancel refused before anything went out (a mistyped password, a price
+  the pool won't take, too little to pay it, the device or the node
+  refusing it) takes that record back, if the record still follows the
+  same transaction and the pool still holds it: the activation or
+  transfer is sent again as before. One refused because the wallet
+  locked before the cancel was marked (a device's prompt open as the
+  auto-lock came) is taken back as the wallet unlocks, with the same
+  checks then, the background signer sending the activation or transfer
+  again meanwhile. Should the cancel be cut off at the
+  node, so that it may be out, the one it cancelled is followed as
+  cancelled (it may still run, and isn't sent again). A speed-up made as
+  the wallet locked, which the record can't take then, stops anything
+  being sent again at that nonce at once, and is recorded as the wallet
+  unlocks; should the app quit first, the slower transaction is what's
+  sent again, which pays the same.
+- Plain sends are otherwise not sent again (§10.4); only the activation's
+  transaction and the fee reserve's transfers (the activation's and one
+  funding it) are.
+
+### 9.3 Deposit addresses and pool mode (dropped)
+
+> **Dropped from version 1** (owner, 2026-12-14; §11, D5, D9). The wallet
+> derives no deposit address, sweeps nothing, has no pool mode, and keeps
+> no deposit key in memory while locked. Senders that pay with a fixed
+> 21,000 gas are handled by the notice in §9.1. The subsections below are
+> 1.1's design, kept as a record; nothing in the wallet implements them.
+
+#### 9.3.1 Deposit addresses, for senders that send exactly 21,000 gas
 
 A plain value transfer with a 21,000-gas limit has no gas left to run any
 code. Only code that starts with `STOP` (0 gas) would accept it, and no
@@ -1781,7 +2721,7 @@ For these senders the wallet shows a **deposit address**: a plain account at
 - **Privacy:** sweeps link deposit addresses to the PQ account on chain. That
   can't be avoided and is stated in the UI.
 
-### 9.3 Pool mode
+#### 9.3.2 Pool mode
 
 Pool payout addresses are configured once and reused for every payout, so a
 one-time address doesn't fit. In **pool mode** the deposit address is
@@ -1794,19 +2734,19 @@ dedicated to one pool, kept, and swept after every payout:
   - Someone who can break secp256k1 could take **at most the payouts not yet
     swept**, never the PQ account's funds.
 - The wallet never suggests the PQ account address as a pool payout address
-  (§9.4).
+  (§9.3.3).
 - **Solo miners** who set a PQ account as their block reward address
   (coinbase) are paid without any code running, so that always works. The
   wallet shows those rewards from the mined-block index (§10.2).
 
-### 9.4 Pool software
+#### 9.3.3 Pool software
 
 The pools that real Parallax miners use run **proprietary software** that the
 project can't change. Mainnet shows those pools pay out with a fixed
 21,000-gas limit (block 67786). Whether they check receipts is unknown.
 
 - **The wallet must not assume any pool can pay a contract.** Pool payouts
-  always go to a pool-mode address (§9.3). The UI never suggests putting a PQ
+  always go to a pool-mode address (§9.3.2). The UI never suggests putting a PQ
   account address into a pool's settings.
 - **No pool work in version 1** (§11, D9): no outreach to operators, no
   published list, and no changes to the starter pool (`miningcore-xhash`),
@@ -1816,6 +2756,18 @@ project can't change. Mainnet shows those pools pay out with a fixed
 ## 10. Wallet integration
 
 ### 10.1 Moving existing funds
+
+> **Version 1 (1.2): the upgrade flow is dropped** (owner, 2026-12-14; §11,
+> D17). There is no move engine, no "what stays behind" plan, no retired
+> accounts and no auto-lock hold. The wallet tracks which standard accounts
+> are exposed (§14): an account that has sent, or signed a message, with a
+> balance above one plain transfer's fee, is asked on the Overview to move
+> its funds to a quantum-safe account, for the reason that applies; one
+> that never sent is told there's no rush. Either can be dismissed for 30
+> days. "Move funds" opens Send prefilled to an activated quantum-safe
+> account, or else that account's activation, or else creating one. The
+> user moves funds with ordinary sends. The flow below is 1.1's design,
+> kept as a record.
 
 "Upgrade to a quantum-safe account" flow:
 
@@ -1840,7 +2792,7 @@ project can't change. Mainnet shows those pools pay out with a fixed
    - These are ordinary ECDSA transactions.
 4. Warn about anything that stays tied to the old address: token approvals,
    contract ownership or roles, ENS-style names, and pool payout settings.
-   Pool payouts move to pool mode (§9.3).
+   Pool payouts move to pool mode (§9.3.2).
 5. Mark the old account "retired". Keep it watch-only so incoming funds are
    still visible, and offer to sweep them.
 
@@ -1851,10 +2803,11 @@ and the blocks each address mined (`backend/history.go`). It doesn't see
 value moving inside contract calls, so a PQ account's history is built from
 its events, the mined-block index and the wallet's own records:
 
-- **Outgoing:** each `Executed` event (`eth_getLogs` on the account address),
-  joined with the `execute` transaction. The wallet decodes the `calls` from
-  its input: recipients, amounts, token transfers, gas-key top-ups and
-  deposit funding. `Executed.digest` links each event to the wallet's own
+- **Outgoing:** each `Executed` event (`eth_getLogs` on the account
+  address), joined with the `execute` transaction. The wallet decodes the
+  `calls` from its input: recipients, amounts, token transfers and gas-key
+  top-ups. (1.1 also listed deposit funding; deposit addresses are dropped,
+  §9.3.) `Executed.digest` links each event to the wallet's own
   pending-intent record (§10.4).
   - The history must **not** assume the transaction's input is the
     `execute` call. Relayer rule 3 can't bind miners or front-runners, who
@@ -1870,10 +2823,11 @@ its events, the mined-block index and the wallet's own records:
   receipt status.
 - **Token transfers are confirmed from logs.** Some tokens return `false`
   instead of reverting, and the account treats any call that doesn't revert
-  as a success. A payment, sweep, migration or "move to a new account
-  version" involving a token is therefore shown as done, and a source is
-  retired, only once the receipt contains the matching `Transfer` log.
-  Otherwise it's shown as "token refused the transfer".
+  as a success. A payment (or, once it ships, a "move to a new account
+  version", §7.6) involving a token is therefore shown as done
+  only once the receipt contains the matching `Transfer` log. Otherwise
+  it's shown as "token refused the transfer". (1.1 also named sweeps,
+  migration and retiring a source here; all are dropped, §9.3, §10.1.)
 - **Incoming LAX:** `Received` events, which cover transfers from contracts
   as well as plain transactions. When the sender is a listed factory
   (`deployAndFund`), the wallet shows the transaction's sender instead.
@@ -1888,7 +2842,96 @@ its events, the mined-block index and the wallet's own records:
   §6.3.
 - **Fees:** `Refunded` events give what each transaction cost the account.
 
+**As implemented (1.2):**
+
+- **Genuine accounts only.** The history index, history pages, CSV export
+  and notifications read an address's `Executed`, `Received` and
+  `Refunded` events, and LAX paid from inside an `execute`, only when the
+  address holds a listed account runtime code hash for the chain (the
+  deployment list's, or the dev chain's), read at the head state, and the
+  `Executed` nonce and digest equal the intent decoded from the calldata
+  (its EIP-712 digest for the chain and account). Otherwise any contract
+  could emit `Executed` and fake "Received" rows and notifications for any
+  address. The index is lenient (it keeps an entry when the state can't
+  be read, or the chain lists no account code); reads are strict. A token
+  use through an intent is the exception: the index writes it only under
+  the strict check (Tokens, below). The
+  index records the code hashes it checked against and rebuilds once when
+  a release lists a new one for the chain.
+- **Tokens.** Zero-amount transfers aren't shown. A transfer out of the
+  account in a transaction it didn't make isn't shown unless the account
+  has used the token itself. It made a transaction it sent, or one that is
+  `execute` on the account itself whose `Executed` nonce and digest are
+  the intent's in the input, whoever submitted it (its gas key, a relay
+  service, or someone who copied it). It used a token when it called the
+  token in a transaction it sent, sent a transaction the token emitted an
+  event in, or (a genuine account, under the strict check) ran such a
+  direct `execute` that called the token or that the token emitted an
+  event in. An intent run inside another contract's call doesn't make the
+  transaction the account's or the token used: whoever wraps it can do
+  more in the same transaction, such as have a spam token emit a
+  `Transfer` out of the account to a look-alike of its payee. The index
+  writes a use through an intent only when the chain lists account code
+  and the head's state shows the account's to be listed: one account a
+  transaction at most, the one it is sent to. Where it can't tell (no code
+  listed, as on mainnet until an entry ships, or the state not readable),
+  it writes none, and the reads, which check strictly, couldn't count it
+  anyway. Nor can it tell an account isn't genuine in a block past the
+  head whose state it reads (the account may have been deployed by
+  then), as in a snap sync, which indexes the blocks it downloads while
+  its head is still its first block. The payees of such a block are
+  listed at once (the index takes an address it can't tell, and the
+  reads check again). Such a block, or one where the head's state
+  couldn't be read, is marked where the chain lists code, and indexed
+  again once the head's state is there and at or past it (below), its
+  uses written then. Other transfers of tokens it never used, in
+  transactions it didn't make, are marked unverified. The index keeps
+  these uses by address and token, so a use is found however much newer
+  history there is. A standard account that only signed a permit hasn't
+  used the token on chain, and such transfers stay hidden or unverified.
+  Symbols are ASCII only, and one that reads as LAX, as given or once kept
+  to ASCII, after look-alike letters are folded, is withheld and the token
+  flagged.
+- **Activation.** Only the transaction in which a listed factory's
+  `AccountDeployed` names the account is its activation; a later
+  `deployAndFund` deposit, which anyone may send, is a receipt from its
+  sender.
+- A reverted `execute` sent to the account by someone else (a lost
+  `BadNonce` race, an expired intent) isn't part of its history.
+- A failed batch's reason is decoded: `CallFailed(index, reason)` as "call
+  N failed: reason", or "call N failed" when the call gave none, which the
+  app words in the user's language; and `ReserveSpent()`.
+- Refused tokens: an ERC-721 `transferFrom` is matched by token ID, and a
+  fee-on-transfer ERC-20 that delivered less than asked counts as done.
+- CSV export and balance reconciliation use the same decoded history;
+  fee-reserve top-ups count as fees. Reconciliation is incomplete while a
+  batch's calls are unknown.
+- A payment between the wallet's own quantum-safe and standard accounts is
+  announced once, as the quantum-safe account's. "Final" announcements
+  follow changes of the confirmations setting without repeats or gaps.
+- Blocks indexed before their receipts were available are indexed again
+  once they are, and those where an account couldn't be told for genuine
+  once it can (above; waiting for that isn't counted against the 30
+  minutes, but a block it still can't tell once it should, the head's
+  state at or past it yet unreadable, as a damaged one is, is counted as
+  missing receipts are); a reorganisation takes back what both indexings
+  of a block wrote. Repair runs whenever the index is at the head (on
+  each new block, and every 5 seconds). Each pass continues from where
+  the last stopped and goes round, indexing at most 64 blocks; a block
+  whose receipts are still missing, or whose accounts still can't be
+  told, 30 minutes after the run first looked at it is left until the app
+  next starts, its mark kept. The index is
+  format 6 (token uses, an intent's only when sent to the account
+  directly), rebuilt once from older formats.
+- A history read whose pages come back empty because spam used up a
+  page's item budget keeps reading the next page, so restore's gap scan
+  (§6.3) still sees a used address under any amount of spam.
+
 ### 10.3 Offline signer
+
+> **Not in the wallet yet (1.2).** The offline signer still speaks only
+> version 1 (8 KiB documents) and signs no PQ intent. What follows is the
+> design.
 
 The existing offline signer (`backend/offline.go`) extends to PQ intents in a
 version 2 of the request format:
@@ -1918,8 +2961,10 @@ version 2 of the request format:
   (`m/44'/60'/C'/2'/i'`, which covers every `j`), never the phrase or the
   SLH-DSA key,
   as an encrypted file, into the online wallet. The setup screen states that
-  these keys are online. Their exposure is bounded as in §8.5 and §9.2. A user
+  these keys are online. Their exposure is bounded as in §8.5 and §9.3.1. A user
   who refuses the export uses Route B only, and has no deposit addresses.
+  (1.2: version 1 has no deposit addresses, so only the gas key would be
+  exported.)
 
 ### 10.4 Changes to existing wallet code
 
@@ -1931,8 +2976,8 @@ needs these changes:
 - **Account model:** a new `pq` account kind holding:
   - owner phrase ID, `i`, current `g`;
   - deployment list entry (§7.5) and deployment state;
-  - the hidden gas-key and deposit sub-accounts, never shown as ordinary
-    accounts.
+  - the hidden gas-key sub-account (and, in 1.1's design, deposit
+    sub-accounts), never shown as ordinary accounts.
 - **Pending-intent store,** sealed like the rest of the wallet's data (one
   record per nonce):
   - every signed variant (digest, route, relayer, deadline);
@@ -1951,6 +2996,12 @@ needs these changes:
   21,000 gas, doesn't apply.
 - **Resubmission and mempool tracking** (`resubmit.go`, `mempool.go`)
   follow gas-key transactions and relayer status for PQ accounts.
+  - **1.2 (owner):** the resend list for plain sends (`resubmit.go`) is
+    removed. A plain send no peer took before the app quits is lost with
+    the node's pool, which keeps no journal; a reorganisation's dropped
+    transactions are re-injected by the node. The PQ engine sends again
+    the gas key's kept transactions, the activation's and the fee
+    reserve's transfers (§9.2) itself.
 - **Signing messages:** version 1 PQ accounts can't sign messages (§7.1).
   "Sign message" is disabled for them, and never falls back to an ECDSA-only
   `personal_sign`. `message.go` gains this kind.
@@ -1963,11 +3014,20 @@ needs these changes:
   The wallet also leaves these paths out where nothing was ever done with
   them, under any phrase, so they aren't started on as plain
   accounts before a phrase makes a PQ account; a used one under a phrase
-  that owns none is still listed, to be brought in. A pick of one left out is
-  refused.
-- **Built-in assistant (MCP):** `request_transaction`
-  (`assistant_tx.go:72`) may prepare PQ intents, but never signs or submits
-  them. They go through the same user approval as any other request.
+  known to own none is still listed, to be brought in. A pick of one left
+  out is refused. As implemented (1.2): a phrase owns PQ accounts when the
+  wallet holds any of its, or held them before they were removed, or a
+  restore of it (or its dry run) found some. Where none of these has said
+  either way (an import with no dry run, as onboarding's) and PQ accounts
+  can be made on the network, ownership is unknown and the paths are kept,
+  used or not; where they can't be made, a phrase owns none.
+- **Built-in assistant (MCP):** 1.1 let `request_transaction`
+  (`assistant_tx.go:72`) prepare PQ intents for the user's approval. **As
+  implemented (1.2) the assistant doesn't handle quantum-safe accounts:**
+  they aren't in its account list, and a selected one is reported as no
+  selection.
+- **Contacts.** A contact paid from a quantum-safe account counts as
+  recently paid, as for plain sends.
 - **Embedded node:** set `RPCTxFeeCap` to 5 LAX (§3). Users can override it
   (`flags.go:280-284`), so the wallet checks intents against the cap actually
   in effect.
@@ -1979,63 +3039,81 @@ needs these changes:
   (`seed.go:875-876`). PQ signing moves the BIP-39 seed and the derived
   SLH-DSA seeds into memguard buffers. circl's own allocations during
   signing stay on the Go heap; accepted and stated.
-- **What runs while the wallet is locked.** The wallet auto-locks after 15
-  minutes idle (`session.go:41`) and on sleep, and keys are usable only while
-  unlocked.
-  - **Background keys (optional, on by default for pool mode):** the gas key
-    and deposit keys may stay in memguard while the app runs, even when
-    locked.
-    - While locked, a separate background signer can only sign two kinds of
-      transaction: sweeps from a deposit key **to its own PQ account's fixed
-      address**, and rebroadcasts of the gas key's already-signed
-      transaction. It can't sign anything else.
-    - Deposits aren't bounded: they hold whatever a sender sent. Keeping
-      their keys in memory therefore matters, and the UI says so.
-  - Background sweeps apply only to **deployed** accounts. The first sweep is
-    a `deployAndFund` that needs the §7.3 dry run, so it waits for an unlock.
-  - **During a move** (migration or "move to a new account version"),
-    auto-lock is deferred until the move's transactions are broadcast, with a
-    visible "Lock now". If the user locks anyway, the move pauses and the
-    wallet notifies "Unlock to finish moving your funds" (§11, D17).
-  - **Background mode.** Closing the window quits the app today
-    (`desktop/src/main.ts:745`), which stops sweeps. An optional "Keep
-    running in the background" (tray) mode keeps the app, and so sweeps,
-    running. It is on by default when the user sets up a mining-pool
-    address, off otherwise (§11, D18). Without it, the UI says "while
-    Parallax Wallet is open".
-  - **Anything that needs a new SLH-DSA signature or the device** (hand-off,
-    cancel, top-ups, merges) waits for an unlock. The wallet sends a
+- **What runs while the wallet is locked (1.2).** The wallet auto-locks
+  after 15 minutes idle (`session.go:41`) and on sleep, and keys are usable
+  only while unlocked. The session forgets every key as it locks, so:
+  - **The background signer holds no keys.** While locked it sends again
+    the gas keys' transactions already signed, and a kept activation
+    transaction or fee-reserve transfer (§9.2) while its nonce is unused
+    and nothing waits at it.
+    It tells the app which accounts have payments waiting for an unlock
+    to be signed (a hand-off to a relay service needs a new signature).
+    It signs nothing.
+  - **Anything that needs a new SLH-DSA signature** (hand-off, cancel,
+    top-ups, the queue) waits for an unlock. The wallet sends a
     notification.
-  - The UI states the real exposure windows: "about one block while the
-    wallet is running", with background keys on, or "until you next unlock",
-    with them off.
+  - **While unlocked**, the same loop (every 15 seconds) runs the accounts'
+    engine whatever page is shown: activations followed, intents followed,
+    sent again or handed on, the queue sent. It runs under the app's
+    memory erasing (`runtime/secret`) where the build supports it, relay
+    requests included (measured at about 13 µs more per request on a
+    kept-alive connection, well under a millisecond a pass); the locked
+    pass reads no password. A pass that panics is recovered; the
+    first writes a crash report, and passes then pause for 1 minute,
+    doubling up to 1 hour.
+  - **Background mode.** Closing the window quits the app unless the user
+    turns on "Keep running in the background" (off until chosen; §11,
+    D18). It keeps the app in the tray, so the node stays in sync and
+    payments waiting for a block keep going out. On a Linux desktop with no
+    tray host the setting is unavailable and says so, and closing quits.
+  - **Dropped (owner, 2026-12-14):** background deposit keys, background
+    sweeps and "move deposits while locked" (with deposit addresses,
+    §9.3), and auto-lock deferred during a move (with the upgrade flow,
+    §10.1, D17).
+- **Locking and concurrency (1.2).** One operation that signs or sends for
+  the accounts runs at a time: an engine pass, a payment, a speed-up, a
+  cancel, an activation, funding the fee reserve, a restore's cancel, and
+  removing an account. Each takes its turn first and only then starts its
+  time and reads the price and head, so waiting for an engine pass takes
+  nothing from it. The store's lock is never
+  held across the node, a relay service or signing: each operation works
+  on a copy of its account and writes back only what it changed (renames,
+  settings and queue changes made meanwhile survive). Locking the wallet
+  ends whatever operation is running, creating and restoring included:
+  nothing more is signed with the password it was given. A broadcast or
+  relay submit cut off this way keeps its variant and is reported as
+  sent, unsure (§8.5). Copying the wallet elsewhere holds the store
+  and locks the wallet once its files are copied.
 - **Sync mode:** PQ accounts need a full or snap-synced node. The GUI already
   refuses light sync (`node.go:610-611`), so this is a constraint to keep, not
   a change.
 
 ## 11. Decisions
 
-| ID  | Question                                              | Recommendation                                                                                                                                                                                                                                                                                                                |
-| --- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Verifier source                                       | **Decided 2026-12-10:** fork Everleaf `pq-verifiers` (ACVP-tested) as reference and test harness; build the deployed verifier in optimised Yul to the §7.2 target.                                                                                                                                                            |
-| D2  | Where the contracts live                              | **Decided 2026-12-10:** a new `parallax-pq-account` repository (Foundry), pinned through the deployment list (§7.5).                                                                                                                                                                                                          |
-| D3  | Hardware signing                                      | **Not needed for version 1** (hardware mode left out, D10). Before a later version adds it: the device test on current Ledger firmware, Trezor `EthereumSignTypedData`, and clear signing.                                                                                                                                    |
-| D4  | Allow accounts without the ECDSA leg at creation?     | No. Only `rotate` can turn the leg off, as a deliberate later decision.                                                                                                                                                                                                                                                       |
-| D5  | Deposit addresses on by default?                      | Shown when the user picks "receiving from an exchange or pool", and automatically for new users with no funds yet (§9.1).                                                                                                                                                                                                     |
-| D6  | Gas price (§3, §8.4)                                  | **Decided 2026-12-10:** real mainnet price is 1 gwei. The fee policy uses `eth_gasPrice`, raised only by the 25th percentile of non-miner transactions (§8.4); the estimator is ignored for PQ intents.                                                                                                                       |
-| D7  | Reference relayer: where it lives and who operates it | **Decided 2026-12-10:** in the contracts repository; the project operates 2–3 relayers (clearnet and onion), shipped as editable defaults.                                                                                                                                                                                    |
-| D8  | Default `relayerFee` cap                              | **Decided 2026-12-10:** 25% of `maxRefund`, revisited after the devnet soak. The user can approve more.                                                                                                                                                                                                                       |
-| D9  | Pools (§9.4)                                          | **Decided 2026-12-10:** no pool work in version 1. Pool payouts always go to pool-mode addresses; no outreach, no published list, no starter-pool changes.                                                                                                                                                                    |
-| D10 | Accepted residual risks                               | **Decided 2026-12-10:** accepted: (1) a verifier bug that rejects valid signatures for some keys locks those accounts (§7.3); (2) a majority miner can reorganise and censor (§8.7); (4) no pause (§7.6); (5) a protocol fork could break gas assumptions (§7.6). Risk (3) avoided by leaving hardware mode out of version 1. |
-| D11 | ERC-1271 in version 1?                                | **Decided (2026-12-09): no** (§7.1). Revisit as a separate account version once its audit scope is agreed.                                                                                                                                                                                                                    |
-| D12 | Advisory and update signing keys (§7.6, §14)          | **Open, decided later** (before the signed-updates work and the advisories milestone): 2-of-3 multi-signature, each key an ML-DSA-87 + SLH-DSA pair, held offline; who holds them is undecided. Advisories wait for this.                                                                                                     |
-| D13 | Align derivation with ERC-8499? (§6.2)                | **Decided 2026-12-10: adopted**, pinned to commit `e4f5340`, with the account packing in §6.2.                                                                                                                                                                                                                                |
-| D14 | Tokens in version 1                                   | **Decided 2026-12-10:** LAX only; tokens detected and shown read-only, and moves warn about them. Token transfers are a later milestone.                                                                                                                                                                                      |
-| D15 | Testnet                                               | **Decided 2026-12-10:** no public testnet; the soak runs on project-run private devnets (§13).                                                                                                                                                                                                                                |
-| D16 | Sending to exchanges                                  | **Decided 2026-12-10:** outbox plus warning (§8.10).                                                                                                                                                                                                                                                                          |
-| D17 | Auto-lock during a move                               | **Decided 2026-12-10:** deferred while a move is active, with "Lock now"; pause and notify if locked anyway (§10.4).                                                                                                                                                                                                          |
-| D18 | Background (tray) mode                                | **Decided 2026-12-10:** optional; on by default when a mining-pool address is set up (§10.4).                                                                                                                                                                                                                                 |
-| D19 | Default or opt-in                                     | **Decided 2026-12-10:** recommended from launch. At 1 gwei a payment costs about 0.0014 LAX (§8.4).                                                                                                                                                                                                                           |
+| ID  | Question                                              | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1  | Verifier source                                       | **Decided 2026-12-10:** fork Everleaf `pq-verifiers` (ACVP-tested) as reference and test harness; build the deployed verifier in optimised Yul to the §7.2 target.                                                                                                                                                                                                                                                                                                                   |
+| D2  | Where the contracts live                              | **Decided 2026-12-10:** a new `parallax-pq-account` repository (Foundry), pinned through the deployment list (§7.5).                                                                                                                                                                                                                                                                                                                                                                 |
+| D3  | Hardware signing                                      | **Not needed for version 1** (hardware mode left out, D10). Before a later version adds it: the device test on current Ledger firmware, Trezor `EthereumSignTypedData`, and clear signing.                                                                                                                                                                                                                                                                                           |
+| D4  | Allow accounts without the ECDSA leg at creation?     | No. Only `rotate` can turn the leg off, as a deliberate later decision.                                                                                                                                                                                                                                                                                                                                                                                                              |
+| D5  | Deposit addresses on by default?                      | **Re-decided 2026-12-14 (owner): none in version 1.** Deposit addresses, their sweeps and pool mode are dropped; Receive warns about 21,000-gas senders instead (§9.1, §9.3). 1.1: shown when the user picks "receiving from an exchange or pool", and automatically for new users with no funds yet.                                                                                                                                                                                |
+| D6  | Gas price (§3, §8.4)                                  | **Decided 2026-12-10:** real mainnet price is 1 gwei. The fee policy uses `eth_gasPrice`, raised only by the 25th percentile of non-miner transactions (§8.4); the estimator is ignored for PQ intents.                                                                                                                                                                                                                                                                              |
+| D7  | Reference relayer: where it lives and who operates it | **Decided 2026-12-10:** in the contracts repository; the project operates 2–3 relayers (clearnet and onion), shipped as editable defaults. **Amended 2026-12-14 (owner):** no defaults ship in this release, as no relayer URLs exist yet; users add their own (§8.5).                                                                                                                                                                                                               |
+| D8  | Default `relayerFee` cap                              | **Decided 2026-12-10:** 25% of `maxRefund`, revisited after the devnet soak. **Amended 2026-12-14 (owner):** the user can't approve more in this release; a service asking more is skipped (§8.5).                                                                                                                                                                                                                                                                                   |
+| D9  | Pools (§9.3.3)                                        | **Decided 2026-12-10:** no pool work in version 1: no outreach, no published list, no starter-pool changes. **Re-decided 2026-12-14 (owner):** pool mode is dropped too, so pool payouts have no address of their own; Receive and the not-activated card warn that pools paying with 21,000 gas can't pay the account and suggest a standard account (§9.1).                                                                                                                        |
+| D10 | Accepted residual risks                               | **Decided 2026-12-10:** accepted: (1) a verifier bug that rejects valid signatures for some keys locks those accounts (§7.3); (2) a majority miner can reorganise and censor (§8.7); (4) no pause (§7.6); (5) a protocol fork could break gas assumptions (§7.6). Risk (3) avoided by leaving hardware mode out of version 1. **Added 2026-12-14:** (6) a reorganisation of `N` or more blocks, `N` being the user's setting (D20), can undo what the wallet counts as final (§8.7). |
+| D11 | ERC-1271 in version 1?                                | **Decided (2026-12-09): no** (§7.1). Revisit as a separate account version once its audit scope is agreed.                                                                                                                                                                                                                                                                                                                                                                           |
+| D12 | Advisory and update signing keys (§7.6, §14)          | **Open, decided later** (before the signed-updates work and the advisories milestone): 2-of-3 multi-signature, each key an ML-DSA-87 + SLH-DSA pair, held offline; who holds them is undecided. Advisories wait for this.                                                                                                                                                                                                                                                            |
+| D13 | Align derivation with ERC-8499? (§6.2)                | **Decided 2026-12-10: adopted**, pinned to commit `e4f5340`, with the account packing in §6.2.                                                                                                                                                                                                                                                                                                                                                                                       |
+| D14 | Tokens in version 1                                   | **Decided 2026-12-10:** LAX only; tokens detected and shown read-only (history, restore). Token transfers are a later milestone. **Amended 2026-12-14:** 1.1's warning about tokens in a move went with the upgrade flow (§10.1, D17).                                                                                                                                                                                                                                               |
+| D15 | Testnet                                               | **Decided 2026-12-10:** no public testnet; the soak runs on project-run private devnets (§13).                                                                                                                                                                                                                                                                                                                                                                                       |
+| D16 | Sending to exchanges                                  | **Decided 2026-12-10:** outbox plus warning (§8.10). **Re-decided 2026-12-14 (owner): dropped.** A payment to an exchange is a payment like any other.                                                                                                                                                                                                                                                                                                                               |
+| D17 | Auto-lock during a move                               | **Decided 2026-12-10:** deferred while a move is active. **Re-decided 2026-12-14 (owner): moot.** The upgrade flow and its move engine are dropped (§10.1); no move runs, and auto-lock is never deferred.                                                                                                                                                                                                                                                                           |
+| D18 | Background (tray) mode                                | **Decided 2026-12-10:** optional; on by default when a mining-pool address is set up. **Re-decided 2026-12-14 (owner):** optional and off until the user turns it on (there are no pool addresses); it keeps the node in sync and waiting payments going out, and signs nothing while locked (§10.4).                                                                                                                                                                                |
+| D19 | Default or opt-in                                     | **Decided 2026-12-10:** recommended from launch. At 1 gwei a payment costs about 0.0014 LAX (§8.4). **Amended 2026-12-14:** recommended, and offered at all, only where the network has a listed deployment (D22).                                                                                                                                                                                                                                                                   |
+| D20 | Confirmation depth `N` (§8.7)                         | **Decided 2026-12-14 (owner):** the user's setting, 3 by default, from 1 to 100, with no hidden floor. Overrides 1.1's fixed 12. The residual risk is stated in §8.7 and D10.                                                                                                                                                                                                                                                                                                        |
+| D21 | Address before activation (§9.1)                      | **Decided 2026-12-14 (owner):** shown and copyable from creation, with a warning on Receive and the not-activated card that some exchanges and mining pools pay with a fixed 21,000 gas and can't pay the account. Overrides 1.1's "never shown before the deployment is final".                                                                                                                                                                                                     |
+| D22 | Networks with accounts                                | **Decided 2026-12-14 (owner):** the contracts are deployed only on the dev chain for now; the deployment list has no mainnet or testnet entry. The wallet reports availability per network and hides or disables every quantum-safe entry point where it is unavailable (§7.5).                                                                                                                                                                                                      |
 
 ## 12. Planned extensions (outside version 1, each for the reason given)
 
@@ -2124,8 +3202,8 @@ nil`, no base fee, a 600M gas limit and a low difficulty. They are repeated on t
      exactly one executed.
    - Cancel: an empty batch with the same nonce stops a pending intent, or
      fails cleanly if the original wins.
-   - Gas-key top-up, the zero-float mode, and the switch to Route B when a
-     gas-key transaction is replaced.
+   - Gas-key top-up, and the switch to Route B when a gas-key transaction
+     is replaced. (The zero-float mode isn't in this release, 1.2.)
    - The relayer client goes through Tor when Tor is on.
 5. **Build**
    - CI **disassembles** the deployed bytecode (scanning raw bytes would flag
@@ -2137,6 +3215,17 @@ nil`, no base fee, a 600M gas limit and a low difficulty. They are repeated on t
      the §7.2 target is relied on.
    - Reproducible build; sources verified on the Blockscout explorer.
 6. **Wallet**
+   - **Added in 1.2:** the simulation gate refuses a reverting intent before
+     anything is kept or sent, with the gas key, the pool and the relay
+     services untouched beyond one quote; a signed open intent is handed on
+     unchanged after `HandoffBlocks`, past a service that names another
+     transaction; refusals before activation return their codes; every
+     error value that can reach the user has a stable code (a test parses
+     them all); the shared EIP-712 vectors include `Rotate` vectors,
+     replayed by the contracts' tests; a `-race` run of the Go tests in CI.
+     A CI job that builds the contracts and compares their bytecode with
+     the wallet's pinned artifacts waits on the contracts repository being
+     published.
    - Known-answer tests for §6 derivation: a fixed mnemonic gives fixed
      keys and a fixed predicted address for several `(i, g, j)`, including
      the index bounds.
@@ -2157,19 +3246,20 @@ nil`, no base fee, a 600M gas limit and a low difficulty. They are repeated on t
    - The pre-funding dry run (§7.3) catches a deliberately broken digest
      encoding, wrong domain, wrong chain ID and a broken constructor, through
      the state-override harness. Its signatures can't execute on chain.
-   - First funding follows §7.3: a small amount from exposed sources; a
-     single transaction from unexposed ones. The pre-deployment dry-run
-     intents are harmless, and no real intent is sent before their deadline
-     is final.
+   - Activation follows §9.2: keys re-derived and compared before the dry
+     run; bound to the reviewed total; a sped-up, cancelled, replaced or
+     dropped activation followed to its outcome. The pre-deployment dry-run
+     intents are harmless. (1.1's split of first funding by exposure is
+     dropped with the upgrade flow.)
    - The post-deployment dry run uses a `stateDiff` nonce override, so its
      signatures can't execute.
    - Received accounts are found by restore through `Rotated` events, and
      never share keys with the owner's own accounts.
-   - Restore finds a deposit funded before the account was ever deployed
-     (known-answer and end-to-end).
+   - Restore finds an account whose address was paid before it was ever
+     deployed (1.2: deposit addresses are dropped).
    - A token that returns `false` is shown as refused, not paid (§10.2).
-   - While locked, the background signer refuses anything but deposit sweeps
-     to the account's own address and gas-key rebroadcasts (§10.4).
+   - While locked, the background signer signs nothing: it only sends again
+     kept gas-key and activation transactions (§10.4).
    - Route A cancel and speed-up replace the gas key's pending transaction
      (§8.9).
    - The relayer quote's price is capped by the fee policy (§8.5).
@@ -2180,8 +3270,8 @@ nil`, no base fee, a 600M gas limit and a low difficulty. They are repeated on t
    - Expiry: on the Berlin test chain, blocks with backdated timestamps never
      let an intent the wallet declared expired execute (§8.7).
    - ECDSA leg: an injected signing fault is caught before release (§5.2).
-   - While locked, background sweeps run, and SLH-DSA re-signs wait for
-     unlock with a notification.
+   - While locked, SLH-DSA re-signs wait for unlock with a notification.
+     (Background sweeps are dropped, 1.2.)
    - The §13 gas tests are rerun on the rules of every proposed Parallax hard
      fork (§7.6).
    - A merged same-nonce intent plus a forced reorganisation never pays a
@@ -2201,10 +3291,9 @@ nil`, no base fee, a 600M gas limit and a low difficulty. They are repeated on t
    - End-to-end tests on the Berlin-only test chain:
      - deploy through `deployAndFund`;
      - spend, batch, failed batch shown as failed, rotate;
-     - deposit sweep of LAX and tokens, and pool mode;
-     - restore: rotated accounts, accounts holding only tokens, deposit
-       addresses with funds left, a second deployment-list entry, and
-       "cancel anything pending";
+     - restore: rotated accounts, accounts holding only tokens, a second
+       deployment-list entry, and "cancel anything pending" (1.2: deposit
+       sweeps and pool mode are dropped);
      - send quotes to undeployed PQ accounts;
      - speed-up, cancel and history display.
    - Hardware mode on real Ledger devices, and on Trezor once D3 is done:
@@ -2228,7 +3317,9 @@ nil`, no base fee, a 600M gas limit and a low difficulty. They are repeated on t
 
 - **Exposure tracking:** mark plain accounts whose public key is known: an
   on-chain nonce above 0, or any signed message, typed data or transaction in
-  local history. Offer "move to a fresh address" and "upgrade".
+  local history. Offer "move to a fresh address" and "upgrade". (1.2: the
+  Overview asks an exposed account to move its funds to a quantum-safe
+  account with ordinary sends; there is no upgrade flow, §10.1.)
 - **Signed updates:** sign `SHA256SUMS.txt` under a **2-of-3
   multi-signature** of offline keys whose public keys are built into the app
   (§11, D12).
@@ -2248,35 +3339,42 @@ nil`, no base fee, a 600M gas limit and a low difficulty. They are repeated on t
 
 ## 15. Constants
 
-| Name                    | Value                                                                                                                                                          |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SLH-DSA parameter set   | SLH-DSA-SHA2-128s                                                                                                                                              |
-| SLH-DSA context         | `"parallax-pq-account/v1"`                                                                                                                                     |
-| HKDF salt / info        | ERC-8499 (`e4f5340`): salt `"HBKD/v1"`; info `0x01 ‖ be32(account) ‖ be16(48) ‖ 0x11 ‖ "SLH-DSA-SHA2-128s"`, `account = net·2^30 + b·2^29 + g·2^10 + x` (§6.2) |
-| Index bounds            | `i < 1000`, `g < 1000`, `j < 2^31`                                                                                                                             |
-| ECDSA leg path          | `m/44'/60'/A'/0/(1000·i + g)`; `A` = 100 mainnet, 99 testnet, 98 other chains                                                                                  |
-| Gas key / deposit paths | `m/44'/60'/C'/1'/i'` / `m/44'/60'/C'/2'/i'/j'`; `C` = chain ID                                                                                                 |
-| EIP-712 name / version  | `"Parallax PQ Account"` / `"1"`                                                                                                                                |
-| ERC-7913 magic          | `0x024ad318`                                                                                                                                                   |
-| Signed-field bounds     | `callsGas, baseGas ≤ 2^32`; `maxGasPrice ≤ 2^64`; `maxRefund, relayerFee ≤ 2^128`                                                                              |
-| Batch gas check         | `gasleft() >= max(callsGas·64/63, callsGas + 2,500) + 500 + 140,000`, right before the CALL                                                                    |
-| Failure data kept       | 256 bytes outer, 128 bytes of the callee's error                                                                                                               |
-| Payout call gas         | 50,000                                                                                                                                                         |
-| `baseGas` tail          | 15,000 (payee `tx.origin`) or 25,000 (other payee); +25,000 for an empty payee; +50,000 for a payee with code                                                  |
-| Fee price source        | `eth_gasPrice` (1 gwei), raised only by the 25th percentile of non-miner prices when there are at least 20 (§8.4); `maxGasPrice` = 1.25 × that                 |
-| Node fee cap            | `RPCTxFeeCap` = 5 LAX by default (wallet node and reference relayer); the cap in effect is checked                                                             |
-| Relayer API             | `/v1/quote`, `/v1/submit`, `/v1/status/{txHash}`                                                                                                               |
-| Relayer hand-off        | on `dropped`, an expired quote, or 3 blocks without the transaction                                                                                            |
-| Deadlines               | 24 h (Route A, pinned relayer), 6 h (open intent), 15 min (pre-deployment dry run), shorter for timing-sensitive calls                                         |
-| Restore gap limit       | 20 (accounts and deposit addresses)                                                                                                                            |
-| Liveness check          | 32 fresh signatures checked through `eth_call` before deployment                                                                                               |
-| Confirmation depth `N`  | 12 blocks; expiry when the head's MTP is past `deadline` and the head is `N` deep (§8.7)                                                                       |
-| `ROTATE_GAS`            | `VERIFY_GAS_BOUND + 150,000`                                                                                                                                   |
-| Relayer deadline margin | 3 blocks                                                                                                                                                       |
-| Offline v2 document cap | 192 KiB                                                                                                                                                        |
-| Outbox path             | `m/44'/60'/C'/5'/i'/k'` (§8.10)                                                                                                                                |
-| Account gap rule        | no new account while the 20 before it are unused                                                                                                               |
-| Account runtime budget  | 8 KB                                                                                                                                                           |
+| Name                    | Value                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SLH-DSA parameter set   | SLH-DSA-SHA2-128s                                                                                                                                                                                                                                                                                                                                   |
+| SLH-DSA context         | `"parallax-pq-account/v1"`                                                                                                                                                                                                                                                                                                                          |
+| HKDF salt / info        | ERC-8499 (`e4f5340`): salt `"HBKD/v1"`; info `0x01 ‖ be32(account) ‖ be16(48) ‖ 0x11 ‖ "SLH-DSA-SHA2-128s"`, `account = net·2^30 + b·2^29 + g·2^10 + x` (§6.2)                                                                                                                                                                                      |
+| Index bounds            | `i < 1000`, `g < 1000`, `j < 2^31`                                                                                                                                                                                                                                                                                                                  |
+| ECDSA leg path          | `m/44'/60'/A'/0/(1000·i + g)`; `A` = 100 mainnet, 99 testnet, 98 other chains                                                                                                                                                                                                                                                                       |
+| Gas key / deposit paths | `m/44'/60'/C'/1'/i'` / `m/44'/60'/C'/2'/i'/j'`; `C` = chain ID. Deposit paths reserved, unused in version 1 (§9.3)                                                                                                                                                                                                                                  |
+| EIP-712 name / version  | `"Parallax PQ Account"` / `"1"`                                                                                                                                                                                                                                                                                                                     |
+| ERC-7913 magic          | `0x024ad318`                                                                                                                                                                                                                                                                                                                                        |
+| Signed-field bounds     | `callsGas, baseGas ≤ 2^32`; `maxGasPrice ≤ 2^64`; `maxRefund, relayerFee ≤ 2^128`                                                                                                                                                                                                                                                                   |
+| Batch gas check         | `gasleft() >= max(callsGas·64/63, callsGas + 2,500) + 500 + 140,000`, right before the CALL                                                                                                                                                                                                                                                         |
+| Failure data kept       | 256 bytes outer, 128 bytes of the callee's error                                                                                                                                                                                                                                                                                                    |
+| Payout call gas         | 50,000                                                                                                                                                                                                                                                                                                                                              |
+| `baseGas` tail          | 15,000 (payee `tx.origin`) or 25,000 (other payee); +25,000 for an empty payee; +50,000 for a payee with code                                                                                                                                                                                                                                       |
+| Fee price source        | `eth_gasPrice` (1 gwei), raised only by the 25th percentile of non-miner prices when there are at least 20 (§8.4); `maxGasPrice` = 1.25 × that                                                                                                                                                                                                      |
+| `G` (§8.4)              | `ceil(callsGas·64/63) + 143,000 + VERIFY_GAS_BOUND + 3,000 + 60,000 + 2,500·n + 4·(7w + w²/512) + baseGas`                                                                                                                                                                                                                                          |
+| Node fee cap            | `RPCTxFeeCap` = 5 LAX by default (wallet node and reference relayer); the cap in effect is checked                                                                                                                                                                                                                                                  |
+| Relayer API             | `/v1/quote`, `/v1/submit`, `/v1/status/{txHash}`                                                                                                                                                                                                                                                                                                    |
+| Relayer hand-off        | on `dropped`, a `4xx` to the submit, a named transaction that isn't the payment or reverted in a block, no transaction hash after `min(signed + 30 min, validUntil)`, or 3 blocks without the transaction or with it waiting below the policy price as it was handed over or behind its sender's unused nonce; 12 blocks waiting in any case (§8.5) |
+| Deadlines               | 24 h (Route A, pinned relayer); open intent `OpenDeadline(r)` = `r × 3 × 1,588 s + RelayerDeadlineMargin`, clamped to 6–24 h; 15 min (pre-deployment dry run); shorter for timing-sensitive calls                                                                                                                                                   |
+| Restore gap limit       | 20 (accounts)                                                                                                                                                                                                                                                                                                                                       |
+| Liveness check          | 32 fresh signatures checked through `eth_call` before deployment                                                                                                                                                                                                                                                                                    |
+| Confirmation depth `N`  | the user's setting: 3 by default, 1 to 100 (D20; 1.1: 12 blocks); expiry when the head's MTP `N` deep is past `deadline` (§8.7)                                                                                                                                                                                                                     |
+| `ROTATE_GAS`            | `VERIFY_GAS_BOUND + 150,000`                                                                                                                                                                                                                                                                                                                        |
+| Relayer deadline margin | 3 blocks at the 90th-percentile block time (1,588 s) plus 5 minutes, about 84 minutes                                                                                                                                                                                                                                                               |
+| Relay fee cap           | 25% of `maxRefund` (D8); an open intent's fee is 10% of `maxRefund`                                                                                                                                                                                                                                                                                 |
+| Relay services          | at most 8; a failing one waited out 1 min, doubling to 30 min, per account nonce (§8.5)                                                                                                                                                                                                                                                             |
+| Relay requests          | 30 s each, 10 s for a status query; answers at most 64 KiB                                                                                                                                                                                                                                                                                          |
+| Queue                   | at most 32 payments per account, and per intent (§8.8)                                                                                                                                                                                                                                                                                              |
+| Reviewed-fee slack      | the reserve plus 10%, rounded up, is the max fee shown and the exact bound, a cancel's too; activation and funding the fee reserve: bound to the reviewed total, no slack (§8.8, §9.2)                                                                                                                                                              |
+| Activation              | the suggested 5 × the deployment's cost plus fees and float, at least 0.01 LAX (§9.2)                                                                                                                                                                                                                                                               |
+| Offline v2 document cap | 192 KiB                                                                                                                                                                                                                                                                                                                                             |
+| Outbox path             | `m/44'/60'/C'/5'/i'/k'` (§8.10), reserved; the outbox is dropped                                                                                                                                                                                                                                                                                    |
+| Account gap rule        | no new account while the 20 before it are unused; then the lowest removed, never-activated account is made again (§6.2)                                                                                                                                                                                                                             |
+| Account runtime budget  | 8 KB                                                                                                                                                                                                                                                                                                                                                |
 
 ## 16. References
 

@@ -14,8 +14,8 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
 	"github.com/ParallaxProtocol/parallax/v2/script/abi"
@@ -166,14 +166,32 @@ type RelayerClient struct {
 
 var ErrRelayer = errors.New("pq: the relay service didn't answer properly")
 
+// ErrRelayerRefused is a relay service's definite no: it answered a request
+// with a 4xx status, so it took nothing (spec §8.5 step 3). Every other
+// failure (no answer, a timeout, a 5xx, an answer that doesn't decode) is
+// not definite: a submit may have reached the network all the same.
+var ErrRelayerRefused = errors.New("pq: the relay service refused")
+
+// ErrNoRelayerHTTP: the client has no HTTP client to reach the service by.
+// There's no fallback to a direct connection, which would bypass Tor.
+var ErrNoRelayerHTTP = errors.New("pq: no way to reach the relay service")
+
 // NormalizeRelayerURL checks a relay service's URL: https, or http for an
-// onion service or this computer.
+// onion service or this computer. Its host comes back in lower case, and
+// its port without the scheme's own (443, 80) or leading zeros, so one
+// service written twice in different cases, or with and without its
+// default port, is one service.
 func NormalizeRelayerURL(raw string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return "", fmt.Errorf("pq: not a relay service URL: %q", raw)
 	}
-	host := u.Hostname()
+	host := strings.ToLower(u.Hostname())
+	// A trailing dot is the same name, which the onion and local checks
+	// below and the app's would miss
+	if strings.HasSuffix(host, ".") {
+		return "", fmt.Errorf("pq: not a relay service URL: %q", raw)
+	}
 	local := host == "localhost" || host == "127.0.0.1" || host == "::1"
 	switch {
 	case u.Scheme == "https":
@@ -181,6 +199,20 @@ func NormalizeRelayerURL(raw string) (string, error) {
 	default:
 		return "", fmt.Errorf("pq: a relay service must use https, or http over an onion service: %q", raw)
 	}
+	name := host
+	if strings.Contains(name, ":") {
+		name = "[" + name + "]"
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil || n == 0 {
+			return "", fmt.Errorf("pq: not a relay service URL: %q", raw)
+		}
+		if !(u.Scheme == "https" && n == 443 || u.Scheme == "http" && n == 80) {
+			name += ":" + strconv.FormatUint(n, 10)
+		}
+	}
+	u.Host = name
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
@@ -200,10 +232,14 @@ func (c *RelayerClient) do(ctx context.Context, method, path string, in, out any
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	hc := c.HTTP
-	if hc == nil {
-		hc = &http.Client{Timeout: 30 * time.Second}
+	if c.HTTP == nil {
+		return ErrNoRelayerHTTP
 	}
+	// A redirect isn't followed: it could lead a submit (307/308 replay the
+	// body) to a plaintext host or into the local network, past the
+	// https-or-onion rule the service's URL was checked against
+	hc := *c.HTTP
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := hc.Do(req)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrRelayer, err)
@@ -220,6 +256,9 @@ func (c *RelayerClient) do(ctx context.Context, method, path string, in, out any
 		msg := strings.TrimSpace(string(data))
 		if len(msg) > 200 {
 			msg = msg[:200]
+		}
+		if resp.StatusCode >= 400 && resp.StatusCode < 500 {
+			return fmt.Errorf("%w: %w: %s: %s", ErrRelayer, ErrRelayerRefused, resp.Status, msg)
 		}
 		return fmt.Errorf("%w: %s: %s", ErrRelayer, resp.Status, msg)
 	}

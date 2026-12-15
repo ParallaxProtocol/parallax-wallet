@@ -79,9 +79,9 @@ function pickPositions(count: number, n: number): number[] {
 }
 
 /**
- * PhraseQuiz asks for three of the words, chosen at random, to check that
- * the phrase was written down, and in order. It reports when all three
- * match.
+ * PhraseQuiz asks for `count` of the words (three unless told), chosen at
+ * random, to check that the phrase was written down, and in order. It
+ * reports when all of them match.
  */
 export function PhraseQuiz({
   words,

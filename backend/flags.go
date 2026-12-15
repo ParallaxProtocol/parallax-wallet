@@ -245,6 +245,10 @@ func applyRPCFlags(g GUIConfig, cfg *node.Config) error {
 	return nil
 }
 
+// defaultRPCTxFeeCap is the node's fee cap, in LAX, unless the user sets
+// another (--rpc.txfeecap).
+const defaultRPCTxFeeCap = 5.0
+
 // applyPrlFlags mirrors the parts of SetPrlConfig, setTxPool and setGPO
 // that the GUI exposes. Cache sizes and the sync mode are applied
 // by buildConfigs.
@@ -277,6 +281,10 @@ func applyPrlFlags(g GUIConfig, cfg *nodeconfig.Config) error {
 	if g.RPCGasCap != nil {
 		cfg.RPCGasCap = *g.RPCGasCap
 	}
+	// Unset, 5 LAX (PQ-ACCOUNT-SPEC.md §3): a quantum-safe intent's
+	// maxRefund is maxGasPrice × G, G above 2 million gas, which the node's
+	// own default of 1 LAX refuses at prices a busy network reaches
+	cfg.RPCTxFeeCap = defaultRPCTxFeeCap
 	if g.RPCTxFeeCap != nil {
 		if *g.RPCTxFeeCap < 0 {
 			return errors.New("the RPC transaction fee cap can't be negative")
@@ -303,7 +311,14 @@ func applyPrlFlags(g GUIConfig, cfg *nodeconfig.Config) error {
 	// No journal of local transactions: it would sit in the data folder in
 	// the clear, naming the accounts this computer sends from. A send is
 	// gossiped to the node's peers as it's accepted, and a reorg puts what
-	// it drops back in the pool: none is lost to a restart or a reorg
+	// it drops back in the pool. One no peer took before the app quit (none
+	// connected) is lost with the pool: the wallet keeps no list of plain
+	// sends to make again (an owner's decision). Quantum-safe payments are
+	// kept apart (intents.sealed), and so is a quantum-safe account's
+	// activation, a plain account's transaction its record keeps
+	// (followDeployment): what is signed of them is sent again by the
+	// accounts' engine while unlocked, and by the background signer while
+	// locked (pqbackground.go), which signs nothing new
 	pool.Journal = ""
 	setUint64(&pool.PriceLimit, g.TxPoolPriceLimit)
 	setUint64(&pool.PriceBump, g.TxPoolPriceBump)

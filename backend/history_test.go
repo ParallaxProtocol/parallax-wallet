@@ -98,6 +98,16 @@ func newHistoryChain(t *testing.T) *historyChain {
 // differs from the chain it leaves, and inserts them.
 func (c *historyChain) extend(parent *types.Block, n int, seed int64) []*types.Block {
 	c.t.Helper()
+	return c.extendWith(parent, n, seed, nil)
+}
+
+// callFn sends a transaction from key in the block being made.
+type callFn func(key *ecdsa.PrivateKey, to util.Address, value int64, gas uint64, data []byte)
+
+// extendWith is extend, fill (when set) making each new block's
+// transactions instead.
+func (c *historyChain) extendWith(parent *types.Block, n int, seed int64, fill func(k int64, g *validation.BlockGen, call callFn)) []*types.Block {
+	c.t.Helper()
 	gendb := rawdb.NewMemoryDatabase()
 	c.genesis.MustCommit(gendb)
 	// GenerateChain needs parent's state: make the blocks before it again
@@ -130,6 +140,11 @@ func (c *historyChain) extend(parent *types.Block, n int, seed int64) []*types.B
 		}
 		send := func(key *ecdsa.PrivateKey, to util.Address, value int64, gas uint64) { call(key, to, value, gas, nil) }
 		g.SetExtra([]byte(fmt.Sprintf("seed %d", seed)))
+		if fill != nil {
+			g.SetCoinbase(c.miner)
+			fill(k, g, call)
+			return
+		}
 		switch k % 3 {
 		case 0:
 			g.SetCoinbase(c.a)
@@ -168,20 +183,43 @@ func (c *historyChain) extend(parent *types.Block, n int, seed int64) []*types.B
 	return blocks
 }
 
+// usedToken is whether addr used token itself, as a walk of the whole
+// canonical chain has it: called it in a transaction it sent, or sent one
+// it emitted an event in.
+func (c *historyChain) usedToken(addr, token util.Address) bool {
+	for num := c.bc.CurrentBlock().NumberU64(); num >= 1; num-- {
+		block := c.bc.GetBlockByNumber(num)
+		receipts := c.bc.GetReceiptsByHash(block.Hash())
+		for i, tx := range block.Transactions() {
+			if from, err := types.Sender(types.MakeSigner(c.genesis.Config, block.Number()), tx); err != nil || from != addr {
+				continue
+			}
+			if tx.To() != nil && *tx.To() == token && len(tx.Data()) > 0 {
+				return true
+			}
+			if i < len(receipts) && logsFrom(receipts[i].Logs, token) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // expected is addr's history as a walk of the whole canonical chain has it.
 func (c *historyChain) expected(addr util.Address) []HistoryTx {
 	out := []HistoryTx{}
+	hc := &histCtx{accounts: newPQAccountCheck(c.bc, nil, false), used: c.usedToken}
 	for num := c.bc.CurrentBlock().NumberU64(); num >= 1; num-- {
 		block := c.bc.GetBlockByNumber(num)
 		var refs []histRef
-		for _, e := range blockEntries(block, types.MakeSigner(c.genesis.Config, block.Number()), c.bc.GetReceiptsByHash(block.Hash())) {
+		for _, e := range blockEntries(block, types.MakeSigner(c.genesis.Config, block.Number()), c.bc.GetReceiptsByHash(block.Hash()), hc.accounts) {
 			if e.addr == addr {
 				refs = append(refs, histRef{num: num, pos: e.pos})
 			}
 		}
 		sortRefs(refs)
 		for _, r := range refs {
-			item, ok := historyItem(c.bc, block, r.pos, addr)
+			item, ok := historyItem(c.bc, block, r.pos, addr, hc)
 			if !ok {
 				c.t.Fatalf("no item at %d.%d", r.num, r.pos)
 			}
@@ -379,7 +417,7 @@ func assertIndexMatchesChain(t *testing.T, c *historyChain, idx *historyIndex) {
 	want := map[string]byte{}
 	for num := uint64(1); num <= idx.Tip().num; num++ {
 		block := c.bc.GetBlockByNumber(num)
-		for _, e := range blockEntries(block, types.MakeSigner(c.genesis.Config, block.Number()), c.bc.GetReceiptsByHash(block.Hash())) {
+		for _, e := range blockEntries(block, types.MakeSigner(c.genesis.Config, block.Number()), c.bc.GetReceiptsByHash(block.Hash()), nil) {
 			want[string(histEntryKey(e.addr, num, e.pos))] = e.roles
 		}
 	}
@@ -391,6 +429,26 @@ func assertIndexMatchesChain(t *testing.T, c *historyChain, idx *historyIndex) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("index holds %d entries, the chain %d", len(got), len(want))
+	}
+	// The tokens used, alike
+	want = map[string]byte{}
+	for num := uint64(1); num <= idx.Tip().num; num++ {
+		block := c.bc.GetBlockByNumber(num)
+		for _, u := range blockUses(block, types.MakeSigner(c.genesis.Config, block.Number()), c.bc.GetReceiptsByHash(block.Hash()), nil) {
+			want[string(histUseKey(u, num))] = u.how
+		}
+	}
+	if len(want) == 0 {
+		t.Fatal("the chain used no token")
+	}
+	iu := idx.db.NewIterator(histPrefixUse, nil)
+	defer iu.Release()
+	got = map[string]byte{}
+	for iu.Next() {
+		got[string(iu.Key())] = iu.Value()[0]
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("index holds %d tokens used, the chain %d", len(got), len(want))
 	}
 }
 
@@ -545,5 +603,177 @@ func TestFindTxPastLookupIndex(t *testing.T) {
 	other := block.Transactions()[0]
 	if got, _, _, at := findTx(c.bc, c.db, other.Hash(), block.NumberU64(), 7); got == nil || at != 0 {
 		t.Fatal("a transaction in the lookup index wasn't found by it")
+	}
+}
+
+// TestHistoryRepair: a block indexed without its receipts (the chain
+// didn't hold them) is indexed again once it does: its failures, events
+// and tokens (I9).
+func TestHistoryRepair(t *testing.T) {
+	c := newHistoryChain(t)
+	c.extend(c.bc.Genesis(), 12, 0)
+	// Block 3 has a call that fails, block 5 token transfers
+	saved := map[uint64]types.Receipts{}
+	for _, num := range []uint64{3, 5} {
+		b := c.bc.GetBlockByNumber(num)
+		saved[num] = rawdb.ReadRawReceipts(c.db, b.Hash(), num)
+		if len(saved[num]) == 0 {
+			t.Fatalf("block %d has no receipts to take away", num)
+		}
+		rawdb.DeleteReceipts(c.db, b.Hash(), num)
+	}
+	idx := openTestHistory(t, c, t.TempDir())
+	t.Cleanup(idx.Close)
+	catchUp(t, idx)
+	block5 := c.bc.GetBlockByNumber(5)
+	has := func(addr util.Address, num uint64, pos uint32, role byte) bool {
+		v, err := idx.db.Get(histEntryKey(addr, num, pos))
+		return err == nil && len(v) == 1 && v[0]&role != 0
+	}
+	if has(c.token, 5, 0, roleEmitter) {
+		t.Fatal("a block without its receipts indexed with its events")
+	}
+	for _, num := range []uint64{3, 5} {
+		if ok, _ := idx.db.Has(histBareKey(num)); !ok {
+			t.Fatalf("block %d isn't marked for repair", num)
+		}
+	}
+
+	// Its receipts come: the next step, with nothing new, repairs it
+	for num, rs := range saved {
+		rawdb.WriteReceipts(c.db, c.bc.GetBlockByNumber(num).Hash(), num, rs)
+	}
+	if more, err := idx.step(); err != nil || more {
+		t.Fatalf("step: %v, %v", more, err)
+	}
+	for _, num := range []uint64{3, 5} {
+		if ok, _ := idx.db.Has(histBareKey(num)); ok {
+			t.Fatalf("block %d still marked", num)
+		}
+	}
+	if !has(c.token, 5, 0, roleEmitter) || !has(c.b, 5, 0, roleTokenIn) || !has(c.a, 3, 0, roleFailed) {
+		t.Fatal("the repaired blocks' roles are missing")
+	}
+	// A reorg takes the repaired entries off with the rest
+	if u, err := idx.db.Get(histUndoKey(5)); err != nil {
+		t.Fatal(err)
+	} else if undo, _ := decodeHistUndo(u); len(undo.entries) != len(blockEntries(block5, types.MakeSigner(c.genesis.Config, block5.Number()), saved[5], nil)) ||
+		len(undo.uses) != len(blockUses(block5, types.MakeSigner(c.genesis.Config, block5.Number()), saved[5], nil)) {
+		t.Fatalf("the undo record has %d entries, %d tokens used", len(undo.entries), len(undo.uses))
+	}
+	c.check(idx, 4)
+	assertIndexMatchesChain(t, c, idx)
+}
+
+// TestHistoryRepairRotates: blocks whose receipts never come don't keep
+// the others from being repaired, each repair going on from where the last
+// stopped; and one looked for over historyRepairWait is left alone, its
+// mark kept for the next run, however few or many repairs that took
+// (L-t, R36).
+func TestHistoryRepairRotates(t *testing.T) {
+	c := newHistoryChain(t)
+	c.extend(c.bc.Genesis(), 8, 0)
+	saved := map[uint64]types.Receipts{}
+	for _, num := range []uint64{2, 3, 4, 5} {
+		b := c.bc.GetBlockByNumber(num)
+		saved[num] = rawdb.ReadRawReceipts(c.db, b.Hash(), num)
+		rawdb.DeleteReceipts(c.db, b.Hash(), num)
+	}
+	now := time.Unix(1_000_000, 0)
+	blocks, wait, clock := historyRepairBlocks, historyRepairWait, historyNow
+	historyRepairBlocks, historyRepairWait, historyNow = 2, time.Hour, func() time.Time { return now }
+	t.Cleanup(func() { historyRepairBlocks, historyRepairWait, historyNow = blocks, wait, clock })
+	dir := t.TempDir()
+	idx := openTestHistory(t, c, dir)
+	t.Cleanup(func() { idx.Close() })
+	catchUp(t, idx)
+	// A first repair looks at 2 and 3, still without theirs
+	if _, err := idx.step(); err != nil {
+		t.Fatal(err)
+	}
+	marked := func(num uint64) bool {
+		ok, _ := idx.db.Has(histBareKey(num))
+		return ok
+	}
+	// Only 4's and 5's come: the next repair goes on to them
+	for _, num := range []uint64{4, 5} {
+		rawdb.WriteReceipts(c.db, c.bc.GetBlockByNumber(num).Hash(), num, saved[num])
+	}
+	if _, err := idx.step(); err != nil {
+		t.Fatal(err)
+	}
+	if marked(4) || marked(5) || !marked(2) || !marked(3) {
+		t.Fatalf("marks after a second repair: 2 %v, 3 %v, 4 %v, 5 %v", marked(2), marked(3), marked(4), marked(5))
+	}
+	// Any number of repairs within the wait keeps looking
+	for range 100 {
+		now = now.Add(5 * time.Second)
+		if _, err := idx.step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if idx.repairLooks[2].gaveUp || idx.repairLooks[3].gaveUp || !marked(2) || !marked(3) {
+		t.Fatalf("given up within the wait: %v", idx.repairLooks)
+	}
+	// Past it, the next look is the last
+	now = now.Add(time.Hour)
+	for range 3 {
+		if _, err := idx.step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !idx.repairLooks[2].gaveUp || !idx.repairLooks[3].gaveUp || !marked(2) || !marked(3) {
+		t.Fatalf("looks %v; marks 2 %v, 3 %v", idx.repairLooks, marked(2), marked(3))
+	}
+	// Given up, the receipts coming in this run aren't looked for
+	since := idx.repairLooks[2].since
+	rawdb.WriteReceipts(c.db, c.bc.GetBlockByNumber(2).Hash(), 2, saved[2])
+	if _, err := idx.step(); err != nil {
+		t.Fatal(err)
+	}
+	if !marked(2) || idx.repairLooks[2].since != since {
+		t.Fatal("a mark given up on was looked at again in the same run")
+	}
+	// The next run tries them again, and repairs them once they're there
+	idx.Close()
+	idx = openTestHistory(t, c, dir)
+	for _, num := range []uint64{2, 3} {
+		rawdb.WriteReceipts(c.db, c.bc.GetBlockByNumber(num).Hash(), num, saved[num])
+	}
+	if _, err := idx.step(); err != nil {
+		t.Fatal(err)
+	}
+	if marked(2) || marked(3) {
+		t.Fatal("the marks left alone weren't tried in the next run")
+	}
+	c.check(idx, 4)
+	assertIndexMatchesChain(t, c, idx)
+}
+
+// TestHistoryAccountCodes: an index checked quantum-safe accounts against
+// other code than is listed now is built again, as a payee of an account
+// listed since may be missing from it; one checked against more, or none,
+// is kept.
+func TestHistoryAccountCodes(t *testing.T) {
+	c := newHistoryChain(t)
+	idx := openTestHistory(t, c, t.TempDir())
+	t.Cleanup(idx.Close)
+	a, b := util.Hash{0xa}, util.Hash{0xb}
+	idx.codes = map[util.Hash]bool{a: true}
+	for _, tc := range []struct {
+		built map[util.Hash]bool
+		want  string
+	}{
+		{map[util.Hash]bool{b: true}, "accounts"},
+		{map[util.Hash]bool{a: true, b: true}, ""},
+		{map[util.Hash]bool{a: true}, ""},
+		{map[util.Hash]bool{}, ""},
+	} {
+		if err := idx.db.Put(histKeyCodes, encodeHistCodes(tc.built)); err != nil {
+			t.Fatal(err)
+		}
+		if got := idx.mismatch(); got != tc.want {
+			t.Errorf("built with %v, listed %v: %q, want %q", tc.built, idx.codes, got, tc.want)
+		}
 	}
 }

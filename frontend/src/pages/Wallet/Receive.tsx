@@ -14,6 +14,7 @@ import { STAGGER, useStagger } from "../../lib/motion";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
 import { QRCode } from "../../components/ui/QRCode";
 import { CardRow, CardRows } from "../../components/ui/CardRow";
+import { FixedGasRow } from "./AccountCard";
 
 /**
  * ReceivePage shows where to send LAX to the selected account: its address
@@ -67,9 +68,10 @@ export default function ReceivePage() {
             {t("wallet.receive.desc")}
           </motion.p>
         </div>
-        {/* Checking it on the device it belongs to */}
+        {/* Checking it on the device it belongs to; who can't pay a quantum-safe account */}
         <CardRows className="mt-2">
           {account.hardware && <VerifyOnDevice key={account.address} account={account} />}
+          {account.kind === "pq" && <FixedGasRow />}
         </CardRows>
       </GlowCard>
     </div>

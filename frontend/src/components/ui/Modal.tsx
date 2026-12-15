@@ -52,7 +52,9 @@ export function Modal({
     // Into the dialog: what it names its default (data-autofocus), else its
     // first field if it has one, else the dialog itself
     const id = requestAnimationFrame(() => {
-      const first = box.current?.querySelector<HTMLElement>("[data-autofocus], input, textarea, select");
+      const first =
+        box.current?.querySelector<HTMLElement>("[data-autofocus]") ??
+        box.current?.querySelector<HTMLElement>("input, textarea, select");
       (first ?? box.current)?.focus();
     });
     const onKey = (e: KeyboardEvent) => {

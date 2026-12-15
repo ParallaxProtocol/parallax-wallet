@@ -4,11 +4,12 @@ import { Eye, FileKey2, KeyRound, Plus, ScrollText, ShieldCheck, Usb } from "luc
 import { useOpenActivation } from "../../Wallet/Activation";
 import { usePageSwap, useStagger } from "../../../lib/motion";
 import { useOfflineMode } from "../../../lib/offline";
+import { usePQAvailable } from "../../../lib/wallet";
 import { useT } from "../../../i18n";
 import { Panel } from "../../../components/ui/Panel";
 import { Group } from "../fields";
 import { CreateKey, CreateWallet, phraseSteps } from "./Create";
-import { CreateQuantumSafe } from "./CreateQuantumSafe";
+import { CreateQuantumSafe, pqSteps } from "./CreateQuantumSafe";
 import { ImportKey, PhraseImport } from "./Import";
 import { AddWatchOnly } from "./WatchOnly";
 import { HardwareImport } from "./Hardware";
@@ -24,13 +25,18 @@ import { ChoiceRow } from "./common";
  */
 export function AddAccounts({ onLeave, onDone }: { onLeave: () => void; onDone: () => void }) {
   const t = useT();
+  const offline = useOfflineMode();
+  // An offline signer makes none, its checks needing the network; nor does
+  // a network without the quantum-safe account contracts
+  const quantumSafe = usePQAvailable() && !offline;
   const openActivation = useOpenActivation();
   const [kind, setKind] = useState<"phrase" | "key" | "pq" | null>(null);
   const back = () => setKind(null);
 
   const lead = t("wallet.create.step.type");
-  // Before a choice, the progress is the recommended one's: a new phrase
-  const steps = phraseSteps(t, lead);
+  // Before a choice, the progress is the first one's: a quantum-safe
+  // account, recommended, or where none is made a new phrase
+  const steps = quantumSafe ? pqSteps(t, lead) : phraseSteps(t, lead);
   return (
     <Swap kind={kind}>
       {kind === "pq" ? (
@@ -51,14 +57,16 @@ export function AddAccounts({ onLeave, onDone }: { onLeave: () => void; onDone: 
           steps={steps}
           onLeave={onLeave}
         >
-          {/* Recommended from launch (implementation plan W6) */}
-          <ChoiceRow
-            icon={ShieldCheck}
-            title={t("pq.create.kind")}
-            desc={t("pq.create.kindDesc")}
-            badge={t("wallet.create.recommended")}
-            onClick={() => setKind("pq")}
-          />
+          {/* Recommended from launch (implementation plan W6), where one can be made */}
+          {quantumSafe && (
+            <ChoiceRow
+              icon={ShieldCheck}
+              title={t("pq.create.kind")}
+              desc={t("pq.create.kindDesc")}
+              badge={t("wallet.create.recommended")}
+              onClick={() => setKind("pq")}
+            />
+          )}
           <ChoiceRow
             icon={Plus}
             title={t("wallet.create.kind.phrase")}

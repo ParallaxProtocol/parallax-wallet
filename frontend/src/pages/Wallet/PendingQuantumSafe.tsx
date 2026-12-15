@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { Ban, HelpCircle, Loader2, Zap } from "lucide-react";
-import { api, walletError, type PQIntent, type PQQueued, type ReplaceKind, type WalletAccount } from "../../lib/api";
+import {
+  api,
+  BackendError,
+  walletError,
+  type PQCancelQuote,
+  type PQIntent,
+  type PQQueued,
+  type ReplaceKind,
+  type WalletAccount,
+} from "../../lib/api";
 import { formatInt, formatLax } from "../../lib/format";
 import { useNode } from "../../lib/live";
 import { useStagger } from "../../lib/motion";
@@ -11,6 +20,10 @@ import { Modal, ModalForm } from "../../components/ui/Modal";
 import { Panel, Section } from "../../components/ui/Panel";
 import { IconBadge } from "../../components/ui/IconBadge";
 import { Tooltip } from "../../components/ui/Tooltip";
+import { useSettingsSheet } from "../../lib/settingsSheet";
+import { useRelaysSet } from "../../lib/relays";
+import { FundReserveModal } from "./FundReserve";
+import { usePQAccount } from "../../lib/pqAccount";
 import { ActivityRow, useTxDetails, type Activity } from "./Activity";
 import { useFinality } from "../../lib/finality";
 
@@ -51,7 +64,7 @@ function queuedRow(q: PQQueued): Activity {
     amountWei: q.valueWei,
     other: q.to,
     hash: "",
-    pq: { calls: [{ to: q.to, valueWei: q.valueWei }], queued: true },
+    pq: { calls: [{ to: q.to, valueWei: q.valueWei }], queued: true, stuck: q.stuck },
   };
 }
 
@@ -70,17 +83,49 @@ export function PQPendingSection({ account, now }: { account: WalletAccount; now
   const [queue, setQueue] = useState<PQQueued[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<{ intent: PQIntent; kind: ReplaceKind } | null>(null);
+  // Queued payments being taken off, by their id: each one's button waits
+  const [removing, setRemoving] = useState<Set<string>>(new Set());
 
+  // Only the newest read counts: one for an account no longer shown, or
+  // overtaken by a later one, is dropped
+  const reads = useRef(0);
   const load = useCallback(async () => {
+    const at = ++reads.current;
     try {
       const r = await api.pqIntents(account.id);
+      if (at !== reads.current) return;
       setIntents(r.intents.filter((p) => p.state === "pending"));
       setQueue(r.queue);
       setError(null);
     } catch (e) {
-      setError(walletError(e, t));
+      if (at === reads.current) setError(walletError(e, t));
     }
   }, [account.id, t]);
+  useEffect(
+    () => () => {
+      reads.current++;
+    },
+    [account.id],
+  );
+
+  const unqueue = async (id: string) => {
+    if (removing.has(id)) return;
+    setRemoving((s) => new Set(s).add(id));
+    let gone = true;
+    try {
+      await api.pqUnqueue(account.id, id);
+    } catch (e) {
+      // Already gone (taken off, or sent with the one before it) is what was asked
+      gone = e instanceof BackendError && e.code === "pq.err.unknownQueue";
+      if (!gone) setError(walletError(e, t));
+    }
+    if (gone) await load();
+    setRemoving((s) => {
+      const next = new Set(s);
+      next.delete(id);
+      return next;
+    });
+  };
 
   useEffect(() => {
     load();
@@ -88,12 +133,57 @@ export function PQPendingSection({ account, now }: { account: WalletAccount; now
 
   const rows = useMemo(() => [...intents.map(intentRow), ...queue.map(queuedRow)], [intents, queue]);
   const { opened, details, toggle } = useTxDetails(rows);
+  // Nothing can send the queue: no relay service, and a fee reserve that can't pay it
+  const noRoute = queue.some((q) => q.stuck === "noRoute");
+  const relays = useRelaysSet();
+  const { openAt } = useSettingsSheet();
+  const [funding, setFunding] = useState(false);
+  // What can be done then: fund its fee reserve, unless it's set aside (trusted
+  // again on the card) or a transfer to it is on its way (nothing but wait), or
+  // that transfer was cancelled (funded again once the cancel is final; a relay
+  // service added meanwhile)
+  const { account: pq, reload: reloadPQ } = usePQAccount(account.id);
+  const canFund = !pq?.drained && !pq?.reserveFunding;
+  // or held behind a gap in its payer's transactions (likewise not waited for)
+  const held = !!pq?.reserveFunding && !!pq?.reserveHeld;
+  const cancelling = !!pq?.reserveFunding && (!!pq?.reserveCancelling || held);
+  const coming = !!pq?.reserveFunding && !cancelling;
 
   if (rows.length === 0 && !error) return null;
   return (
     <>
       <Section title={t("wallet.pending")} count={rows.length}>
         {error && <Notice tone="critical">{error}</Notice>}
+        {noRoute && coming && <Notice tone="info">{t("pq.fund.comingDesc")}</Notice>}
+        {noRoute && !coming && (
+          <Notice
+            tone="warn"
+            action={
+              <span className="flex flex-wrap gap-2">
+                {relays === false && (
+                  <button
+                    type="button"
+                    className={`btn ${canFund ? "btn-flat" : "btn-tinted"}`}
+                    onClick={() => openAt("general")}
+                  >
+                    {t("pq.relays.title")}
+                  </button>
+                )}
+                {canFund && (
+                  <button type="button" className="btn btn-tinted" onClick={() => setFunding(true)}>
+                    {t("pq.fund.open")}
+                  </button>
+                )}
+              </span>
+            }
+          >
+            {pq?.drained
+              ? t("pq.payments.drainedNoRoute")
+              : cancelling
+                ? `${t(held ? "pq.fund.heldDesc" : "pq.fund.cancelledDesc")} ${t("pq.fund.cancelledNoRelay")}`
+                : t("pq.payments.noRouteNotice")}
+          </Notice>
+        )}
         <Panel className="overflow-hidden">
           <motion.ul {...stagger} className="flex flex-col divide-y divide-border">
             {intents.map((p) => {
@@ -123,18 +213,33 @@ export function PQPendingSection({ account, now }: { account: WalletAccount; now
                   details={undefined}
                   head={head}
                   now={now}
-                  onRemove={() =>
-                    api.pqUnqueue(account.id, q.id).then(load, (e: unknown) => setError(walletError(e, t)))
-                  }
+                  onRemove={() => unqueue(q.id)}
+                  removing={removing.has(q.id)}
                 />
               );
             })}
           </motion.ul>
         </Panel>
       </Section>
+      <FundReserveModal
+        id={account.id}
+        open={funding}
+        onClose={() => setFunding(false)}
+        onDone={() => {
+          setFunding(false);
+          load();
+          reloadPQ();
+        }}
+      />
       <PQReplaceModal
         account={account}
         target={target}
+        // A cancel nothing can send: its fee reserve funded from here, the dialog giving way to it
+        reserve={pq?.drained ? "drained" : held ? "held" : cancelling ? "cancelling" : coming ? "coming" : "fund"}
+        onFund={() => {
+          setTarget(null);
+          setFunding(true);
+        }}
         onClose={() => setTarget(null)}
         onDone={() => {
           setTarget(null);
@@ -149,17 +254,30 @@ export function PQPendingSection({ account, now }: { account: WalletAccount; now
  * PQReplaceModal speeds up a quantum-safe account's payment waiting for its
  * block, paying more within the fee it was signed for, or tries to cancel
  * it: a cancel goes in its place, and works only if it's in a block first;
- * after it the account can't send until the cancel is final. "Keep
- * waiting" is the default.
+ * after it the account can't send until the cancel is final. A cancel
+ * is priced as it opens, by the way it would go out (its fee reserve, or
+ * a relay service), and can't be tried until it is, nor when the account
+ * can't pay it; nothing able to send it, the way to add a relay service,
+ * and to fund the fee reserve when it can be. "Keep waiting" is the
+ * default.
  */
 function PQReplaceModal({
   account,
   target,
+  reserve,
+  onFund,
   onClose,
   onDone,
 }: {
   account: WalletAccount;
   target: { intent: PQIntent; kind: ReplaceKind } | null;
+  /**
+   * What its fee reserve allows when nothing can send a cancel: funding it
+   * (onFund), or not while it's set aside, a transfer to it is on its way,
+   * or that transfer was cancelled and the cancel isn't final yet.
+   */
+  reserve: "fund" | "drained" | "coming" | "cancelling" | "held";
+  onFund: () => void;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -167,23 +285,50 @@ function PQReplaceModal({
   const { time } = useFinality();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => setError(null), [target]);
+  const [quote, setQuote] = useState<PQCancelQuote | null>(null);
+  const [tries, setTries] = useState(0);
+  const { openAt } = useSettingsSheet();
   const cancel = target?.kind === "cancel";
   const canSpeedUp = !!target?.intent.canSpeedUp;
+  // A cancel's price, read as it opens, and again when asked
+  useEffect(() => {
+    setError(null);
+    setQuote(null);
+    if (!target || target.kind !== "cancel") return;
+    let alive = true;
+    api
+      .pqCancelQuote(account.id, target.intent.nonce)
+      .then((q) => alive && setQuote(q))
+      .catch((e: unknown) => alive && setError(walletError(e, t)));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, account.id, tries]);
+  const canCancel = !!quote && quote.sufficient && !quote.noRoute;
 
   const go = async () => {
-    if (!target || busy || (!cancel && !canSpeedUp)) return;
+    if (!target || busy || (cancel ? !canCancel : !canSpeedUp)) return;
     setBusy(true);
     setError(null);
     try {
-      if (cancel) await api.pqCancel(account.id, target.intent.nonce);
+      // A cancel is bound to the most it was shown to cost, never more
+      if (cancel) await api.pqCancel(account.id, target.intent.nonce, quote?.maxFeeWei ?? "");
       else await api.pqSpeedUp(account.id, target.intent.nonce);
       onDone();
     } catch (e) {
       setError(walletError(e, t));
+      // Dearer than shown: the new price beside the error, to cancel at it
+      if (cancel && e instanceof BackendError && e.code === "pq.err.priceChanged") {
+        await api.pqCancelQuote(account.id, target.intent.nonce).then(setQuote, () => {});
+      }
     } finally {
       setBusy(false);
     }
+  };
+  const relays = () => {
+    onClose();
+    openAt("general");
   };
 
   return (
@@ -197,15 +342,16 @@ function PQReplaceModal({
       {target && (
         <ModalForm
           busy={busy}
-          // Waiting is the default, Enter's too: a cancel holds the account's sending until it's final
+          // Waiting is the default, Enter's too: a cancel holds the account's sending until it's final.
+          // In the app's order, as a removal's: staying as it is, then the step taken, in red
           onSubmit={cancel ? onClose : go}
           footer={
             cancel ? (
               <>
-                <button type="submit" className="btn btn-primary" data-autofocus>
+                <button type="submit" className="btn btn-secondary" data-autofocus>
                   {t("pq.payments.keepWaiting")}
                 </button>
-                <button type="button" className="btn btn-secondary" disabled={busy} onClick={go}>
+                <button type="button" className="btn btn-danger" disabled={busy || !canCancel} onClick={go}>
                   {busy && <Loader2 className="size-3.5 animate-spin" />}
                   {t("pq.payments.tryCancel")}
                 </button>
@@ -228,13 +374,90 @@ function PQReplaceModal({
               ? t("pq.payments.cancelBody", { time })
               : t("pq.payments.speedUpTip", { amount: formatLax(target.intent.maxFeeWei ?? "0", 18) })}
           </p>
+          {/* Keep waiting is there at once, the default; Try to cancel waits for the price */}
+          {cancel && !quote && !error && (
+            <span className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              {t("pq.quote.loading")}
+            </span>
+          )}
+          {cancel && quote && (
+            <>
+              <dl className="space-y-2 rounded-xl bg-muted px-4 py-3 text-sm tabular-nums">
+                <QuoteRow label={t("wallet.review.fee")}>
+                  {t("pq.review.fee", {
+                    max: formatLax(quote.maxFeeWei, 8),
+                    typical: formatLax(quote.typicalFeeWei, 8),
+                  })}
+                </QuoteRow>
+                {quote.relayed && <QuoteRow label={t("pq.review.route")}>{t("pq.review.relayed")}</QuoteRow>}
+              </dl>
+              {quote.noRoute ? (
+                reserve === "coming" ? (
+                  <Notice tone="info">{t("pq.fund.comingCancel")}</Notice>
+                ) : (
+                  <Notice
+                    tone="critical"
+                    action={
+                      <span className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className={`btn ${reserve === "fund" ? "btn-flat" : "btn-tinted"}`}
+                          onClick={relays}
+                        >
+                          {t("pq.relays.title")}
+                        </button>
+                        {reserve === "fund" && (
+                          <button type="button" className="btn btn-tinted" onClick={onFund}>
+                            {t("pq.fund.open")}
+                          </button>
+                        )}
+                      </span>
+                    }
+                  >
+                    {reserve === "drained"
+                      ? t("pq.send.drainedNoRoute")
+                      : reserve === "cancelling" || reserve === "held"
+                        ? `${t(reserve === "held" ? "pq.fund.heldDesc" : "pq.fund.cancelledDesc")} ${t("pq.fund.cancelledNoRelay")}`
+                        : t("pq.err.feeReserve")}
+                  </Notice>
+                )
+              ) : (
+                !quote.sufficient && <Notice tone="critical">{t("wallet.err.insufficient")}</Notice>
+              )}
+            </>
+          )}
           {!cancel && !canSpeedUp && (
             <Notice tone="info">{t(target?.intent.bumpReserve ? "pq.err.bumpReserve" : "pq.err.bumpTooHigh")}</Notice>
           )}
-          {error && <Notice tone="critical">{error}</Notice>}
+          {/* Its price couldn't be read: the way to read it again */}
+          {error && (
+            <Notice
+              tone="critical"
+              action={
+                cancel &&
+                !quote && (
+                  <button type="button" className="btn btn-tinted" onClick={() => setTries((n) => n + 1)}>
+                    {t("pq.create.retry")}
+                  </button>
+                )
+              }
+            >
+              {error}
+            </Notice>
+          )}
         </ModalForm>
       )}
     </Modal>
+  );
+}
+
+function QuoteRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right">{children}</dd>
+    </div>
   );
 }
 

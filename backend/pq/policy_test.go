@@ -172,3 +172,21 @@ func TestRelayerTiming(t *testing.T) {
 		t.Fatal("open-intent deadline too short for hand-offs")
 	}
 }
+
+// TestOpenDeadline: an open intent lasts long enough to be handed through
+// every relay service, HandoffBlocks each at the P90 block time, before
+// the last refuses it near its deadline; never under 6 hours or over 24.
+func TestOpenDeadline(t *testing.T) {
+	if OpenDeadline(0) != DeadlineOpen || OpenDeadline(1) != DeadlineOpen {
+		t.Fatalf("one service: %v", OpenDeadline(1))
+	}
+	for _, n := range []int{4, 8} {
+		d := OpenDeadline(n)
+		if need := time.Duration(n)*HandoffBlocks*P90BlockTime + RelayerDeadlineMargin; d < need || d > DeadlinePinned {
+			t.Fatalf("%d services: %v, need %v", n, d, need)
+		}
+	}
+	if OpenDeadline(100) != DeadlinePinned {
+		t.Fatal("not capped at the pinned deadline")
+	}
+}

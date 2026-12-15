@@ -1,16 +1,44 @@
-import type { Dict } from "../translations";
+import type { LocaleDict } from "../translations";
 
-const ptBR: Dict = {
+const ptBR: LocaleDict = {
   // Shell
   "nav.wallet": "Carteira",
   "nav.settings": "Configurações",
   "common.technicalDetails": "Detalhes técnicos",
-  "pq.nudge.exposed": "Migre os fundos desta conta para um endereço resistente à computação quântica",
-  "pq.nudge.exposedDesc":
-    "A chave pública dela é conhecida pela rede porque este endereço já enviou transações. Mova os fundos para uma conta Virtual SPHINCS+.",
-  "pq.nudge.unexposed": "Sem pressa para migrar",
+  "pq.nudge.exposed": "Mova os fundos desta conta para uma conta resistente à computação quântica",
+  "pq.nudge.exposedDesc": "A chave pública dela é conhecida pela rede porque este endereço já enviou transações.",
+  "pq.nudge.unexposed": "Sem pressa para mover os fundos",
   "pq.nudge.unexposedDesc": "Ela nunca enviou, então a chave ainda não é pública.",
   "pq.nudge.later": "Agora não",
+  "pq.nudge.exposedSignedDesc": "A chave pública dela é conhecida pela rede porque uma mensagem foi assinada com ela.",
+  "pq.nudge.move": "Mover fundos",
+  "pq.activate.noPayer":
+    "A ativação é paga por uma conta padrão desta carteira, e ela ainda não tem nenhuma. Crie uma a partir da frase de recuperação desta conta, adicione LAX a ela e volte aqui para ativar.",
+  "pq.activate.makeStandard": "Criar uma conta padrão",
+  "pq.activate.holds": "O endereço dela já tem {amount} LAX. Ela poderá enviá-los depois de ativada.",
+  "pq.receive.fixedGasTitle": "Algumas corretoras e pools de mineração não conseguem pagar esta conta",
+  "pq.receive.fixedGasDesc":
+    "Elas enviam com um gas fixo de 21.000, que não basta para pagar uma conta resistente à computação quântica. Receba delas em uma conta padrão e depois repasse.",
+  "pq.restore.needsNode":
+    "As contas resistentes à computação quântica desta frase são procuradas pelo seu nó. Conecte-o, ou use Encontrar contas nesta frase mais tarde.",
+  "pq.restore.waitSync":
+    "As contas resistentes à computação quântica desta frase são procuradas quando seu nó terminar de sincronizar. Aguarde aqui, ou use Encontrar contas nesta frase mais tarde.",
+  "pq.restore.failed": "Não foi possível procurar contas resistentes à computação quântica",
+  "pq.restore.failedDesc":
+    "As desta frase não são adicionadas agora. Use Encontrar contas nesta frase mais tarde para procurar de novo.",
+  "hello.import.pqLater":
+    "Contas resistentes à computação quântica não são procuradas aqui. Se esta frase criou alguma, use Encontrar contas nela em Configurações › Contas quando seu nó terminar de sincronizar.",
+  "pq.create.needsNode":
+    "Uma conta nova é verificada com a rede pelo seu nó, então a frase de recuperação dela é criada quando ele estiver conectado.",
+  "pq.create.waitSync":
+    "Uma conta nova é verificada com a rede, então a frase de recuperação dela é criada quando seu nó terminar de sincronizar.",
+  "pq.derive.weakTitle": "Só é tão segura quanto esta frase",
+  "pq.derive.weakBody":
+    "Uma conta resistente à computação quântica criada a partir desta frase de recuperação só é tão segura quanto cada cópia da frase. Se ela já foi digitada em outra carteira ou guardada online, essa cópia pode revelar as chaves. Para a maior proteção, crie uma com uma frase nova em Criar contas.",
+  "pq.derive.weakCta": "Criar a partir desta frase",
+  "pq.send.timingQueued": "Definitivo cerca de {time} depois de sair.",
+  "settings.keepRunning.noTray":
+    "Seu desktop não mostra ícones na bandeja, então fechar a janela encerra a Parallax Wallet. Minimize-a para mantê-la em execução.",
   "tray.open": "Abrir Parallax Wallet",
   "tray.quit": "Sair",
   "settings.keepRunning": "Continuar em segundo plano",
@@ -21,13 +49,11 @@ const ptBR: Dict = {
     "Um pagamento da sua conta resistente à computação quântica precisa ser assinado de novo ou está na fila.",
   "pq.restore.searching": "Buscando na cadeia…",
   "pq.restore.searchingDesc":
-    "Todas as contas desta frase são procuradas, em cada versão do contrato. Pode levar um minuto.",
-  "pq.restore.fingerprint": "Impressão digital da frase:",
-  "pq.restore.fingerprintDesc": "Se você anotou uma impressão digital com a frase, confira se é esta.",
+    "Todas as contas resistentes à computação quântica desta frase são procuradas, em cada versão do contrato. Pode levar um minuto.",
   "pq.restore.accountN": "Conta {n}",
   "pq.restore.watchNote":
     "As chaves desta conta foram trocadas por outras que esta frase não gera. Ela aparece aqui, mas não pode enviar desta carteira.",
-  "pq.restore.cancelTitle": "Restaurada neste computador.",
+  "pq.restore.cancelTitle": "Restaurada neste computador",
   "pq.restore.cancelBody":
     "Pagamentos assinados em outro computador podem estar pendentes. Cancele-os antes de enviar: custa uma pequena taxa de rede, e novos pagamentos esperam o cancelamento ficar definitivo, cerca de {time}.",
   "pq.restore.cancelCta": "Cancelar tudo o que estiver pendente",
@@ -46,20 +72,39 @@ const ptBR: Dict = {
   "pq.activity.failure": "Motivo: {reason}",
   "pq.activity.submitter": "Enviada à rede por",
   "notify.pq.final": "Pagamento definitivo: {amount}",
-  "notify.pq.final.body": "O pagamento de {account} é definitivo e não pode mais ser desfeito.",
+  "notify.pq.final.body":
+    "O pagamento de {account} já está fundo o bastante na cadeia para ser considerado definitivo.",
   "notify.pq.failed": "Pagamento falhou: {amount}",
   "notify.pq.failed.body": "O pagamento de {account} não foi concluído no bloco {block}. Só a taxa de rede foi paga.",
   "pq.relays.title": "Serviços de retransmissão",
   "pq.relays.desc":
-    "Quando a reserva de taxas de uma conta não consegue enviar um pagamento, um serviço de retransmissão o envia e sua conta o reembolsa com uma pequena taxa. Um serviço de retransmissão pode atrasar um pagamento, nunca alterá-lo nem cobrar mais do que você assinou. Tentados em ordem; acessados pelo Tor quando o Tor está ligado.",
-  "pq.relays.invalid": "Um serviço de retransmissão precisa de um endereço https, ou http para um serviço onion.",
+    "Quando a reserva de taxas de uma conta não consegue enviar um pagamento, um serviço de retransmissão o envia e sua conta o reembolsa com uma pequena taxa. Um serviço de retransmissão pode atrasar um pagamento, nunca alterá-lo nem cobrar mais do que você assinou. Tentados em ordem; acessados pelo Tor quando o Tor está ligado, exceto um neste computador.",
+  "pq.relays.invalid":
+    "Um serviço de retransmissão precisa de um endereço https, ou http para um serviço onion ou para este computador, escrito por completo (https://…). Ele não pode ter nome de usuário, consulta (?) nem fragmento (#), nem um host terminado em ponto.",
   "pq.err.noRelayer": "Nenhum serviço de retransmissão pôde aceitar este pagamento. Ele será tentado de novo.",
+  "pq.err.noRelayerNow":
+    "Nenhum serviço de retransmissão pôde aceitar este pagamento, então nada foi enviado. Tente de novo mais tarde ou adicione outro em Configurações › Geral › Serviços de retransmissão.",
+  "pq.err.priceChanged": "A taxa subiu desde que você revisou este pagamento. Nada foi enviado: revise-o de novo.",
+  "pq.err.gasNonceTaken":
+    "Outra transação da reserva de taxas desta conta tomou o lugar deste pagamento, então ele não pode ser acelerado. A carteira o assina de novo por conta própria.",
+  "pq.err.gasNonceNoRoute":
+    "Outra transação da reserva de taxas desta conta tomou o lugar deste pagamento, então ele não pode ser acelerado. Ele só pode sair de novo por um serviço de retransmissão: adicione um em Configurações › Geral › Serviços de retransmissão.",
+  "pq.err.gasNonceLapsed":
+    "Outra transação da reserva de taxas desta conta tomou o lugar deste pagamento, e o prazo para ele sair já passou. Ele não será enviado: envie-o de novo se ainda quiser.",
+  "pq.err.mayBeOut":
+    "Isto pode ter saído, embora nada tenha confirmado. Aparece como aguardando um bloco, e a carteira o acompanha: não o envie de novo.",
+  "pq.err.refusedMayHaveRun":
+    "Um pagamento desta conta que um serviço de retransmissão recusou ainda pode ser feito, então nada foi enviado. A carteira saberá em alguns segundos ou quando o pagamento no lugar dele estiver em um bloco e for definitivo. Então envie de novo se ainda for devido.",
+  "pq.err.noRelayerCancel":
+    "Nenhum serviço de retransmissão pôde aceitar o cancelamento, então nada foi enviado. O pagamento continua aguardando um bloco.",
   "pq.send.timing": "Sai no próximo bloco (cerca de 10 minutos). Definitivo em cerca de {time}.",
   "pq.send.needFees": "Adicione LAX para taxas. Esta conta precisa ter o valor e a taxa para enviar.",
   "pq.send.willQueue":
     "Um pagamento desta conta já está aguardando um bloco. Este sairá logo depois, junto com outros que você adicionar.",
   "pq.send.blocked":
     "Depois de um cancelamento, esta conta não pode enviar de novo até ele ser definitivo (cerca de {time}). Este pagamento aguardará na fila até lá.",
+  "pq.send.refusedMayRun":
+    "Um pagamento desta conta que um serviço de retransmissão recusou ainda pode ser feito, então este ainda não pode ser enviado nem entrar na fila. A carteira saberá em alguns segundos ou quando o pagamento no lugar dele estiver em um bloco e for definitivo.",
   "pq.send.addToQueue": "Adicionar à fila",
   "pq.send.signing": "Assinando com segurança…",
   "pq.send.queuedDone": "Na fila. Sai com o próximo pagamento, logo depois do que está aguardando.",
@@ -76,7 +121,7 @@ const ptBR: Dict = {
   "pq.payments.tryCancel": "Tentar cancelar",
   "pq.err.blocked": "Esta conta não pode enviar até o cancelamento ser definitivo.",
   "pq.err.feeReserve":
-    "A reserva de taxas da conta não consegue enviar isto e não há serviço de retransmissão. Seus fundos estão seguros. Adicione um abaixo.",
+    "A reserva de taxas da conta não consegue enviar isto e não há serviço de retransmissão. Seus fundos estão seguros. Abasteça a reserva de taxas a partir de uma conta padrão ou adicione um serviço em Configurações › Geral › Serviços de retransmissão.",
   "pq.err.noFunds": "A conta não tem o suficiente para este pagamento e sua taxa.",
   "pq.err.notWaiting": "Esse pagamento não está mais aguardando um bloco.",
   "pq.err.bumpTooHigh": "Uma taxa maior passaria do limite com que este pagamento foi assinado.",
@@ -84,42 +129,44 @@ const ptBR: Dict = {
     "A reserva de taxas da conta não tem o suficiente para pagar uma taxa maior por este pagamento.",
   "pq.err.simulation": "Este pagamento falharia, então não foi enviado. Nada foi gasto.",
   "pq.err.unknownQueue": "Não há esse pagamento na fila.",
-  "pq.title": "Contas à prova quântica",
-  "pq.badge": "Conta à prova quântica",
+  "pq.err.queueFull": "Esta conta já tem 32 pagamentos esperando para sair. Envie este quando eles tiverem saído.",
+  "pq.title": "Contas resistentes à computação quântica",
+  "pq.badge": "Conta resistente à computação quântica",
   "pq.kind": "Virtual SPHINCS+",
-  "pq.restore.comeIn": "Esta frase as criou: elas vêm junto com ela.",
+  "pq.restore.comeIn": "Esta frase as criou: elas vêm junto com ela. Impressão digital da frase: {fingerprint}.",
   "settings.group.transactions": "Transações",
   "settings.confirmations": "Confirmações necessárias",
   "settings.confirmations.desc":
-    "Quantos blocos de profundidade uma transação precisa ter para a carteira considerá-la definitiva. Pagamentos de contas à prova quântica, a ativação delas e as transferências para elas esperam por isso. Mais é mais seguro contra a troca de blocos recentes; cada bloco leva cerca de 10 minutos.",
+    "Quantos blocos de profundidade uma transação precisa ter para a carteira considerá-la definitiva. Pagamentos de contas resistentes à computação quântica e a ativação delas esperam por isso. Mais é mais seguro contra a troca de blocos recentes; cada bloco leva cerca de 10 minutos.",
   "pq.activate.cta": "Ativar",
   "pq.activate.open": "Ativar conta",
   "pq.activate.heroTitle": "Ainda não ativada",
-  "pq.activate.heroDesc": "Um pagamento de uma das suas contas a ativa. Até lá, ela não pode enviar nem receber.",
+  "pq.activate.heroDesc":
+    "Um pagamento de uma das suas contas a ativa. Até lá, ela não pode enviar e Receber fica desativado, mas os pagamentos para o endereço dela continuam chegando.",
   "pq.activate.movesIn": "Entra na conta",
   "pq.activate.pickDesc": "{amount} LAX necessários para ativar",
   "pq.activate.noneEnough":
     "Nenhuma das suas contas tem os {amount} LAX necessários. Adicione LAX a uma delas e volte.",
   "pq.activate.loading": "Calculando o necessário…",
   "pq.create.toActivate": "Ativar",
-  "pq.review.fee": "Até {max} LAX, normalmente cerca de {typical}",
+  "pq.review.fee": "Até {max} LAX, normalmente cerca de {typical} LAX",
   "pq.review.reserve": "Recarga da reserva de taxas",
-  "pq.review.reserveValue": "{amount} LAX, que continuam sendo seus",
+  "pq.review.reserveValue": "{amount} LAX, guardados pela conta para pagar as taxas de rede dela",
   "pq.sent.wait":
     "Sai no próximo bloco, em cerca de 10 minutos, e fica definitivo em cerca de {time}. Você pode fechar isto.",
   "pq.sent.queuedTitle": "Na fila",
   "pq.explain":
-    "Uma conta à prova quântica é protegida por uma segunda assinatura, resistente à computação quântica, então continua segura mesmo se as chaves de hoje forem quebradas. Os pagamentos custam um pouco mais e levam cerca de {time} para ficar definitivos.",
+    "Uma conta resistente à computação quântica é protegida por uma segunda assinatura, também resistente à computação quântica, então os fundos dela continuam seguros mesmo se as chaves de hoje forem quebradas. Só a pequena reserva de taxas, que paga as taxas de rede dela, depende apenas de uma chave padrão. Os pagamentos custam um pouco mais e levam cerca de {time} para ficar definitivos.",
   "pq.upgradeOnlyInApp":
-    "A Parallax Wallet só pede que você atualize dentro do app. Nunca digite sua frase de recuperação em um site nem em resposta a uma mensagem.",
+    "A Parallax Wallet só pede que você mova fundos para uma conta resistente à computação quântica dentro do app. Nunca digite sua frase de recuperação em um site nem em resposta a uma mensagem.",
   "pq.state.created": "Não ativada",
   "pq.state.deploying": "Ativando",
-  "pq.state.deployed": "À prova quântica",
-  "pq.state.watch": "Somente leitura: as chaves foram trocadas em outro lugar",
-  "pq.create.kind": "Conta à prova quântica",
+  "pq.state.deployed": "Resistente à computação quântica",
+  "pq.state.watch": "Somente leitura",
+  "pq.create.kind": "Conta resistente à computação quântica",
   "pq.create.kindDesc":
-    "Continua segura mesmo se as chaves de hoje forem quebradas, com uma nova frase de recuperação de 24 palavras.",
-  "pq.create.title": "Criar uma conta à prova quântica",
+    "Mantém os fundos seguros mesmo se as chaves de hoje forem quebradas. Criada com uma nova frase de recuperação de 24 palavras.",
+  "pq.create.title": "Criar uma conta resistente à computação quântica",
   "pq.create.step.intro": "Como funciona",
   "pq.create.step.check": "Verificação",
   "pq.create.step.done": "Pronto",
@@ -128,12 +175,13 @@ const ptBR: Dict = {
     "Só a Parallax Wallet consegue restaurar esta conta: guarde a frase com o mesmo cuidado que qualquer outra.",
   "pq.create.fact2": "As taxas são maiores",
   "pq.create.fact2Desc":
-    "Hoje, cerca de 0,002 LAX por pagamento, pagos pela própria conta. Ativá-la custa um pouco mais, uma única vez.",
+    "Cada pagamento custa mais que de uma conta padrão e é pago pela própria conta, a partir de uma pequena reserva de taxas. Ativá-la custa um pouco mais, uma única vez.",
   "pq.create.fact3": "Ainda não é possível assinar mensagens",
   "pq.create.fact3Desc": "Nem entrar em apps com ela. Mantenha uma conta padrão para isso.",
   "pq.create.writeDown":
     "Anote estas 24 palavras em ordem e guarde-as offline. Elas são a única forma de restaurar esta conta.",
-  "pq.create.passphraseDesc": "Você também vai precisar dela para restaurar a conta. Nada recupera uma esquecida.",
+  "pq.create.passphraseDesc":
+    "Você também vai precisar dela para restaurar a conta. Uma passphrase esquecida não pode ser recuperada.",
   "pq.create.cta": "Criar e verificar",
   "pq.create.checking": "Verificando se sua nova conta funciona",
   "pq.create.checkingDesc": "Criando suas chaves e testando-as com a rede. Leva até um minuto.",
@@ -150,22 +198,152 @@ const ptBR: Dict = {
   "pq.create.retry": "Tentar de novo",
   "pq.create.ready": "{name} está pronta para ativar",
   "pq.create.readyDesc":
-    "Ative-a com um pagamento de uma das suas contas. Ela poderá enviar e receber quando isso for definitivo, em cerca de {time}.",
+    "Ative-a com um pagamento de uma das suas contas. Enviar e Receber são liberados quando isso for definitivo, em cerca de {time}; pagamentos para o endereço dela chegam mesmo antes disso.",
   "pq.create.oneComputer": "Use esta frase de recuperação em um computador de cada vez.",
   "pq.receive.activating":
-    "Ativando sua conta. Ela poderá enviar e receber quando isso for definitivo, em cerca de {time}.",
-  "pq.err.noDeployment": "As contas à prova quântica ainda não estão disponíveis nesta rede.",
-  "pq.err.accountGap": "As últimas 20 contas à prova quântica desta frase não foram usadas. Use uma delas primeiro.",
+    "Ativando sua conta. Enviar e Receber são liberados quando isso for definitivo, em cerca de {time}. Pagamentos para o endereço dela já chegam.",
+  "pq.err.noDeployment": "As contas resistentes à computação quântica ainda não estão disponíveis nesta rede.",
+  "pq.err.codeMismatch":
+    "Os contratos de contas resistentes à computação quântica desta rede não são os que este app verifica, então nada foi criado nem enviado.",
+  "pq.err.feeCap":
+    "A maior taxa possível deste pagamento passa do limite de taxa por transação do nó, então nada foi enviado. Aumente-o em Configurações › RPC › Limite de taxa por transação (vale após reiniciar o nó) ou tente de novo quando as taxas baixarem.",
+  "pq.err.noPrice":
+    "O nó ainda não tem um preço de taxa de referência, então nada foi enviado. Tente de novo quando ele tiver sincronizado.",
+  "pq.relays.tooMany": "É possível definir no máximo 8 serviços de retransmissão.",
+  "settings.confirmations.range": "As confirmações necessárias devem estar entre 1 e 100.",
+  "pq.send.noRouteTitle": "Não pode ser enviado agora",
+  "pq.send.drainedNoRoute":
+    "A reserva de taxas desta conta foi deixada de lado e não há serviço de retransmissão, então nada pode enviar isto. Seus fundos estão seguros. Volte a confiar na reserva na Visão geral da conta ou adicione um serviço em Configurações › Geral › Serviços de retransmissão.",
+  "pq.review.route": "Enviado por",
+  "pq.review.relayed": "Um serviço de retransmissão, com a taxa dele incluída acima",
+  "pq.payments.stuck.noFunds": "Ainda não pode ser pago",
+  "pq.payments.stuck.priceChanged": "A taxa subiu",
+  "pq.payments.stuck.noFundsDesc":
+    "A conta não tem o suficiente para pagar isto além dos pagamentos anteriores. Ele sai quando tiver, ou remova-o da fila.",
+  "pq.payments.stuck.priceChangedDesc":
+    "A taxa agora está mais alta do que quando você revisou este pagamento, então ele espera. Remova-o da fila e envie de novo para revisar a nova taxa.",
+  "wallet.token.unverified": "Token não verificado",
+  "wallet.token.unverifiedDesc":
+    "Esta conta não fez esta transação e nunca usou este token, então ele pode não ser o que diz ser. Confira o endereço do token antes de confiar nele.",
+  "wallet.token.suspectDesc":
+    "O símbolo deste token imita LAX, então ele não é mostrado. Não é LAX. Confira o endereço do token antes de confiar nele.",
+  "wallet.token.address": "Token",
+  "pq.activity.callFailed": "O pagamento {n} falhou: {reason}",
+  "pq.activity.callFailedBare": "O pagamento {n} falhou",
+  "pq.activity.reserveSpent": "Os pagamentos teriam gastado a reserva de taxas, então nenhum foi feito",
+  "pq.activate.reserveUnfunded":
+    "A reserva de taxas não foi abastecida com a ativação. Até que seja, os pagamentos só podem ir por um serviço de retransmissão: abasteça-a agora a partir de uma conta padrão.",
+  "pq.overview.feeReserve":
+    "Reserva de taxas: {amount} LAX. Ela paga as taxas de rede desta conta a partir do endereço de uma chave padrão, fora da proteção resistente à computação quântica.",
+  "pq.overview.feeReserveEmpty":
+    "Reserva de taxas: vazia. Ela paga as taxas de rede desta conta a partir do endereço de uma chave padrão, fora da proteção resistente à computação quântica.",
+  "pq.foreign.title": "Um pagamento de {amount} LAX não foi feito",
+  "pq.foreign.desc":
+    "Um pagamento assinado com as chaves desta conta, mas não neste computador, tomou o lugar do pagamento para {to}. Envie de novo se ainda for devido. Se esta frase de recuperação não estiver em uso em nenhum outro lugar, mova os fundos desta conta.",
+  "pq.foreign.again": "Enviar de novo",
+  "pq.drain.title": "A reserva de taxas foi deixada de lado",
+  "pq.drain.takenOver":
+    "Uma transação não assinada aqui, a partir da chave da reserva de taxas, tomou o lugar de um dos pagamentos.",
+  "pq.drain.unexpected": "A chave da reserva de taxas enviou transações que esta carteira não consegue explicar.",
+  "pq.drain.trust": "Voltar a confiar",
+  "pq.fund.open": "Abastecer a reserva de taxas",
+  "pq.fund.title": "Abastecer a reserva de taxas",
+  "pq.fund.desc":
+    "Envia LAX de uma das suas contas padrão para a reserva de taxas desta conta, no máximo o que a taxa de rede do próximo pagamento pode custar. A reserva paga taxas a partir do endereço de uma chave padrão, fora da proteção resistente à computação quântica, por isso é mantida pequena.",
+  "pq.fund.noPayer":
+    "A reserva de taxas é abastecida a partir de uma conta padrão desta carteira, e ela não tem nenhuma. Crie uma, adicione LAX e volte aqui.",
+  "pq.fund.cta": "Abastecer",
+  "pq.fund.to": "Reserva de taxas",
+  "pq.fund.holds": "Ela tem",
+  "pq.fund.unfundedTitle": "A reserva de taxas não foi abastecida",
+  "pq.fund.lowTitle": "A reserva de taxas está acabando",
+  "pq.fund.noRelayDesc":
+    "Ela não cobre a taxa de rede de um pagamento e não há serviço de retransmissão, então esta conta não pode enviar até a reserva ser abastecida.",
+  "pq.fund.relayedDesc":
+    "Até ser abastecida, os pagamentos vão por serviços de retransmissão, que cobram uma taxa própria.",
+  "pq.fund.comingTitle": "A reserva de taxas está sendo abastecida",
+  "pq.fund.comingDesc":
+    "Uma transferência para a reserva de taxas desta conta está a caminho. Os pagamentos podem sair assim que ela estiver em um bloco (cerca de 10 minutos).",
+  "pq.fund.comingActivating":
+    "Uma transferência para a reserva de taxas desta conta está a caminho. Não há mais nada a fazer: a conta poderá enviar assim que a ativação for definitiva.",
+  "pq.fund.comingCancel":
+    "Uma transferência para a reserva de taxas desta conta está a caminho, e a reserva não pode pagar um cancelamento até que ela esteja em um bloco. Tente de novo nesse momento.",
+  "pq.fund.cancelledTitle": "O abastecimento da reserva de taxas foi cancelado",
+  "pq.fund.cancelledAgain": "A reserva poderá ser abastecida de novo quando o cancelamento for definitivo.",
+  "pq.fund.cancelledDesc":
+    "Uma transferência para a reserva de taxas desta conta foi cancelada. A reserva poderá ser abastecida de novo quando o cancelamento for definitivo.",
+  "pq.fund.cancelledNoRelay": "Até lá, sem serviço de retransmissão configurado, esta conta não pode enviar.",
+  "pq.fund.heldTitle": "O abastecimento da reserva de taxas está parado",
+  "pq.fund.heldAgain":
+    "A reserva poderá ser abastecida de novo quando essa transferência passar ou for descartada (no mais tardar quando o app reiniciar).",
+  "pq.fund.heldDesc":
+    "Uma transferência para a reserva de taxas desta conta espera no nó deste computador, atrás de uma transação da conta pagadora que sumiu. A reserva poderá ser abastecida de novo quando essa transferência passar ou for descartada (no mais tardar quando o app reiniciar).",
+  "pq.quote.loading": "Calculando a taxa…",
+  "pq.notMade.expired": "Ele expirou antes de sair para {to}. Envie de novo se ainda for devido.",
+  "pq.notMade.replaced":
+    "Outra versão deste pagamento saiu sem o pagamento para {to}. Envie de novo se ainda for devido.",
+  "pq.drain.relayed":
+    "Até você voltar a confiar na reserva, ela não é usada nem recarregada, e os pagamentos vão por serviços de retransmissão. Volte a confiar nela se esta frase de recuperação estiver em outro computador seu.",
+  "pq.drain.noRelay":
+    "Até você voltar a confiar na reserva, ela não é usada nem recarregada, e sem serviço de retransmissão esta conta não pode enviar. Volte a confiar nela se esta frase de recuperação estiver em outro computador seu, ou adicione um serviço de retransmissão.",
+  "pq.payments.noRouteNotice":
+    "Os pagamentos na fila não podem sair: nem a reserva de taxas nem um serviço de retransmissão consegue enviá-los. Abasteça a reserva de taxas ou adicione um serviço em Configurações › Geral › Serviços de retransmissão.",
+  "pq.payments.drainedNoRoute":
+    "Os pagamentos na fila não podem sair: a reserva de taxas foi deixada de lado e não há serviço de retransmissão. Volte a confiar na reserva na Visão geral da conta ou adicione um serviço em Configurações › Geral › Serviços de retransmissão.",
+  "pq.payments.stuck.wouldFail": "Falharia",
+  "pq.payments.stuck.wouldFailDesc":
+    "Este pagamento falharia agora, então ele espera enquanto os outros saem sem ele. O destinatário pode estar recusando-o: remova-o da fila ou deixe que seja tentado de novo.",
+  "pq.payments.stuck.noRoute": "Não pode sair",
+  "pq.payments.stuck.noRouteDesc":
+    "Nem a reserva de taxas da conta nem um serviço de retransmissão consegue enviar a fila. Abasteça a reserva de taxas ou adicione um serviço em Configurações › Geral › Serviços de retransmissão.",
+  "pq.send.maxHeld": "{amount} LAX ficam reservados para os pagamentos que aguardam sair.",
+  "pq.sent.unsureTitle": "Pode ter saído",
+  "pq.sent.unsureDesc":
+    "Nada o confirmou ainda. Aparece como aguardando o bloco, e a carteira o acompanha: não o envie de novo.",
+  "notify.pq.expired": "Pagamento não realizado: {amount}",
+  "notify.pq.expired.body":
+    "O pagamento de {account} para {to} expirou antes de sair. Envie de novo se ainda for devido.",
+  "notify.pq.notMade.replaced.body":
+    "Outra versão do pagamento de {account} saiu sem o pagamento para {to}. Envie de novo se ainda for devido.",
+  "pq.relays.onionNoTor":
+    "Serviços de retransmissão onion são ignorados enquanto o Tor está desligado. Ative Usar Tor em Configurações › Privacidade para usá-los.",
+  "pq.err.accountGap":
+    "As últimas 20 contas resistentes à computação quântica desta frase não foram usadas. Use uma delas primeiro.",
   "pq.err.createRaced": "Uma conta foi adicionada a partir desta frase enquanto esta era verificada. Tente de novo.",
   "pq.remove.desc":
-    "Ela sai deste computador. Sua frase de recuperação fica e a traz de volta: Encontrar contas na frase, ou importar a frase de novo.",
+    "Ela sai apenas deste computador. A frase de recuperação dela a traz de volta: use Encontrar contas na frase, ou importe a frase de novo.",
   "pq.remove.feeReserve": "Sua reserva de taxas tem {amount} LAX. Ela não se perde: volta com a conta.",
+  "pq.remove.balance":
+    "Esta conta tem {amount} LAX. Eles não se perdem, mas não podem ser enviados deste computador até a conta voltar.",
+  "pq.remove.balanceUnknown":
+    "O nó não conseguiu ler o que esta conta tem. O que ela tiver não se perde, mas não pode ser enviado deste computador até a conta voltar.",
   "pq.err.removePending":
     "Um pagamento desta conta ainda não está em um bloco. Espere por ele, ou cancele-o, e depois remova a conta.",
-  "pq.err.notDeployed": "Esta conta à prova quântica ainda não foi ativada.",
+  "pq.err.removeActivating": "A ativação desta conta ainda não é definitiva. Espere por ela e depois remova a conta.",
+  "pq.err.removeHeld":
+    "A ativação ou o abastecimento da reserva de taxas desta conta ainda espera no nó deste computador, atrás de uma transação anterior da conta pagadora, e ainda pode passar. Espere até que passe ou suma (no mais tardar quando o app reiniciar) e depois remova a conta.",
+  "pq.err.payerRaced": "Outro pagamento da conta pagadora saiu ao mesmo tempo, então nada foi enviado. Tente de novo.",
+  "pq.err.payerWaiting":
+    "Uma ativação ou abastecimento da reserva de taxas anterior da conta pagadora está esperando para ser enviado de novo, então nada foi enviado. Tente de novo mais tarde ou pague de outra conta.",
+  "pq.err.payerHeld":
+    "Uma ativação ou um abastecimento anterior da reserva de taxas pela conta pagadora ainda espera no nó deste computador, atrás de uma transação dessa conta que sumiu. Uma nova transação dessa conta também o deixaria passar, então nada foi enviado. Ele passa se a transação que falta voltar; senão, é descartado, no mais tardar quando o app reiniciar.",
+  "pq.err.reserveDrained":
+    "A reserva de taxas desta conta foi deixada de lado. Volte a confiar nela antes de abastecê-la.",
+  "pq.err.reserveFull":
+    "A reserva de taxas desta conta já tem o suficiente, ou ainda pode chegar uma transferência para ela: uma a caminho, ou uma cancelada cujo cancelamento ainda não é definitivo.",
+  "pq.err.activationCheck":
+    "A verificação da ativação não passou, então nada foi enviado. A conta continua como estava: tente de novo mais tarde.",
+  "pq.err.notDeployed": "Esta conta resistente à computação quântica ainda não foi ativada.",
   "pq.err.activation": "Uma ativação paga pelo menos 0,01 LAX.",
   "pq.err.alreadyActive": "Esta conta já está ativa na rede, então nada foi enviado. Ela foi atualizada.",
-  "pq.err.unknown": "Não há essa conta à prova quântica nesta carteira.",
+  "pq.err.alreadyWatch":
+    "Esta conta já está ativa na rede, com chaves trocadas a partir de outra cópia da sua frase, então nada foi enviado. Aqui ela é somente leitura.",
+  "pq.err.deploying": "A ativação desta conta já está a caminho. Ela fica ativa quando esse pagamento for definitivo.",
+  "pq.err.keyMismatch":
+    "Nada foi enviado: as chaves desta conta não batem com o que a frase dela gera neste computador. Reinicie a Parallax Wallet e tente de novo; se acontecer outra vez, remova a conta e crie uma nova.",
+  "pq.err.deprecated":
+    "Os contratos desta conta foram aposentados antes de ela ser ativada, então ela não pode ser ativada. O que o endereço dela tiver continua seu: mantenha a conta enquanto ela tiver fundos. Sem nada nela, você pode removê-la e criar uma nova.",
+  "pq.err.unknown": "Não há essa conta resistente à computação quântica nesta carteira.",
   "pq.err.checks":
     "Não conseguimos confirmar que sua nova conta funciona, então nada foi criado. Nenhum fundo foi tocado.",
   "pq.err.signingFault":
@@ -1003,7 +1181,6 @@ const ptBR: Dict = {
   "wallet.tx.status.failed": "Com falha",
   "wallet.tx.confirmations.one": "{n} confirmação",
   "wallet.tx.confirmations.other": "{n} confirmações",
-  "wallet.tx.finalizing": "Confirmações · {n} de {total}",
   "wallet.tx.block": "Bloco",
   "wallet.tx.position": "posição {n}",
   "wallet.tx.time": "Horário",
@@ -1169,11 +1346,10 @@ const ptBR: Dict = {
   "wallet.create.next": "Em seguida, você vai anotar sua frase de recuperação.",
   "wallet.create.cta": "Criar conta",
   "wallet.derive.cta": "Nova conta a partir desta frase",
-  "wallet.derive.native": "Conta nativa",
+  "wallet.derive.native": "Conta padrão",
   "wallet.derive.nativeDesc": "Uma conta padrão, como as outras desta frase.",
-  "wallet.derive.pq": "Conta Virtual SPHINCS+",
-  "wallet.derive.pqDesc":
-    "Resistente à computação quântica, criada a partir desta frase e ativada por um pagamento de outra conta.",
+  "wallet.derive.pq": "Conta resistente à computação quântica",
+  "wallet.derive.pqDesc": "Virtual SPHINCS+, criada a partir desta frase e ativada por um pagamento de outra conta.",
   "wallet.created.later": "Fazer depois",
   "wallet.created.savedDesc": "Guarde o arquivo e a senha em segurança, e em lugares separados.",
   "wallet.create.step.type": "Tipo",
@@ -1209,7 +1385,7 @@ const ptBR: Dict = {
     "Conecte-se e deixe a carteira sincronizar para ver o saldo de cada conta e quais já foram usadas.",
   "wallet.import.used": "Usada",
   "wallet.import.inWallet": "Já está na carteira",
-  "wallet.import.reserved": "Reservada para contas à prova de computação quântica",
+  "wallet.import.reserved": "Reservada para contas resistentes à computação quântica",
   "wallet.import.more": "Mostrar mais",
   "wallet.import.picked": "Selecionadas: {n}",
   "wallet.import.keyDesc": "A chave bruta da conta: 64 caracteres hexadecimais.",
@@ -1284,7 +1460,7 @@ const ptBR: Dict = {
   "wallet.find.accountsDesc": "As que já foram usadas vêm selecionadas; as que já estão na carteira aparecem marcadas.",
   "wallet.err.accountsInWallet": "As contas escolhidas já estão na carteira.",
   "wallet.err.pqLegPath":
-    "As contas 98 a 100 do Ledger Live são reservadas para a segunda chave das contas à prova de computação quântica. Escolha outra conta.",
+    "As contas 99 a 101 do Ledger Live são reservadas para contas resistentes à computação quântica. Escolha outra conta.",
   "wallet.accounts.show": "Mostrar {name}",
   "wallet.accounts.rename": "Renomear",
   "wallet.accounts.noBackup": "Sem backup",
@@ -1437,11 +1613,11 @@ const ptBR: Dict = {
     "O envio passa pelo seu nó. Conecte-o para revisar este envio; o que você digitou continua aqui.",
   "wallet.err.insufficient": "O saldo não cobre o valor e a taxa.",
   "wallet.err.seedOwnsPQ":
-    "Esta frase de recuperação é dona de contas à prova de computação quântica. Ela não pode ser removida enquanto elas estiverem na carteira.",
+    "Esta frase de recuperação é dona de contas resistentes à computação quântica. Ela não pode ser removida enquanto elas estiverem na carteira.",
   "wallet.err.ownerSeedLength":
-    "A nova frase de recuperação de uma conta à prova de computação quântica tem 24 palavras.",
+    "A nova frase de recuperação de uma conta resistente à computação quântica tem 24 palavras.",
   "wallet.err.notices": "Não foi possível guardar as notificações.",
-  "wallet.err.requote": "O destinatário agora é um contrato. Revise o envio de novo: ele precisa de uma nova taxa.",
+  "wallet.err.requote": "O endereço do destinatário agora tem um contrato, então a taxa mudou. Revise o envio de novo.",
   "wallet.err.seedExists": "Esta frase de recuperação já está na carteira.",
   "wallet.err.badMnemonic": "Frase de recuperação inválida. Confira cada palavra e a ordem delas.",
   "wallet.err.longPassphrase": "A passphrase é longa demais.",
@@ -1973,7 +2149,7 @@ const ptBR: Dict = {
   "settings.rpc.gasCap.desc": "O máximo de gas que eth_call e eth_estimateGas podem usar. 0 significa sem limite.",
   "settings.rpc.txFeeCap": "Limite de taxa por transação",
   "settings.rpc.txFeeCap.desc":
-    "Recusa transações enviadas via RPC que paguem mais do que isso em taxas. 0 significa sem limite.",
+    "O nó recusa transações que paguem mais do que isso em taxas, incluindo as desta carteira. 0 significa sem limite.",
   "settings.rpc.pvmTimeout": "Tempo limite de chamada",
   "settings.rpc.pvmTimeout.desc": "Por quanto tempo eth_call pode rodar. 0 significa sem limite.",
   "settings.rpc.logQueryLimit": "Limite do filtro de logs",

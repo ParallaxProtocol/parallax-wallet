@@ -124,16 +124,37 @@ export function DesktopBehaviors({
     [t, push],
   );
 
-  // What waits for an unlock while locked (backend/pqbackground.go). Locked, the
-  // accounts' names can't be read: the notification says "your account"
+  // What waits for an unlock while locked, and payments that won't be made:
+  // expired, or left out by another version of the payment that went out
+  // (backend/pqbackground.go). Locked, the accounts' names can't be read:
+  // the notification says "your account"
   useEffect(
     () =>
       onEvent<BackgroundEvent>("pq-background", (e) => {
+        const mine = accounts.current;
+        const own = mine.find((a) => a.id === e?.account);
+        if (e?.kind === "paymentNotMade") {
+          const calls = e.calls ?? [];
+          if (calls.length === 0) return;
+          const total = calls.reduce((s, c) => s + BigInt(c.valueWei), 0n);
+          const amount = `${formatLax(total.toString(), 6)} LAX`;
+          const first = calls[0].to;
+          const ownTo = mine.find((a) => sameAddress(a.address, first));
+          let to = ownTo ? accountLabel(ownTo, mine, t) : (contactName.current(first)?.name ?? shortHex(first, 8, 6));
+          if (calls.length > 1) to += ` ${t("pq.activity.andMore", { n: formatInt(calls.length - 1) })}`;
+          const account = own ? accountLabel(own, mine, t) : t("pq.badge");
+          const bodyKey = e.reason === "replaced" ? "notify.pq.notMade.replaced.body" : "notify.pq.expired.body";
+          const [title, body] = [t("notify.pq.expired", { amount }), t(bodyKey, { account, to })];
+          // To the account's Overview, where it's listed with Send again
+          const link = own ? `/?${new URLSearchParams({ account: own.id })}` : "/";
+          push("failed", title, body, link);
+          if (on.current) notify(title, body, () => go.current(link));
+          return;
+        }
         if (e?.kind !== "unlockToSend") return;
         const [title, body] = [t("notify.pq.unlockToSend"), t("notify.pq.unlockToSend.body")];
         // To the account's history (its address known once unlocked); while locked, the Overview
-        const address = accounts.current.find((a) => a.id === e.account)?.address;
-        const link = address ? `/history?${new URLSearchParams({ account: address })}` : "/";
+        const link = own?.address ? `/history?${new URLSearchParams({ account: own.address })}` : "/";
         const kind = "sent";
         push(kind, title, body, link);
         if (on.current) notify(title, body, () => go.current(link));

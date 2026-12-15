@@ -89,12 +89,12 @@ var walletScryptN, walletScryptP = keystore.StandardScryptN, keystore.StandardSc
 // WalletAccount is one account of the wallet.
 type WalletAccount struct {
 	// ID is what the app knows the account by: its address for a standard
-	// account, its pqID for a quantum-safe one, whose address isn't shown
-	// until its activation is final (pqinfo.go)
+	// account, its pqID for a quantum-safe one, which the PQ* methods take
+	// (pqinfo.go)
 	ID string `json:"id"`
 	// Kind is KindStandard or KindPQ
 	Kind    string `json:"kind"`
-	Address string `json:"address"` // EIP-55 checksummed; empty for a quantum-safe account not yet activated
+	Address string `json:"address"` // EIP-55 checksummed; a quantum-safe account's from the start, before its activation too
 	Name    string `json:"name"`
 	// WatchOnly marks an account whose key is on an offline signer: the
 	// wallet follows its balance and activity, and sends from it by
@@ -154,6 +154,9 @@ type WalletInfo struct {
 	// neither lists keeps its own place after what they do.
 	GroupOrder   []string `json:"groupOrder"`
 	AccountOrder []string `json:"accountOrder"`
+	// PQAvailable: quantum-safe accounts can be made on the network the
+	// node runs (pqaccount.go); where they can't, the app offers none
+	PQAvailable bool `json:"pqAvailable"`
 }
 
 // walletMeta is what the wallet keeps beside the keystore: nothing secret,
@@ -219,12 +222,16 @@ type Wallet struct {
 	pq     pqState
 	pqList pqDeploymentList
 	// relayHTTP reaches each relay service (pqrelay.go)
-	relayHTTP atomic.Pointer[func(string) *http.Client]
+	relayHTTP atomic.Pointer[func(relayerURL, account string) *http.Client]
 	// pqRecon and tokens cache what history reads that's costly: a
 	// quantum-safe account's reconciliation, and tokens' names
 	pqRecon pqReconcileCache
 	tokens  tokenMetaCache
-	// bg is the background signer (pqbackground.go)
+	// pqFinal is how far PQActivity has told of final payments
+	pqFinal pqFinalMark
+	// bg runs the quantum-safe accounts' engine (pqbackground.go): while
+	// the wallet is locked it holds no keys and signs nothing, it only
+	// sends again what was signed
 	bg background
 
 	// damaged names the stores found damaged as the wallet opened, for
@@ -380,22 +387,25 @@ func (w *Wallet) open(password string) error {
 	if err := w.dropPhraseKeyFiles(password); err != nil {
 		logging.Warn("Failed to remove the phrases' accounts' key files", "err", err)
 	}
-	// Which phrases own quantum-safe accounts, for the views to tell
-	if _, err := w.pqAccounts(); err != nil {
-		logging.Warn("Failed to read the quantum-safe accounts", "err", err)
-	}
+	// The quantum-safe accounts' store isn't read here: open runs under
+	// keyMu, which comes after the store's lock (Unlock reads it after)
 	if onOpen != nil {
 		onOpen()
 	}
 	return nil
 }
 
-// forget drops the labels from memory as the wallet locks.
+// forget drops the labels from memory as the wallet locks, and what
+// restores found of the phrases (noteLegOwner): a typed phrase's
+// fingerprint names it, and what was found may be out of date by the next
+// unlock. Until a restore looks again, their legs count as kept.
 func (w *Wallet) forget() {
 	w.mu.Lock()
 	w.meta, w.metaOpen = emptyMeta(), false
 	onClose := w.onClose
 	w.mu.Unlock()
+	w.pq.typedOwners.Clear()
+	w.pq.seedOwners.Clear()
 	if onClose != nil {
 		onClose()
 	}
@@ -419,6 +429,7 @@ func (w *Wallet) Info() WalletInfo {
 	accs := w.keys().Accounts()
 	// Read before w.mu, which the store's lock comes before
 	pqList := w.pqListIfOpen()
+	pqAvailable := w.PQAvailable()
 	v, err := w.loadVault()
 	if err != nil {
 		logging.Warn("Failed to read the wallet's vault", "err", err)
@@ -427,7 +438,7 @@ func (w *Wallet) Info() WalletInfo {
 	defer w.mu.Unlock()
 	// Locked, nothing about the accounts is told: not even how many
 	if v != nil && !w.metaOpen {
-		return WalletInfo{Accounts: []WalletAccount{}, KeystoreDir: w.dir, HasPassword: true, Locked: true, Seeds: []SeedInfo{}, HardwareWallets: []HardwareWalletInfo{}, Damaged: []string{}, GroupOrder: []string{}, AccountOrder: []string{}}
+		return WalletInfo{Accounts: []WalletAccount{}, KeystoreDir: w.dir, HasPassword: true, Locked: true, Seeds: []SeedInfo{}, HardwareWallets: []HardwareWalletInfo{}, Damaged: []string{}, GroupOrder: []string{}, AccountOrder: []string{}, PQAvailable: pqAvailable}
 	}
 	info := WalletInfo{
 		Accounts:    make([]WalletAccount, 0, len(accs)),
@@ -441,6 +452,7 @@ func (w *Wallet) Info() WalletInfo {
 		Damaged:         w.damagedStores(),
 		GroupOrder:      append([]string{}, w.meta.GroupOrder...),
 		AccountOrder:    append([]string{}, w.meta.AccountOrder...),
+		PQAvailable:     pqAvailable,
 	}
 	selected := false
 	for _, a := range accs {
@@ -743,9 +755,11 @@ func (w *Wallet) Create(name, password string) (WalletAccount, error) {
 	if err != nil {
 		return WalletAccount{}, err
 	}
-	w.keyMu.Lock()
-	acc, err := w.newAccount(password)
-	w.keyMu.Unlock()
+	var acc wallet.Account
+	err = w.underKeyMu(func() (err error) {
+		acc, err = w.newAccount(password)
+		return err
+	})
 	if err != nil {
 		return WalletAccount{}, err
 	}
@@ -789,14 +803,14 @@ func (w *Wallet) ImportPrivateKey(name, privateKeyHex, password string) (WalletA
 	}
 	defer zeroPrivateKey(priv)
 
-	w.keyMu.Lock()
-	acc, err := func() (wallet.Account, error) {
+	var acc wallet.Account
+	err = w.underKeyMu(func() (err error) {
 		if _, err := w.unlockVault(password); err != nil {
-			return wallet.Account{}, err
+			return err
 		}
-		return w.keys().ImportECDSA(priv, password)
-	}()
-	w.keyMu.Unlock()
+		acc, err = w.keys().ImportECDSA(priv, password)
+		return err
+	})
 	if errors.Is(err, keystore.ErrAccountAlreadyExists) {
 		return WalletAccount{}, ErrAccountExists
 	}
@@ -824,14 +838,14 @@ func (w *Wallet) ImportKeyfile(name, keyJSON, filePassword, password string) (Wa
 	if len(filePassword) > maxPasswordLen {
 		return WalletAccount{}, ErrWrongFilePassword
 	}
-	w.keyMu.Lock()
-	acc, err := func() (wallet.Account, error) {
+	var acc wallet.Account
+	err = w.underKeyMu(func() (err error) {
 		if _, err := w.unlockVault(password); err != nil {
-			return wallet.Account{}, err
+			return err
 		}
-		return w.keys().Import([]byte(keyJSON), filePassword, password)
-	}()
-	w.keyMu.Unlock()
+		acc, err = w.keys().Import([]byte(keyJSON), filePassword, password)
+		return err
+	})
 	switch {
 	case errors.Is(err, ErrWrongPassword), errors.Is(err, ErrNoPassword), errors.Is(err, ErrNeedsSetup):
 		return WalletAccount{}, err
@@ -917,19 +931,20 @@ func (w *Wallet) Remove(address, password string) error {
 	if len(password) > maxPasswordLen {
 		return ErrWrongPassword
 	}
-	w.keyMu.Lock()
-	if hasKeyFile(acc) {
-		err = w.keys().Delete(acc, password)
-		if errors.Is(err, keystore.ErrDecrypt) {
-			err = w.keyError(password)
+	err = w.underKeyMu(func() error {
+		if hasKeyFile(acc) {
+			err := w.keys().Delete(acc, password)
+			if errors.Is(err, keystore.ErrDecrypt) {
+				err = w.keyError(password)
+			}
+			return err
 		}
-	} else {
-		var key *ecdsa.PrivateKey
-		if key, err = w.signingKey(acc, password); err == nil {
+		key, err := w.signingKey(acc, password)
+		if err == nil {
 			zeroPrivateKey(key)
 		}
-	}
-	w.keyMu.Unlock()
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -1020,17 +1035,25 @@ func (w *Wallet) FindTx(address, hash string) (HistoryFind, error) {
 }
 
 // ExportHistory writes one wallet account's history, as q asks, to path
-// as CSV, its counterparties named from names.
+// as CSV, its counterparties named from names. A quantum-safe account's
+// is decorated as History's is: the calls of its payments a relay service
+// or another contract submitted, its fee-reserve top-ups, and who paid an
+// activation.
 func (w *Wallet) ExportHistory(q HistoryQuery, path string, names map[string]string, progress func(done, total uint64)) (int, error) {
 	if err := w.requireOpen(); err != nil {
 		return 0, err
 	}
-	addr, _, err := w.historyAccount(q.Address)
+	addr, pqa, err := w.historyAccount(q.Address)
 	if err != nil {
 		return 0, err
 	}
 	q.Address = addr.Hex()
-	return w.node.ExportHistory(q, path, names, progress)
+	var decorate func([]HistoryTx)
+	if pqa != nil {
+		a := *pqa
+		decorate = func(items []HistoryTx) { w.decoratePQHistory(a, items) }
+	}
+	return w.node.ExportHistory(q, path, names, progress, decorate)
 }
 
 // ---------------------------------------------------------------------------
@@ -1069,10 +1092,14 @@ type SendRequest struct {
 	Password string `json:"-"`
 }
 
-// SentTx is a transaction the node accepted into its pool.
+// SentTx is a transaction the node accepted into its pool. Unsure, for a
+// quantum-safe account's speed-up or cancel: it was kept and cut off as
+// it went out (ErrPQMayBeOut), so it may be out, with no Hash: it shows
+// with the payment it's for, which the wallet follows.
 type SentTx struct {
-	Hash  string `json:"hash"`
-	Nonce uint64 `json:"nonce"`
+	Hash   string `json:"hash"`
+	Nonce  uint64 `json:"nonce"`
+	Unsure bool   `json:"unsure,omitempty"`
 }
 
 // nodeReady reports whether the node is in a state to send from: synced,

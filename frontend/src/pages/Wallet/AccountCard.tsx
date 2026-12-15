@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowDownLeft, ArrowUpRight, TriangleAlert } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Landmark, TriangleAlert } from "lucide-react";
 import { api, type WalletAccount } from "../../lib/api";
 import { formatBalanceAmount, formatLax, shortHex } from "../../lib/format";
 import { STAGGER } from "../../lib/motion";
@@ -52,10 +52,25 @@ export function DamagedRow({ damaged }: { damaged: string[] }) {
 }
 
 /**
+ * FixedGasRow is a quantum-safe account's card row (its Receive's, and
+ * its Overview's until it's activated) about who can't pay it: some
+ * exchanges and mining pools send with a fixed 21,000 gas, which a
+ * quantum-safe account's receiving takes more than, so their payment
+ * fails. Receiving from them on a standard account and sending it on
+ * works (PQ-ACCOUNT-SPEC.md §9.1).
+ */
+export function FixedGasRow() {
+  const t = useT();
+  return (
+    <CardRow tone="warn" icon={Landmark} title={t("pq.receive.fixedGasTitle")} desc={t("pq.receive.fixedGasDesc")} />
+  );
+}
+
+/**
  * AccountHead is the top of an account's card: who it is, by its avatar,
  * name and badge, its address (the whole of it where the card has room,
  * shortened where it hasn't) to copy, and at its end `aside`. A
- * quantum-safe account not yet activated has no address to show.
+ * quantum-safe account's shows from its creation, before its activation.
  */
 export function AccountHead({ account, label, aside }: { account: WalletAccount; label: string; aside?: ReactNode }) {
   return (
@@ -81,8 +96,20 @@ export function AccountHead({ account, label, aside }: { account: WalletAccount;
   );
 }
 
-/** BalanceFigure is an account's balance as its card shows it, large, with where it was read under it. */
-export function BalanceFigure({ balanceWei, status }: { balanceWei: string | undefined; status: ReactNode }) {
+/**
+ * BalanceFigure is an account's balance as its card shows it, large, with
+ * where it was read under it, and a note on it after (a quantum-safe
+ * account's fee reserve).
+ */
+export function BalanceFigure({
+  balanceWei,
+  status,
+  note,
+}: {
+  balanceWei: string | undefined;
+  status: ReactNode;
+  note?: ReactNode;
+}) {
   const t = useT();
   return (
     <motion.div variants={STAGGER.item} className="flex flex-col gap-1">
@@ -94,6 +121,7 @@ export function BalanceFigure({ balanceWei, status }: { balanceWei: string | und
         <span className="text-2xl font-medium text-muted-foreground">LAX</span>
       </span>
       <span className="text-sm text-muted-foreground tabular-nums">{status}</span>
+      {note && <span className="max-w-xl text-sm text-muted-foreground">{note}</span>}
     </motion.div>
   );
 }

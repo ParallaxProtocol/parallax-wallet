@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"sync"
 
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
 	"github.com/ParallaxProtocol/parallax/v2/script/abi"
@@ -126,6 +127,8 @@ func (e *Deployment) validate() error {
 		return errors.New("missing code hash")
 	case len(e.AccountCreationCode) == 0:
 		return errors.New("missing account creation code")
+	case !creationDeploys(e.AccountCreationCode, e.AccountCodeHash):
+		return errors.New("the account creation code doesn't deploy the listed account code")
 	case e.KeyType != KeyTypeSLHDSA128s:
 		return fmt.Errorf("unsupported key type %q", e.KeyType)
 	case e.VerifyGasBound == 0 || e.VerifyGasBound > maxVerifyGasBound:
@@ -142,6 +145,34 @@ func (e *Deployment) validate() error {
 		}
 	}
 	return nil
+}
+
+// verifiedCreation remembers creation code and account code hash pairs
+// creationDeploys has checked, so a list parsed again costs one hash.
+var verifiedCreation sync.Map // [2]util.Hash → struct{}
+
+// creationDeploys reports whether some suffix of creation code hashes to
+// want. Solidity's creation code ends with the runtime code it returns,
+// and the account has no immutables to patch into it (every account's code
+// is the same), so the runtime of the same build is one of its suffixes.
+// It catches an entry whose creation code (what restore and predict use
+// for addresses) and account code hash (what genuineness is judged by)
+// come from different builds, where restore would find nothing. It doesn't
+// prove that running the creation code returns that suffix: genuineness is
+// still the listed hash of the code at an account's address on chain, and
+// the shipped entries are pinned to the contracts' build by a test.
+func creationDeploys(creation []byte, want util.Hash) bool {
+	key := [2]util.Hash{crypto.Keccak256Hash(creation), want}
+	if _, ok := verifiedCreation.Load(key); ok {
+		return true
+	}
+	for i := range creation {
+		if crypto.Keccak256Hash(creation[i:]) == want {
+			verifiedCreation.Store(key, struct{}{})
+			return true
+		}
+	}
+	return false
 }
 
 // ForChain is every entry for a chain, oldest first: what restore and
@@ -191,27 +222,34 @@ func (e *Deployment) Predict(pqKey []byte, ecdsaSigner util.Address, keyGenerati
 }
 
 // CheckCode checks the entry's contracts on chain: the factory, verifier
-// and every helper must have exactly the listed code. An entry that fails
-// isn't used (spec §7.5); code is what eth_getCode returns.
+// and every helper must have exactly the listed code, and the factory's
+// code must carry the entry's account creation code, which is what it
+// deploys, so the addresses predicted from that code are the factory's.
+// An entry that fails isn't used (spec §7.5); code is what eth_getCode
+// returns.
 func (e *Deployment) CheckCode(code func(util.Address) ([]byte, error)) error {
-	check := func(name string, a util.Address, want util.Hash) error {
+	check := func(name string, a util.Address, want util.Hash) ([]byte, error) {
 		c, err := code(a)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(c) == 0 || crypto.Keccak256Hash(c) != want {
-			return fmt.Errorf("%w: %s %s", ErrCodeMismatch, name, a.Hex())
+			return nil, fmt.Errorf("%w: %s %s", ErrCodeMismatch, name, a.Hex())
 		}
-		return nil
+		return c, nil
 	}
-	if err := check("factory", e.Factory, e.FactoryCodeHash); err != nil {
+	fc, err := check("factory", e.Factory, e.FactoryCodeHash)
+	if err != nil {
 		return err
 	}
-	if err := check("verifier", e.Verifier, e.VerifierCodeHash); err != nil {
+	if !bytes.Contains(fc, e.AccountCreationCode) {
+		return fmt.Errorf("%w: factory %s doesn't deploy the listed account code", ErrCodeMismatch, e.Factory.Hex())
+	}
+	if _, err := check("verifier", e.Verifier, e.VerifierCodeHash); err != nil {
 		return err
 	}
 	for _, h := range e.Helpers {
-		if err := check("verifier helper", h.Address, h.CodeHash); err != nil {
+		if _, err := check("verifier helper", h.Address, h.CodeHash); err != nil {
 			return err
 		}
 	}

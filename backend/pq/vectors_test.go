@@ -4,6 +4,7 @@
 package pq
 
 import (
+	"crypto/ecdsa"
 	"encoding/json"
 	"math/big"
 	"math/rand/v2"
@@ -19,8 +20,11 @@ import (
 // accept each intent with these signatures, which proves its digest is the
 // wallet's (spec §8.2, §13.2). The PQ leg uses the contracts' mock
 // verifier's scheme, keccak256(pqKey ‖ digest), so the vectors test the
-// encoding, not SLH-DSA. Regenerate with PQ_UPDATE_VECTORS=1 and copy the
-// file to parallax-pq-account/test/vectors/.
+// encoding, not SLH-DSA. The rotations do the same for Rotate's digest
+// and rotate's calldata: each is an execute whose one call is rotate, the
+// new keys' proof of possession signed over the wallet's Rotate digest.
+// Regenerate with PQ_UPDATE_VECTORS=1 and copy the file to
+// parallax-pq-account/test/vectors/.
 
 const vectorsFile = "testdata/eip712-vectors.json"
 
@@ -50,10 +54,31 @@ type vector struct {
 	Calldata       hexutil.Bytes `json:"calldata"`
 }
 
+// rotationVector is an execute whose batch is the one call rotate: the
+// account has pqKey and ecdsaSigner at nonce, and ends with the new keys.
+type rotationVector struct {
+	ChainID          uint64        `json:"chainId"`
+	Account          util.Address  `json:"account"`
+	Nonce            *hexutil.Big  `json:"nonce"`
+	PQKey            hexutil.Bytes `json:"pqKey"`
+	ECDSASigner      util.Address  `json:"ecdsaSigner"`
+	NewVerifier      util.Address  `json:"newVerifier"`
+	NewPQKey         hexutil.Bytes `json:"newPqKey"`
+	NewECDSASigner   util.Address  `json:"newEcdsaSigner"`
+	NewKeyGeneration *hexutil.Big  `json:"newKeyGeneration"`
+	RotateDigest     util.Hash     `json:"rotateDigest"`
+	NewPQSig         hexutil.Bytes `json:"newPqSig"`
+	NewECDSASig      hexutil.Bytes `json:"newEcdsaSig"`
+	Digest           util.Hash     `json:"digest"`
+	Calldata         hexutil.Bytes `json:"calldata"`
+}
+
 type vectorFile struct {
-	Note    string   `json:"note"`
-	Count   int      `json:"count"`
-	Vectors []vector `json:"vectors"`
+	Note          string           `json:"note"`
+	Count         int              `json:"count"`
+	Vectors       []vector         `json:"vectors"`
+	RotationCount int              `json:"rotationCount"`
+	Rotations     []rotationVector `json:"rotations"`
 }
 
 func makeVectors(t *testing.T) vectorFile {
@@ -113,6 +138,68 @@ func makeVectors(t *testing.T) vectorFile {
 		out.Vectors = append(out.Vectors, v)
 	}
 	out.Count = len(out.Vectors)
+	out.Rotations = makeRotationVectors(t, key, pqKey)
+	out.RotationCount = len(out.Rotations)
+	return out
+}
+
+// makeRotationVectors: rotations from the vectors' keys to new ones, every
+// third turning the ECDSA leg off (a zero signer, no signature). The new
+// verifier is an address the contracts' test puts the mock verifier at.
+func makeRotationVectors(t *testing.T, key *ecdsa.PrivateKey, pqKey []byte) []rotationVector {
+	t.Helper()
+	r := rand.New(rand.NewPCG(2110, 8499))
+	var out []rotationVector
+	for i := range 6 {
+		chain := uint64(2110 + i%2)
+		account := randAddr(r)
+		nonce := big.NewInt(int64(r.IntN(5)))
+		newKey, _ := crypto.ToECDSA(crypto.Keccak256([]byte("parallax pq vectors new ecdsa key"), []byte{byte(i)}))
+		rot := &Rotation{
+			Nonce:         nonce,
+			Verifier:      util.Address{0x5e, 0x1f, byte(i)},
+			PQKey:         crypto.Keccak256([]byte("mock pq key next"), []byte{byte(i)}),
+			ECDSASigner:   crypto.PubkeyToAddress(newKey.PublicKey),
+			KeyGeneration: big.NewInt(int64(1 + r.IntN(999))),
+		}
+		if i%3 == 2 {
+			rot.ECDSASigner = util.Address{}
+		}
+		rd := rot.Digest(new(big.Int).SetUint64(chain), account)
+		newPQSig := crypto.Keccak256(rot.PQKey, rd[:])
+		newEC := []byte{}
+		if rot.ECDSASigner != (util.Address{}) {
+			var err error
+			if newEC, err = SignECDSA(newKey, rd); err != nil {
+				t.Fatal(err)
+			}
+		}
+		call, err := PackRotate(rot, newPQSig, newEC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := &Intent{
+			Calls: []Call{{Target: account, Value: new(big.Int), Data: call}}, Nonce: nonce,
+			Deadline: big.NewInt(4_000_000_000), CallsGas: big.NewInt(300_000), BaseGas: big.NewInt(200_000),
+			MaxGasPrice: big.NewInt(1_250_000_000), MaxRefund: big.NewInt(10_000_000_000_000_000),
+			RelayerFee: big.NewInt(int64(r.IntN(1000))), RefundReceiver: randAddr(r),
+		}
+		d := in.Digest(new(big.Int).SetUint64(chain), account)
+		ec, err := SignECDSA(key, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := PackExecute(in, crypto.Keccak256(pqKey, d[:]), ec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, rotationVector{
+			ChainID: chain, Account: account, Nonce: (*hexutil.Big)(nonce), PQKey: pqKey,
+			ECDSASigner: crypto.PubkeyToAddress(key.PublicKey), NewVerifier: rot.Verifier, NewPQKey: rot.PQKey,
+			NewECDSASigner: rot.ECDSASigner, NewKeyGeneration: (*hexutil.Big)(rot.KeyGeneration), RotateDigest: rd,
+			NewPQSig: newPQSig, NewECDSASig: newEC, Digest: d, Calldata: data,
+		})
+	}
 	return out
 }
 

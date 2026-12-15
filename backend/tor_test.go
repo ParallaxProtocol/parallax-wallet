@@ -2,15 +2,18 @@ package backend
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -296,7 +299,7 @@ func TestTorPurposesIsolated(t *testing.T) {
 	tc := NewTorController(t.TempDir())
 	defer tc.Close()
 	creds := map[string]string{}
-	for _, p := range []string{PurposeUpdates, PurposeAssistant, PurposeRelayer("a.onion"), PurposeRelayer("b.example")} {
+	for _, p := range []string{PurposeUpdates, PurposeAssistant, PurposeRelayer("a.onion", "0xa"), PurposeRelayer("b.example", "0xa"), PurposeRelayer("b.example", "0xb")} {
 		tr := tc.transport("127.0.0.1:9050", p)
 		if tr != tc.transport("127.0.0.1:9050", p) {
 			t.Fatalf("%s: a new transport for each request", p)
@@ -313,5 +316,127 @@ func TestTorPurposesIsolated(t *testing.T) {
 		if tr.ResponseHeaderTimeout == 0 {
 			t.Fatalf("%s: no header timeout", p)
 		}
+	}
+}
+
+// TestRelayHTTPClient: a relay service on this computer is reached
+// directly, also while Tor is on and not there (L-h); an onion service
+// isn't reached with Tor off, by a client made then or one made while Tor
+// was on (L-g); any other goes by Tor's rules (fails closed).
+func TestRelayHTTPClient(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	defer srv.Close()
+
+	tc := NewTorController(t.TempDir())
+	defer tc.Close()
+	tc.Apply(GUIConfig{Tor: true, TorSystem: true, Proxy: closedPort(t)})
+	deadline := time.Now().Add(5 * time.Second)
+	for tc.Status().State == "starting" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	const onion = "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuv.onion"
+	local := tc.RelayHTTPClient(srv.URL, "0xabc", 5*time.Second)
+	resp, err := local.Get(srv.URL + "/v1/status/x")
+	if err != nil {
+		t.Fatalf("a relay service on this computer, Tor on: %v", err)
+	}
+	resp.Body.Close()
+	if hits.Load() != 1 {
+		t.Fatal("not reached")
+	}
+	// Any other service fails closed while Tor isn't there
+	other := tc.RelayHTTPClient("https://relay.example", "0xabc", 5*time.Second)
+	if resp, err := other.Get(srv.URL); err == nil {
+		resp.Body.Close()
+		t.Fatal("a request went out with Tor on and not there")
+	}
+	early := tc.RelayHTTPClient(onion, "0xabc", 5*time.Second)
+	if early == nil {
+		t.Fatal("no client for an onion service with Tor on")
+	}
+
+	tc.Apply(GUIConfig{})
+	if tc.RelayHTTPClient(onion, "0xabc", time.Second) != nil || tc.RelayHTTPClient(onion+".", "0xabc", time.Second) != nil {
+		t.Fatal("a client for an onion service with Tor off")
+	}
+	// Made while Tor was on, used once it's off: refused, not resolved
+	if _, err := early.Get(onion + "/v1/status/x"); !errors.Is(err, errOnionWithoutTor) {
+		t.Fatalf("an onion service with Tor turned off since: %v", err)
+	}
+	if _, err := early.Get("http://ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUV.ONION./"); !errors.Is(err, errOnionWithoutTor) {
+		t.Fatalf("an onion name in capitals, with a trailing dot: %v", err)
+	}
+	if hits.Load() != 1 {
+		t.Fatal("something reached the server")
+	}
+}
+
+// TestLoopbackOnly (R26(c), R53): the loopback dialer connects only to
+// loopback addresses: any other, which a "localhost" resolved elsewhere
+// would give, is refused before the connection is made (errNotLoopback),
+// so nothing reaches another computer, bypassing Tor.
+func TestLoopbackOnly(t *testing.T) {
+	for _, a := range []string{"127.0.0.1:80", "127.5.6.7:1", "[::1]:443"} {
+		if err := loopbackOnly("tcp", a, nil); err != nil {
+			t.Errorf("%s refused: %v", a, err)
+		}
+	}
+	for _, a := range []string{"10.0.0.1:80", "192.0.2.1:443", "[2001:db8::1]:80", "0.0.0.0:80", "[::]:80"} {
+		if err := loopbackOnly("tcp", a, nil); !errors.Is(err, errNotLoopback) {
+			t.Errorf("%s: %v", a, err)
+		}
+	}
+	if err := loopbackOnly("tcp", "localhost", nil); err == nil {
+		t.Error("an address with no port taken")
+	}
+
+	// The transport's own dialer: a loopback service is reached, one
+	// elsewhere isn't, its listener never sees a connection
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	dial := loopbackTransport().DialContext
+	c, err := dial(context.Background(), "tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatalf("a loopback service: %v", err)
+	}
+	c.Close()
+	var other net.IP
+	if addrs, err := net.InterfaceAddrs(); err == nil {
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
+				other = n.IP
+				break
+			}
+		}
+	}
+	if other == nil {
+		if _, err := dial(context.Background(), "tcp", "192.0.2.1:9"); !errors.Is(err, errNotLoopback) {
+			t.Fatalf("an address elsewhere: %v", err)
+		}
+		return
+	}
+	far, err := net.Listen("tcp", net.JoinHostPort(other.String(), "0"))
+	if err != nil {
+		t.Skipf("no listener on %s: %v", other, err)
+	}
+	defer far.Close()
+	accepted := make(chan struct{}, 1)
+	go func() {
+		if c, err := far.Accept(); err == nil {
+			c.Close()
+			accepted <- struct{}{}
+		}
+	}()
+	if _, err := dial(context.Background(), "tcp", far.Addr().String()); !errors.Is(err, errNotLoopback) {
+		t.Fatalf("an address of this computer's off loopback: %v", err)
+	}
+	select {
+	case <-accepted:
+		t.Fatal("the listener elsewhere saw a connection")
+	case <-time.After(200 * time.Millisecond):
 	}
 }

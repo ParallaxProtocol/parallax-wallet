@@ -15,6 +15,7 @@ import {
   Search,
   Timer,
   Trash2,
+  TriangleAlert,
   Usb,
   X,
   ShieldCheck,
@@ -32,7 +33,7 @@ import {
 import { DEVICE_NAME } from "../../components/hardware/Device";
 import { shortHex } from "../../lib/format";
 import { SPRING, STAGGER, useStagger } from "../../lib/motion";
-import { accountLabel, groupAccounts, groupKey, hardwarePlace, useWallet } from "../../lib/wallet";
+import { accountLabel, groupAccounts, groupKey, hardwarePlace, usePQAvailable, useWallet } from "../../lib/wallet";
 import { useT, useTn } from "../../i18n";
 import { Panel, Section } from "../../components/ui/Panel";
 import { Pill } from "../../components/ui/Pill";
@@ -54,6 +55,8 @@ import {
 } from "../../lib/accountCreating";
 import { Select } from "../../components/ui/Select";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
+import { Modal, ModalForm } from "../../components/ui/Modal";
+import { useOfflineMode } from "../../lib/offline";
 
 type Action = "backup" | "remove";
 type SeedAction = "reveal" | "remove";
@@ -75,6 +78,8 @@ export function AccountsSettings() {
   const [action, setAction] = useState<{ kind: Action; account: WalletAccount } | null>(null);
   const creating = useAccountCreating();
   const defaultName = useDefaultName();
+  // A Virtual SPHINCS+ account asked for from a phrase, until its warning is read
+  const [weakCopy, setWeakCopy] = useState<string | null>(null);
 
   const info = wallet.info;
   if (!info) return null;
@@ -149,7 +154,12 @@ export function AccountsSettings() {
               <DeriveRow
                 busy={!!creating && !creating.error}
                 onNative={() => startAccountCreate("native", seed.id, defaultName, t, wallet.refresh)}
-                onQuantumSafe={() => startAccountCreate("pq", seed.id, defaultName, t, wallet.refresh)}
+                onQuantumSafe={() =>
+                  // A phrase made here for quantum-safe accounts has no other copies to warn of
+                  seed.madeHere || weakCopyRead(seed.id)
+                    ? startAccountCreate("pq", seed.id, defaultName, t, wallet.refresh)
+                    : setWeakCopy(seed.id)
+                }
               />
             </Panel>
           ))}
@@ -216,7 +226,71 @@ export function AccountsSettings() {
         label={target ? label(target) : ""}
         onClose={close}
       />
+      <WeakCopyModal
+        seedId={weakCopy}
+        onClose={() => setWeakCopy(null)}
+        onGo={(id) => {
+          setWeakCopy(null);
+          startAccountCreate("pq", id, defaultName, t, wallet.refresh);
+        }}
+      />
     </div>
+  );
+}
+
+/** Where it's kept that a phrase's weakest-copy warning was read, so it shows once per phrase. */
+const weakCopyKey = (seedId: string) => `pq.weakCopy.${seedId}`;
+const weakCopyRead = (seedId: string) => localStorage.getItem(weakCopyKey(seedId)) !== null;
+
+/**
+ * WeakCopyModal comes before the first Virtual SPHINCS+ account made from
+ * a phrase the wallet has (PQ-ACCOUNT-SPEC.md §6.1): the account is only
+ * as safe as every copy of the phrase, wherever else it was typed or kept.
+ * A new phrase (Create accounts) has no other copies: none is shown for
+ * it (SeedInfo.madeHere). Read, it isn't shown again for that phrase. A
+ * warning, so Cancel is the default, Enter's too.
+ */
+function WeakCopyModal({
+  seedId,
+  onClose,
+  onGo,
+}: {
+  seedId: string | null;
+  onClose: () => void;
+  onGo: (seedId: string) => void;
+}) {
+  const t = useT();
+  return (
+    <Modal
+      open={!!seedId}
+      onClose={onClose}
+      title={t("pq.derive.weakTitle")}
+      icon={<TriangleAlert className="size-4" />}
+    >
+      <ModalForm
+        onSubmit={onClose}
+        footer={
+          <>
+            <button type="submit" className="btn btn-secondary" data-autofocus>
+              {t("common.cancel")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                if (!seedId) return;
+                localStorage.setItem(weakCopyKey(seedId), String(Date.now()));
+                onGo(seedId);
+              }}
+            >
+              {t("pq.derive.weakCta")}
+            </button>
+          </>
+        }
+      >
+        <p>{t("pq.derive.weakBody")}</p>
+      </ModalForm>
+    </Modal>
   );
 }
 
@@ -666,7 +740,8 @@ function CreatingRow({ creating, onRetry }: { creating: AccountCreating; onRetry
 /**
  * DeriveRow is a phrase group's "New account from this phrase": it folds
  * open in place to the two kinds of account a phrase makes, a native one
- * or a Virtual SPHINCS+ one, each made in place in the group (CreatingRow).
+ * or a Virtual SPHINCS+ one (not on an offline signer, nor on a network
+ * without the contracts), each made in place in the group (CreatingRow).
  */
 function DeriveRow({
   onNative,
@@ -679,6 +754,8 @@ function DeriveRow({
   busy?: boolean;
 }) {
   const t = useT();
+  const offline = useOfflineMode();
+  const quantumSafe = usePQAvailable() && !offline;
   const [open, setOpen] = useState(false);
   const option = (Icon: typeof Plus, title: string, desc: string, onClick: () => void, disabled?: boolean) => (
     <button
@@ -725,7 +802,9 @@ function DeriveRow({
           >
             <div className="flex flex-col divide-y divide-border border-t border-border">
               {option(KeyRound, t("wallet.derive.native"), t("wallet.derive.nativeDesc"), onNative, busy)}
-              {option(ShieldCheck, t("wallet.derive.pq"), t("wallet.derive.pqDesc"), onQuantumSafe, busy)}
+              {/* An offline signer holds standard keys only: a Virtual SPHINCS+ account's checks need the network */}
+              {quantumSafe &&
+                option(ShieldCheck, t("wallet.derive.pq"), t("wallet.derive.pqDesc"), onQuantumSafe, busy)}
             </div>
           </motion.div>
         )}

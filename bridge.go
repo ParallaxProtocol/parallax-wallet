@@ -177,6 +177,7 @@ var secretMethods = map[string]bool{
 	"PQSend":                 true,
 	"PQSpeedUp":              true,
 	"PQCreate":               true,
+	"PQFundReserve":          true,
 	"PQNewWords":             true,
 	"PQRefresh":              true,
 	"PQRemove":               true,

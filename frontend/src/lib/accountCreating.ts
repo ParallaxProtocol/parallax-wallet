@@ -44,7 +44,9 @@ export function useAccountCreating(): AccountCreating | null {
 /**
  * startAccountCreate makes an account of kind from a phrase in the
  * wallet, named name: its row shows until refresh, after it's made, has
- * the account in the list. Nothing starts while one is being made.
+ * the account in the list. Nothing starts while one is being made. The
+ * new account's id, or null if none was made (the error is kept for its
+ * row).
  */
 export async function startAccountCreate(
   kind: AccountCreating["kind"],
@@ -52,21 +54,22 @@ export async function startAccountCreate(
   name: string,
   t: (k: string, v?: Record<string, string | number>) => string,
   refresh: () => Promise<void>,
-): Promise<void> {
-  if (current && !current.error) return;
+): Promise<string | null> {
+  if (current && !current.error) return null;
   set({ kind, seedId, name, progress: null });
   stopEvents?.();
   stopEvents = onEvent<PQCreateProgress>("pq-create", (p) => {
     if (current && !current.error) set({ ...current, progress: p });
   });
   try {
-    if (kind === "pq") await api.pqCreate({ seedId, name });
-    else await api.walletDeriveAccount(seedId, name);
+    const made = kind === "pq" ? await api.pqCreate({ seedId, name }) : await api.walletDeriveAccount(seedId, name);
     // The account's own row takes the place of this one
     await refresh();
     set(null);
+    return made.id;
   } catch (e) {
     set({ kind, seedId, name, progress: null, error: walletError(e, t) });
+    return null;
   } finally {
     stopEvents?.();
     stopEvents = null;

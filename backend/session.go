@@ -4,6 +4,7 @@
 package backend
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"sync"
@@ -62,10 +63,27 @@ type session struct {
 	holds int
 	// emit tells the app the wallet locked or unlocked
 	emit func(locked bool)
+	// ctx ends as the wallet locks (cause ErrLocked); nil while locked
+	ctx  context.Context
+	stop context.CancelCauseFunc
 }
 
 // Unlock opens the wallet with its password, for WithPassword to draw on.
 func (w *Wallet) Unlock(password string) error {
+	if err := w.unlock(password); err != nil {
+		return err
+	}
+	// Which phrases own quantum-safe accounts, for the views to tell: read
+	// once keyMu is let go, since the store's lock comes before it
+	// (pqstore.go) and an engine pass may hold it while it waits on keyMu
+	w.notePQOpened()
+	w.announce()
+	return nil
+}
+
+// unlock is Unlock under keyMu: the password checked, kept, and what the
+// wallet key opens opened.
+func (w *Wallet) unlock(password string) error {
 	w.keyMu.Lock()
 	defer w.keyMu.Unlock()
 	if len(password) > maxPasswordLen {
@@ -100,8 +118,20 @@ func (w *Wallet) Unlock(password string) error {
 		w.Lock()
 		return err
 	}
-	w.announce()
 	return nil
+}
+
+// sessionContext is a context that ends as the wallet locks, with
+// ErrLocked as its cause: what runs on the session's behalf with its
+// password (the quantum-safe accounts' engine, a payment being signed)
+// stops then instead of signing on. ErrLocked while locked.
+func (w *Wallet) sessionContext() (context.Context, error) {
+	w.sess.mu.Lock()
+	defer w.sess.mu.Unlock()
+	if w.sess.key == nil || w.sess.ctx == nil {
+		return nil, ErrLocked
+	}
+	return w.sess.ctx, nil
 }
 
 // Lock forgets the wallet password and the wallet key, and what the key
@@ -255,6 +285,7 @@ func (w *Wallet) keep(password string, wkey []byte) error {
 	s.mu.Lock()
 	s.dropLocked()
 	s.key, s.sealed, s.wkey = key, sealed, held
+	s.ctx, s.stop = context.WithCancelCause(context.Background())
 	s.resetLocked()
 	s.mu.Unlock()
 	return nil
@@ -303,6 +334,11 @@ func (s *session) dropLocked() {
 	}
 	clear(s.sealed)
 	s.sealed = nil
+	// What runs on the session's behalf ends with it
+	if s.stop != nil {
+		s.stop(ErrLocked)
+		s.ctx, s.stop = nil, nil
+	}
 	s.gen++
 	if s.timer != nil {
 		s.timer.Stop()

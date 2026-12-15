@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/ParallaxProtocol/parallax/v2/logging"
@@ -322,8 +323,13 @@ const (
 	PurposeAssistant = "assistant"
 )
 
-// PurposeRelayer is the purpose of the requests to one relay service.
-func PurposeRelayer(host string) string { return "relayer/" + host }
+// PurposeRelayer is the purpose of the requests to one relay service
+// about one account: each pair on circuits of its own, so a service can't
+// link one quantum-safe account's requests to another's by the circuit
+// they come over.
+func PurposeRelayer(host, account string) string {
+	return "relayer/" + host + "/" + strings.ToLower(account)
+}
 
 // Timeouts every request of the app's own has, whatever its client's
 // overall Timeout: connecting (through Tor, a circuit can take a while),
@@ -348,8 +354,20 @@ type torTransport struct {
 	purpose string
 }
 
+// errOnionWithoutTor: a request to an onion service while Tor is off,
+// which never goes out: its name would go to the system's resolver.
+var errOnionWithoutTor = errors.New("tor: an onion service can't be reached while Tor is off")
+
 func (tt torTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !tt.t.Enabled() {
+		// Checked on each request, not only as the client was made: Tor
+		// may have been turned off since (L-g)
+		if onionHost(req.URL.Hostname()) {
+			if req.Body != nil {
+				req.Body.Close()
+			}
+			return nil, errOnionWithoutTor
+		}
 		return directTransport().RoundTrip(req)
 	}
 	route, err := tt.t.Route(req.Context())
@@ -365,7 +383,83 @@ func (tt torTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 var (
 	directOnce sync.Once
 	direct     *http.Transport
+
+	loopbackOnce sync.Once
+	loopback     *http.Transport
 )
+
+// hostName is a URL's host name as the checks below compare it: lower
+// case, with no trailing dot.
+func hostName(host string) string {
+	return strings.TrimSuffix(strings.ToLower(host), ".")
+}
+
+// onionHost reports whether host names an onion service.
+func onionHost(host string) bool {
+	return strings.HasSuffix(hostName(host), ".onion")
+}
+
+// loopbackHost reports whether host names this computer: localhost, or a
+// loopback address.
+func loopbackHost(host string) bool {
+	host = hostName(host)
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// RelayHTTPClient is how the app reaches relay service relayerURL about
+// account (Wallet.SetRelayHTTP): through Tor while it's on, on circuits of
+// their own per service and account (PurposeRelayer); a service on this
+// computer directly, as Tor's exit can't reach it and nothing leaves the
+// computer (L-h); and an onion service not at all while Tor is off (nil),
+// as its name would go to the system's resolver, which each request
+// checks again, Tor being turned off meanwhile (L-g).
+func (t *TorController) RelayHTTPClient(relayerURL, account string, timeout time.Duration) *http.Client {
+	host, name := relayerURL, relayerURL
+	if u, err := url.Parse(relayerURL); err == nil {
+		host, name = u.Host, u.Hostname()
+	}
+	switch {
+	case loopbackHost(name):
+		return &http.Client{Transport: loopbackTransport(), Timeout: timeout}
+	case onionHost(name) && !t.Enabled():
+		return nil
+	}
+	return t.HTTPClient(PurposeRelayer(host, account), timeout)
+}
+
+// errNotLoopback: a name of this computer's resolved elsewhere.
+var errNotLoopback = errors.New("tor: a local service's address isn't on this computer")
+
+// loopbackTransport reaches services on this computer: directly, with no
+// proxy, dialling only loopback addresses, so a "localhost" the resolver
+// sends elsewhere isn't followed off the computer.
+func loopbackTransport() *http.Transport {
+	loopbackOnce.Do(func() {
+		loopback = directTransport().Clone()
+		loopback.Proxy = nil
+		d := &net.Dialer{Timeout: httpDialTimeout, KeepAlive: 30 * time.Second, Control: loopbackOnly}
+		loopback.DialContext = d.DialContext
+	})
+	return loopback
+}
+
+// loopbackOnly is the loopback dialer's check of each address it is about
+// to connect to, once resolved: errNotLoopback unless it's a loopback
+// address (127.0.0.0/8, ::1), so nothing reaches another computer.
+func loopbackOnly(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+		return errNotLoopback
+	}
+	return nil
+}
 
 // directTransport is Go's default transport with the app's timeouts.
 func directTransport() *http.Transport {

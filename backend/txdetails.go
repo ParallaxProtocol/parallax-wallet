@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
+	"sync"
 
 	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 
@@ -163,7 +164,10 @@ type WalletActivity struct {
 
 // WalletActivity lists the transactions from or to any of the wallet's
 // accounts in the blocks after `after`, oldest first, and the head it read
-// up to, for the next call.
+// up to, for the next call. LAX a genuine quantum-safe account paid one of
+// them from inside its call is listed as a transfer from the account; one
+// of the wallet's own quantum-safe accounts' payments is PQActivity's to
+// tell, once, as sent.
 func (w *Wallet) WalletActivity(after uint64) ([]WalletTx, uint64, error) {
 	if err := w.requireOpen(); err != nil {
 		return nil, 0, err
@@ -190,6 +194,13 @@ func (w *Wallet) WalletActivity(after uint64) ([]WalletTx, uint64, error) {
 	for _, addr := range w.addresses() {
 		mine[addr] = true
 	}
+	ownPQ := map[util.Address]bool{}
+	for _, a := range w.pqListIfOpen() {
+		if a.Address != "" {
+			ownPQ[util.HexToAddress(a.Address)] = true
+		}
+	}
+	accounts := newPQAccountCheck(bc, w.node.accountCodes(bc), false)
 	signer := types.LatestSignerForChainID(bc.Config().ChainID)
 	for num := after + 1; num <= headNum; num++ {
 		block := bc.GetBlockByNumber(num)
@@ -212,7 +223,10 @@ func (w *Wallet) WalletActivity(after uint64) ([]WalletTx, uint64, error) {
 				if i >= len(receipts) {
 					continue
 				}
-				acct, calls := executedCalls(tx, receipts[i].Logs)
+				acct, calls := executedCalls(tx, receipts[i].Logs, accounts)
+				if ownPQ[acct] {
+					continue
+				}
 				for _, c := range calls {
 					if c.Value == nil || c.Value.Sign() <= 0 || !mine[c.Target] || c.Target == acct {
 						continue
@@ -261,21 +275,53 @@ func (w *Wallet) WalletActivity(after uint64) ([]WalletTx, uint64, error) {
 	return out, headNum, nil
 }
 
+// pqFinalMark is how far PQActivity has told of the payments that became
+// final: through the block it last told of, as of the head it read to.
+// The confirmations needed can change between two calls: the next goes
+// on from there, telling of none twice and skipping none.
+type pqFinalMark struct {
+	mu      sync.Mutex
+	set     bool
+	head    uint64
+	through uint64
+}
+
 // PQActivity is WalletActivity's part for quantum-safe accounts: what
 // they received and paid in the blocks after `after`, up to head, and the
-// payments that became final (finalDepth deep) in them.
+// payments that became final (finalDepth deep) since the last call.
 func (w *Wallet) PQActivity(after, head uint64) []WalletPQEvent {
 	out := []WalletPQEvent{}
 	accounts, err := w.pqAccounts()
 	if err != nil || head <= after {
 		return out
 	}
-	if head-after > walletActivityMaxBlocks {
-		after = head - walletActivityMaxBlocks
-	}
 	prl := w.node.Parallax()
 	if prl == nil {
 		return out
+	}
+	// The blocks whose payments are final now and weren't when last told
+	// of: past the last call's (when it read up to after), else those that
+	// became final after `after`, at the confirmations set now
+	depth := w.finalDepth() - 1
+	lowF := uint64(1)
+	if after+1 > depth {
+		lowF = after + 1 - depth
+	}
+	w.pqFinal.mu.Lock()
+	if w.pqFinal.set && w.pqFinal.head == after {
+		lowF = w.pqFinal.through + 1
+	}
+	var highF uint64
+	if head > depth {
+		highF = head - depth
+	}
+	w.pqFinal.set, w.pqFinal.head, w.pqFinal.through = true, head, max(lowF-1, highF)
+	w.pqFinal.mu.Unlock()
+	if head-after > walletActivityMaxBlocks {
+		after = head - walletActivityMaxBlocks
+		if head > walletActivityMaxBlocks+depth {
+			lowF = max(lowF, head-walletActivityMaxBlocks-depth)
+		}
 	}
 	bc := prl.BlockChain()
 	deployed := map[util.Address]pqAccount{}
@@ -287,14 +333,9 @@ func (w *Wallet) PQActivity(after, head uint64) []WalletPQEvent {
 	if len(deployed) == 0 {
 		return out
 	}
-	depth := w.finalDepth() - 1
+	hc := newHistCtx(bc, w.node.historyIndex(), w.node.accountCodes(bc))
 	// The blocks with news, and those whose payments are now final
-	from := after + 1
-	if after >= depth {
-		from = min(from, after+1-depth)
-	} else {
-		from = 1
-	}
+	from := min(after+1, max(lowF, 1))
 	for num := from; num <= head; num++ {
 		block := bc.GetBlockByNumber(num)
 		if block == nil {
@@ -305,7 +346,7 @@ func (w *Wallet) PQActivity(after, head uint64) []WalletPQEvent {
 			continue
 		}
 		fresh := num > after
-		final := num+depth > after && num+depth <= head
+		final := num >= lowF && num <= highF
 		if !fresh && !final {
 			continue
 		}
@@ -317,7 +358,7 @@ func (w *Wallet) PQActivity(after, head uint64) []WalletPQEvent {
 					continue
 				}
 				seen[l.Address] = true
-				item, ok := historyItem(bc, block, uint32(i), l.Address)
+				item, ok := historyItem(bc, block, uint32(i), l.Address, hc)
 				if !ok || item.PQ == nil {
 					continue
 				}

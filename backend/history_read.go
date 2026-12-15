@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 	"github.com/ParallaxProtocol/parallax/v2/dbstore"
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
 	"github.com/ParallaxProtocol/parallax/v2/util"
@@ -34,8 +35,12 @@ const (
 // historyScanBudget bounds the index entries one read looks through for
 // what a filter or a counterparty lets by (about 40 ms' worth): a page
 // that finds fewer goes on from where the budget ran out, at its Next.
-// Tests lower it.
-var historyScanBudget = 500_000
+// historyItemBudget bounds the items it reads from the chain for what the
+// index can't tell (keepItem), alike. Tests lower them.
+var (
+	historyScanBudget = 500_000
+	historyItemBudget = 2_000
+)
 
 var (
 	errHistoryCursor  = errors.New("history: not a valid cursor")
@@ -71,6 +76,9 @@ type histQuery struct {
 	with   *util.Address
 	filter string
 	before *histRef // only what's strictly older; nil for from the newest
+	// codes are the genuine quantum-safe accounts' code hashes
+	// (pqAccountCodes): only their events and payments are read
+	codes map[util.Hash]bool
 }
 
 func parseHistQuery(q HistoryQuery) (histQuery, error) {
@@ -187,9 +195,10 @@ func sortRefs(refs []histRef) {
 }
 
 // scan looks through the index for up to limit of the query's entries
-// older than from, newest first, through at most budget entries. resume is
-// where a read stopped by the budget goes on from, nil when it didn't.
-func (h *historyIndex) scan(q *histQuery, from *histRef, limit, budget int) (refs []histRef, resume *histRef, err error) {
+// older than from, newest first, through at most budget entries, taking
+// those it looks through off it. resume is where a read stopped by the
+// budget goes on from, nil when it didn't.
+func (h *historyIndex) scan(q *histQuery, from *histRef, limit int, budget *int) (refs []histRef, resume *histRef, err error) {
 	var start []byte
 	if from != nil {
 		start = histPosition(from.num, from.pos)
@@ -227,13 +236,12 @@ func (h *historyIndex) scan(q *histQuery, from *histRef, limit, budget int) (ref
 	if join {
 		x, xok = next(ix)
 	}
-	scanned := 0
 	for aok && len(refs) < limit {
-		if scanned >= budget {
+		if *budget <= 0 {
 			r := fromRef(a.num, a.pos)
 			return refs, &r, ia.Error()
 		}
-		scanned++
+		*budget--
 		if !join {
 			r := roles(ia.Value())
 			if q.keep(a.pos, r, 0, false) {
@@ -266,7 +274,11 @@ func (h *historyIndex) scan(q *histQuery, from *histRef, limit, budget int) (ref
 // the chain itself for the blocks past the index's tip, which are few once
 // it's built, and from the index below it. Without an index (idx nil), or
 // while one is built from scratch, only the newest historyLiveBlocks
-// blocks are read, and the page says it isn't complete.
+// blocks are read, and the page says it isn't complete. What the index
+// lists that the item itself doesn't bear out (keepItem, historyItem) is
+// passed over, and the read goes on for more until the page is full or a
+// budget runs out: only then does a page come short (or empty) with a
+// Next.
 func readHistory(bc *validation.BlockChain, idx *historyIndex, q histQuery, limit int) (HistoryPage, error) {
 	if limit <= 0 || limit > historyMaxPage {
 		limit = historyPageSize
@@ -288,18 +300,48 @@ func readHistory(bc *validation.BlockChain, idx *historyIndex, q histQuery, limi
 		page.Complete = false
 	}
 
-	// One more than the page, to know whether there's a next
-	var refs []histRef
+	hc := newHistCtx(bc, idx, q.codes)
+	itemBudget := historyItemBudget
+	// next is where the page goes on from: strictly older than it
+	var next *histRef
+	if q.before != nil {
+		r := *q.before
+		next = &r
+	}
+	// take reads the item at r: false once the page is full (and there is
+	// one more after it, so a Next) or the item budget has run out
+	take := func(r histRef) bool {
+		if itemBudget <= 0 {
+			if next != nil {
+				page.Next = formatHistCursor(*next)
+			}
+			return false
+		}
+		itemBudget--
+		// An entry a reorg is taking off as this reads isn't the block's
+		if block := bc.GetBlockByNumber(r.num); block != nil {
+			if item, ok := historyItem(bc, block, r.pos, q.addr, hc); ok && q.keepItem(item) {
+				if len(page.Transactions) == limit {
+					page.Next = formatHistCursor(*next)
+					return false
+				}
+				page.Transactions = append(page.Transactions, item)
+			}
+		}
+		next = &histRef{num: r.num, pos: r.pos}
+		return true
+	}
+
 	top := head
 	if q.before != nil && q.before.num < top {
 		top = q.before.num
 	}
-	for num := top; num >= lo && len(refs) <= limit; num-- {
+	for num := top; num >= lo && num > 0; num-- {
 		block := bc.GetBlockByNumber(num)
 		if block == nil {
 			continue
 		}
-		entries := blockEntries(block, types.MakeSigner(bc.Config(), block.Number()), bc.GetReceiptsByHash(block.Hash()))
+		entries := blockEntries(block, types.MakeSigner(bc.Config(), block.Number()), bc.GetReceiptsByHash(block.Hash()), hc.accounts)
 		var mine []histRef
 		for _, e := range entries {
 			if e.addr != q.addr || !olderThan(num, e.pos, q.before) {
@@ -319,42 +361,120 @@ func readHistory(bc *validation.BlockChain, idx *historyIndex, q histQuery, limi
 			}
 		}
 		sortRefs(mine)
-		refs = append(refs, mine...)
-	}
-	if page.Complete && len(refs) <= limit {
-		from := q.before
-		if from != nil && from.num > tip {
-			from = nil // everything indexed is older
+		for _, r := range mine {
+			if !take(r) {
+				return page, nil
+			}
 		}
-		older, resume, err := idx.scan(&q, from, limit+1-len(refs), historyScanBudget)
+	}
+	if !page.Complete {
+		return page, nil
+	}
+
+	from := q.before
+	if from != nil && from.num > tip {
+		from = nil // everything indexed is older
+	}
+	budget := historyScanBudget
+	for {
+		want := limit + 1 - len(page.Transactions)
+		refs, resume, err := idx.scan(&q, from, want, &budget)
 		if err != nil {
 			return page, fmt.Errorf("history: %w", err)
 		}
-		refs = append(refs, older...)
-		if resume != nil && len(refs) <= limit {
+		for _, r := range refs {
+			if !take(r) {
+				return page, nil
+			}
+		}
+		if len(refs) > 0 {
+			r := refs[len(refs)-1]
+			from = &histRef{num: r.num, pos: r.pos}
+		}
+		if resume != nil {
 			page.Next = formatHistCursor(*resume)
+			return page, nil
+		}
+		if len(refs) < want {
+			return page, nil // the end of it
 		}
 	}
-	if len(refs) > limit {
-		refs = refs[:limit]
-		page.Next = formatHistCursor(refs[limit-1])
-	}
-
-	for _, r := range refs {
-		block := bc.GetBlockByNumber(r.num)
-		if block == nil {
-			continue
-		}
-		// An entry a reorg is taking off as this reads isn't the block's
-		if item, ok := historyItem(bc, block, r.pos, q.addr); ok && q.keepItem(item) {
-			page.Transactions = append(page.Transactions, item)
-		}
-	}
-	return page, nil
 }
 
-// historyItem is addr's item at pos in block, if it has one there.
-func historyItem(bc *validation.BlockChain, block *types.Block, pos uint32, addr util.Address) (HistoryTx, bool) {
+// histCtx is what reading an account's items needs besides the chain:
+// which addresses are genuine quantum-safe accounts, and which tokens an
+// account has used itself (the index's usedToken; none without one). It
+// is for one read, in one goroutine.
+type histCtx struct {
+	accounts *pqAccountCheck
+	used     func(addr, token util.Address) bool
+}
+
+func newHistCtx(bc *validation.BlockChain, idx *historyIndex, codes map[util.Hash]bool) *histCtx {
+	hc := &histCtx{accounts: newPQAccountCheck(bc, codes, false)}
+	if idx != nil {
+		// A page's items name the same tokens over and over
+		known := map[[2]util.Address]bool{}
+		hc.used = func(addr, token util.Address) bool {
+			k := [2]util.Address{addr, token}
+			used, ok := known[k]
+			if !ok {
+				used = idx.usedToken(addr, token, hc.accounts)
+				known[k] = used
+			}
+			return used
+		}
+	}
+	return hc
+}
+
+// usedTokens is whether addr has used a token itself.
+func (hc *histCtx) usedTokens(addr util.Address) func(util.Address) bool {
+	if hc == nil || hc.used == nil {
+		return nil
+	}
+	return func(token util.Address) bool { return hc.used(addr, token) }
+}
+
+// usedToken reports whether addr has used token itself, as the index has
+// it (blockUses): sent a transaction that called it or that it emitted an
+// event in (a swap through a router), or, a genuine quantum-safe account
+// (accounts tells it, strictly), ran an intent of its own in one sent to
+// it directly. It looks the pair up, however much else the account's
+// history holds.
+func (h *historyIndex) usedToken(addr, token util.Address, accounts *pqAccountCheck) bool {
+	it := h.db.NewIterator(histUsePrefix(addr, token), nil)
+	defer it.Release()
+	for it.Next() {
+		v := it.Value()
+		if len(v) != 1 {
+			continue
+		}
+		if v[0]&useSent != 0 {
+			return true
+		}
+		if v[0]&useRan != 0 && accounts.genuine(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// logsFrom reports whether addr emitted any of logs.
+func logsFrom(logs []*types.Log, addr util.Address) bool {
+	for _, l := range logs {
+		if l.Address == addr {
+			return true
+		}
+	}
+	return false
+}
+
+// historyItem is addr's item at pos in block, if it has one there. hc
+// tells the genuine quantum-safe accounts, whose events alone are read,
+// and the tokens addr has used (screenTokens); with none, neither is
+// read.
+func historyItem(bc *validation.BlockChain, block *types.Block, pos uint32, addr util.Address, hc *histCtx) (HistoryTx, bool) {
 	txs := block.Transactions()
 	receipts := bc.GetReceiptsByHash(block.Hash())
 	if len(receipts) != len(txs) {
@@ -404,12 +524,26 @@ func historyItem(bc *validation.BlockChain, block *types.Block, pos uint32, addr
 	tx := txs[pos]
 	from, err := types.Sender(types.MakeSigner(bc.Config(), block.Number()), tx)
 	to := tx.To()
-	party := (err == nil && from == addr) || (to != nil && *to == addr)
+	fromMe := err == nil && from == addr
+	party := fromMe || (to != nil && *to == addr)
 	if receipts != nil {
-		logs := receipts[pos].Logs
-		item.Tokens = historyTokens(logs, addr)
-		item.PQ = historyPQ(tx, bc.Config().ChainID, from, logs, addr)
-		item.Paid = historyPaid(tx, logs, addr)
+		var accounts *pqAccountCheck
+		if hc != nil {
+			accounts = hc.accounts
+		}
+		r := receipts[pos]
+		if r.Status == types.ReceiptStatusFailed && !fromMe && to != nil && *to == addr && pq.IsExecute(tx.Data()) && accounts.genuine(addr) {
+			// A submission of the account's intent that reverted (another
+			// won its nonce, or it came too late): the account ran nothing
+			// and paid nothing, its submitter paid the gas
+			return HistoryTx{}, false
+		}
+		logs := r.Logs
+		if logsFrom(logs, addr) && accounts.genuine(addr) {
+			item.PQ = historyPQ(tx, bc.Config().ChainID, from, logs, addr)
+		}
+		item.Paid = historyPaid(tx, logs, addr, accounts)
+		item.Tokens = screenTokens(historyTokens(logs, addr), addr, fromMe || ranIntent(item.PQ), hc.usedTokens(addr))
 	}
 	if !party && len(item.Tokens) == 0 && item.PQ == nil && len(item.Paid) == 0 {
 		return HistoryTx{}, false
@@ -461,7 +595,7 @@ type HistoryFind struct {
 // or in the pool.
 func findHistoryTx(bc *validation.BlockChain, chainDB dbstore.Reader, pool interface {
 	Get(util.Hash) *types.Transaction
-}, addr util.Address, hash string) (HistoryFind, error) {
+}, addr util.Address, hash string, hc *histCtx) (HistoryFind, error) {
 	raw, err := hexutil.Decode(strings.TrimSpace(hash))
 	if err != nil || len(raw) != util.HashLength {
 		return HistoryFind{}, errHistoryHash
@@ -469,7 +603,7 @@ func findHistoryTx(bc *validation.BlockChain, chainDB dbstore.Reader, pool inter
 	h := util.BytesToHash(raw)
 	if tx, blockHash, num, index := rawdb.ReadTransaction(chainDB, h); tx != nil && bc.GetCanonicalHash(num) == blockHash {
 		if block := bc.GetBlock(blockHash, num); block != nil {
-			if item, ok := historyItem(bc, block, uint32(index), addr); ok {
+			if item, ok := historyItem(bc, block, uint32(index), addr, hc); ok {
 				return HistoryFind{Found: true, Cursor: formatHistCursor(fromRef(num, uint32(index))), Item: item}, nil
 			}
 		}
@@ -512,8 +646,9 @@ func blockAt(bc *validation.BlockChain, t int64) uint64 {
 // accounting: a row per item, newest first, its counterparty named from
 // names (by checksummed address) where it's one. Only a complete history
 // is written. progress hears how many blocks of the chain it has gone
-// through. It returns the rows written.
-func exportHistory(bc *validation.BlockChain, idx *historyIndex, q histQuery, path string, names map[string]string, progress func(done, total uint64)) (int, error) {
+// through; decorate, if set, adds what only the wallet knows to each page
+// (decoratePQHistory) before it's written. It returns the rows written.
+func exportHistory(bc *validation.BlockChain, idx *historyIndex, q histQuery, path string, names map[string]string, progress func(done, total uint64), decorate func([]HistoryTx)) (int, error) {
 	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(path), ".csv") {
 		return 0, errHistoryPath
 	}
@@ -545,6 +680,9 @@ func exportHistory(bc *validation.BlockChain, idx *historyIndex, q histQuery, pa
 		if err != nil {
 			tmp.Close()
 			return 0, err
+		}
+		if decorate != nil {
+			decorate(page.Transactions)
 		}
 		for _, it := range page.Transactions {
 			if err := w.Write(historyCSVRow(it, q.addr, names)); err != nil {
@@ -661,8 +799,11 @@ func historyCSVRow(it HistoryTx, addr util.Address, names map[string]string) []s
 	}
 }
 
-// pqCSV is a quantum-safe account's item for the export: what its intents
-// paid out and their fees, and what it received.
+// pqCSV is a quantum-safe account's item for the export, decorated
+// (decoratePQHistory): what its intents paid out and their fees, and what
+// it received. A top-up of its own fee reserve (the gas key, Role
+// "feeReserve") is what the account spends on its transactions' gas: it
+// counts in the fee, not the amount paid.
 func pqCSV(p *HistoryPQ, addr util.Address) (kind, other string, value, fee, net *big.Int, failed bool) {
 	value, fee, net = new(big.Int), new(big.Int), new(big.Int)
 	in := new(big.Int)
@@ -672,6 +813,7 @@ func pqCSV(p *HistoryPQ, addr util.Address) (kind, other string, value, fee, net
 			other = r.From
 		}
 	}
+	payments, topUps := 0, 0
 	for _, e := range p.Executions {
 		if e.FeePaid {
 			fee.Add(fee, decimalWei(e.FeeWei))
@@ -681,21 +823,30 @@ func pqCSV(p *HistoryPQ, addr util.Address) (kind, other string, value, fee, net
 			continue
 		}
 		for _, c := range e.Calls {
+			if c.Role == "feeReserve" {
+				fee.Add(fee, decimalWei(c.ValueWei))
+				topUps++
+				continue
+			}
 			value.Add(value, decimalWei(c.ValueWei))
+			payments++
 		}
 	}
 	net.Sub(in, value).Sub(net, fee)
 	switch {
 	case len(p.Executions) > 0:
 		kind, other = "Sent", ""
-		if len(p.Executions[0].Calls) > 0 {
-			other = p.Executions[0].Calls[0].To
-			if util.HexToAddress(other) == addr {
-				other = ""
+		for _, c := range p.Executions[0].Calls {
+			if c.Role != "feeReserve" && util.HexToAddress(c.To) != addr {
+				other = c.To
+				break
 			}
 		}
-		if p.Executions[0].Cancel {
+		switch {
+		case p.Executions[0].Cancel:
 			kind = "Cancel"
+		case payments == 0 && topUps > 0:
+			kind = "Fee reserve top-up"
 		}
 	default:
 		kind, value = "Received", in

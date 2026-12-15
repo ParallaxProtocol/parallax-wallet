@@ -130,8 +130,16 @@ var digestFn = func(in *Intent, chainID *big.Int, account util.Address) [32]byte
 }
 
 // SignIntent signs an intent for account with both legs, with the fault
-// countermeasures (signer.go).
+// countermeasures (signer.go). It refuses an intent out of execute's
+// bounds (Validate), which the account would refuse anyway, so nothing is
+// ever signed for one.
 func (k AccountKeys) SignIntent(in *Intent, chainID *big.Int, account util.Address) (pqSig, ecdsaSig []byte, err error) {
+	if err := in.Validate(); err != nil {
+		return nil, nil, err
+	}
+	if chainID == nil || chainID.Sign() <= 0 || chainID.BitLen() > 256 {
+		return nil, nil, fmt.Errorf("%w: chain ID", ErrIntentBounds)
+	}
 	d := digestFn(in, chainID, account)
 	if pqSig, err = k.SLH.Sign(d, nil); err != nil {
 		return nil, nil, err

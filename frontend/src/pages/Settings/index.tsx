@@ -25,6 +25,7 @@ import {
   GUIConfig,
   openExternal,
   UpdateInfo,
+  walletError,
   type TorStatus,
 } from "../../lib/api";
 import { formatUnits, parseUnits } from "../../lib/format";
@@ -177,6 +178,14 @@ export default function Settings() {
   // does: held from the wipe's start (a wipe that fails leaves the password, and the group shows)
   const [wiped, setWiped] = useState(false);
   const [login, setLogin] = useState<{ supported: boolean; enabled: boolean }>({ supported: false, enabled: false });
+  // Whether the desktop shows tray icons: without (GNOME, say), closing the window can't leave the app running
+  const [tray, setTray] = useState(true);
+  useEffect(() => {
+    window.parallax
+      ?.trayAvailable?.()
+      .then(setTray)
+      .catch(() => {});
+  }, []);
   const swap = usePageSwap();
   // Where the nav's selection sits: the chosen section's row, measured after
   // each render (a section shown or hidden above it moves it too), set only
@@ -244,7 +253,7 @@ export default function Settings() {
       setOrig((o) => (o ? { ...o, ...patch } : o));
       window.dispatchEvent(new Event(CONFIG_UPDATED_EVENT));
     } catch (e: any) {
-      setErr(e?.message || String(e));
+      setErr(walletError(e, t));
     } finally {
       ks.forEach((k) => saving.current.delete(k));
     }
@@ -292,7 +301,7 @@ export default function Settings() {
       await api.updateConfig({ ...fresh, ...patch });
       window.dispatchEvent(new Event(CONFIG_UPDATED_EVENT));
     } catch (e: any) {
-      setErr(e?.message || String(e));
+      setErr(walletError(e, t));
     }
   };
 
@@ -322,7 +331,7 @@ export default function Settings() {
       setTimeout(() => setSaved(false), 2000);
       window.dispatchEvent(new Event(CONFIG_UPDATED_EVENT));
     } catch (e: any) {
-      setErr(e?.message || String(e));
+      setErr(walletError(e, t));
     }
   };
 
@@ -645,11 +654,15 @@ export default function Settings() {
                           label={t("settings.preventSleep")}
                         />
                       </Setting>
-                      <Setting title={t("settings.keepRunning")} desc={t("settings.keepRunning.desc")}>
+                      <Setting
+                        title={t("settings.keepRunning")}
+                        desc={tray ? t("settings.keepRunning.desc") : t("settings.keepRunning.noTray")}
+                      >
                         <Toggle
-                          checked={!!cfg.keepRunning}
+                          checked={tray && !!cfg.keepRunning}
                           onChange={(v) => update({ keepRunning: v })}
                           label={t("settings.keepRunning")}
+                          disabled={!tray}
                         />
                       </Setting>
                       <Setting
@@ -1640,7 +1653,7 @@ export default function Settings() {
                           optional
                           step="any"
                           value={cfg.rpcTxFeeCap}
-                          placeholder={1}
+                          placeholder={5}
                           unit="LAX"
                           onChange={(v) => update({ rpcTxFeeCap: v })}
                         />
@@ -2336,12 +2349,38 @@ function DevHold() {
   );
 }
 
-/** relayURL checks a relay service's address as the backend does: https, or http to an onion service (or this computer). */
+/** How many relay services can be set (backend/node.go maxPQRelayers). */
+const MAX_RELAYS = 8;
+
+/**
+ * relayURL checks a relay service's address as the backend does
+ * (backend/pq/relayer.go NormalizeRelayerURL): https, or http to an onion
+ * service or to this computer; no user name or password, query or
+ * fragment, no host ending in a dot (the same name, past the onion and
+ * local checks), and no port 0. Written in full, "https://" and the host as typed: the
+ * browser's parser takes forms Go refuses or reads otherwise
+ * ("https:host", "http://127.1", "http://0x7f000001", escapes in the host),
+ * so the host it reads must be the one written.
+ */
 function relayURL(raw: string): boolean {
+  const text = raw.trim();
+  const written = /^https?:\/\/([^/?#]*)/i.exec(text);
+  if (!written) return false;
   try {
-    const u = new URL(raw.trim());
-    const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
-    return u.protocol === "https:" || (u.protocol === "http:" && (u.hostname.endsWith(".onion") || local));
+    const u = new URL(text);
+    // A "@" before the host is a user part, even an empty one
+    if (!u.host || written[1].includes("@") || u.username || u.password) return false;
+    if (u.search || u.hash || text.includes("?") || text.includes("#")) return false;
+    // The host as written, but for case and the scheme's own port, which the parser drops
+    const authority = written[1].toLowerCase();
+    const port = u.protocol === "https:" ? "443" : "80";
+    if (authority !== u.host && authority !== `${u.host}:${port}`) return false;
+    // Port 0 reaches no service: the backend refuses it (a port past 65535 the parser refuses)
+    if (u.port === "0") return false;
+    const host = u.hostname.toLowerCase();
+    if (host.endsWith(".")) return false;
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(host);
+    return u.protocol === "https:" || (u.protocol === "http:" && (host.endsWith(".onion") || local));
   } catch {
     return false;
   }
@@ -2353,18 +2392,28 @@ function relayURL(raw: string): boolean {
  * (PQ-ACCOUNT-SPEC.md §8.5), tried in order, one to a line. A relay
  * service is trusted with nothing: it can delay a payment, never change it
  * or take more than it signed. A list with an address that isn't one isn't
- * saved, and says why.
+ * saved, and says why. An onion service listed while Tor is off is skipped
+ * (its name never goes to the system's resolver), and it says so.
  */
 function RelaysSetting({ value, onChange }: { value: string[] | null; onChange: (v: string[] | null) => void }) {
   const t = useT();
-  const [bad, setBad] = useState(false);
+  const tor = useTorStatus();
+  const [bad, setBad] = useState<"invalid" | "tooMany" | null>(null);
+  const onion = (value ?? []).some((u) => {
+    try {
+      return new URL(u.trim()).hostname.endsWith(".onion");
+    } catch {
+      return false;
+    }
+  });
   return (
     <Setting
       title={t("pq.relays.title")}
       desc={
         <>
           {t("pq.relays.desc")}
-          {bad && <span className="mt-1 block text-critical-ink">{t("pq.relays.invalid")}</span>}
+          {bad && <span className="mt-1 block text-critical-ink">{t(`pq.relays.${bad}`)}</span>}
+          {onion && !tor?.enabled && <span className="mt-1 block text-warn-ink">{t("pq.relays.onionNoTor")}</span>}
         </>
       }
     >
@@ -2374,9 +2423,11 @@ function RelaysSetting({ value, onChange }: { value: string[] | null; onChange: 
         value={value}
         placeholder="https://"
         onChange={(v) => {
-          const ok = (v ?? []).every(relayURL);
-          setBad(!ok);
-          if (ok) onChange(v);
+          // Refused as the backend would refuse it on save: said here, not saved
+          const list = v ?? [];
+          const why = !list.every(relayURL) ? "invalid" : list.length > MAX_RELAYS ? "tooMany" : null;
+          setBad(why);
+          if (!why) onChange(v);
         }}
       />
     </Setting>

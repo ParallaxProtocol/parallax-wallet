@@ -70,8 +70,9 @@ export default function HistoryPage() {
       {err && <Notice tone="critical">{err}</Notice>}
       {account.kind === "pq" ? (
         <>
-          <PQPendingSection account={account} now={now} />
-          <PQOtherIncoming account={account} />
+          {/* Keyed by the account: another one's starts from nothing, none of this one's state carried over */}
+          <PQPendingSection key={account.id} account={account} now={now} />
+          <PQOtherIncoming key={account.id} account={account} />
         </>
       ) : (
         <PendingSection view={summary} refresh={refresh} now={now} focus={focus} />

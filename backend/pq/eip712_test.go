@@ -221,3 +221,46 @@ func TestValidateBounds(t *testing.T) {
 		t.Fatalf("reserve = %s", r)
 	}
 }
+
+// TestSignIntentValidates: an intent out of execute's bounds is never
+// signed, and nothing encodes a value no uint256 holds as another's digest.
+func TestSignIntentValidates(t *testing.T) {
+	keys := AccountKeys{SLH: &SLHKey{}} // never reached: no key to sign with
+	keys.Leg, _ = crypto.GenerateKey()
+	good := func() *Intent {
+		return &Intent{
+			Calls: []Call{{Value: big.NewInt(1)}}, Nonce: big.NewInt(1), Deadline: big.NewInt(1),
+			CallsGas: big.NewInt(1), BaseGas: big.NewInt(1), MaxGasPrice: big.NewInt(1),
+			MaxRefund: big.NewInt(1), RelayerFee: new(big.Int),
+		}
+	}
+	bad := good()
+	bad.Nonce = big.NewInt(-1)
+	if _, _, err := keys.SignIntent(bad, chain2110, util.Address{1}); !errors.Is(err, ErrIntentBounds) {
+		t.Fatalf("a negative nonce: %v", err)
+	}
+	for _, chain := range []*big.Int{nil, big.NewInt(0), big.NewInt(-2110)} {
+		if _, _, err := keys.SignIntent(good(), chain, util.Address{1}); !errors.Is(err, ErrIntentBounds) {
+			t.Fatalf("chain ID %v: %v", chain, err)
+		}
+	}
+	// A valid intent reaches the signer, which has no key here
+	if _, _, err := keys.SignIntent(good(), chain2110, util.Address{1}); !errors.Is(err, ErrKeyWiped) {
+		t.Fatalf("a valid intent: %v", err)
+	}
+	for _, v := range []*big.Int{big.NewInt(-1), new(big.Int).Lsh(big.NewInt(1), 256)} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("word(%s) encoded", v)
+				}
+			}()
+			x := good()
+			x.Nonce = v
+			x.Digest(chain2110, util.Address{1})
+		}()
+	}
+	if got := word(maxUint256); !bytes.Equal(got, bytes.Repeat([]byte{0xff}, 32)) {
+		t.Fatalf("word(2^256-1) = %x", got)
+	}
+}

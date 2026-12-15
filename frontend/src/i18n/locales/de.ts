@@ -1,41 +1,69 @@
-import type { Dict } from "../translations";
+import type { LocaleDict } from "../translations";
 
-const de: Dict = {
+const de: LocaleDict = {
   // Shell
   "nav.wallet": "Wallet",
   "nav.settings": "Einstellungen",
   "common.technicalDetails": "Technische Details",
-  "pq.nudge.exposed": "Guthaben dieses Kontos auf eine quantensichere Adresse übertragen",
+  "pq.nudge.exposed": "Guthaben dieses Kontos auf ein quantensicheres Konto übertragen",
   "pq.nudge.exposedDesc":
-    "Sein öffentlicher Schlüssel ist dem Netzwerk bekannt, weil diese Adresse bereits Transaktionen gesendet hat. Übertrage das Guthaben auf ein Virtual-SPHINCS+-Konto.",
+    "Sein öffentlicher Schlüssel ist dem Netzwerk bekannt, weil diese Adresse bereits Transaktionen gesendet hat.",
   "pq.nudge.unexposed": "Kein Grund zur Eile",
   "pq.nudge.unexposedDesc": "Es hat nie gesendet, sein Schlüssel ist also noch nicht öffentlich.",
   "pq.nudge.later": "Nicht jetzt",
+  "pq.nudge.exposedSignedDesc":
+    "Sein öffentlicher Schlüssel ist dem Netzwerk bekannt, weil damit eine Nachricht signiert wurde.",
+  "pq.nudge.move": "Guthaben übertragen",
+  "pq.activate.noPayer":
+    "Die Aktivierung wird von einem Standardkonto in dieser Wallet bezahlt, und noch gibt es keines. Erstellen Sie eines aus der Wiederherstellungsphrase dieses Kontos, laden Sie LAX darauf und kehren Sie dann zum Aktivieren hierher zurück.",
+  "pq.activate.makeStandard": "Standardkonto erstellen",
+  "pq.activate.holds": "Auf seiner Adresse liegen bereits {amount} LAX. Senden kann es sie, sobald es aktiviert ist.",
+  "pq.receive.fixedGasTitle": "Manche Börsen und Mining-Pools können an dieses Konto nicht zahlen",
+  "pq.receive.fixedGasDesc":
+    "Sie senden mit festen 21.000 Gas, und das reicht für ein quantensicheres Konto nicht. Empfangen Sie von ihnen auf einem Standardkonto und senden Sie es dann weiter.",
+  "pq.restore.needsNode":
+    "Quantensichere Konten dieser Phrase werden über Ihren Node gesucht. Verbinden Sie ihn, oder nutzen Sie später „Konten suchen“ bei dieser Phrase.",
+  "pq.restore.waitSync":
+    "Quantensichere Konten dieser Phrase werden gesucht, sobald Ihr Node synchronisiert ist. Warten Sie hier, oder nutzen Sie später „Konten suchen“ bei dieser Phrase.",
+  "pq.restore.failed": "Quantensichere Konten konnten nicht gesucht werden",
+  "pq.restore.failedDesc":
+    "Konten dieser Phrase werden jetzt nicht übernommen. Nutzen Sie später „Konten suchen“ bei dieser Phrase, um erneut zu suchen.",
+  "hello.import.pqLater":
+    "Quantensichere Konten werden hier nicht gesucht. Falls diese Phrase welche erstellt hat, nutzen Sie „Konten suchen“ bei ihr unter Einstellungen › Konten, sobald Ihr Node synchronisiert ist.",
+  "pq.create.needsNode":
+    "Ein neues Konto wird über Ihren Node mit dem Netzwerk geprüft. Seine Wiederherstellungsphrase wird daher erst erstellt, wenn er verbunden ist.",
+  "pq.create.waitSync":
+    "Ein neues Konto wird mit dem Netzwerk geprüft. Seine Wiederherstellungsphrase wird daher erst erstellt, wenn Ihr Node synchronisiert ist.",
+  "pq.derive.weakTitle": "Nur so sicher wie diese Phrase",
+  "pq.derive.weakBody":
+    "Ein quantensicheres Konto aus dieser Wiederherstellungsphrase ist nur so sicher wie jede ihrer Kopien. Wurde die Phrase je in eine andere Wallet eingegeben oder online gespeichert, kann diese Kopie seine Schlüssel preisgeben. Am besten geschützt ist ein Konto mit einer neuen Phrase, über „Konten erstellen“.",
+  "pq.derive.weakCta": "Aus dieser Phrase erstellen",
+  "pq.send.timingQueued": "Endgültig etwa {time}, nachdem sie hinausgeht.",
+  "settings.keepRunning.noTray":
+    "Ihr Desktop zeigt keine Symbole in der Taskleiste an. Beim Schließen des Fensters wird Parallax Wallet daher beendet. Minimieren Sie es stattdessen, damit es weiterläuft.",
   "tray.open": "Parallax Wallet öffnen",
   "tray.quit": "Beenden",
   "settings.keepRunning": "Im Hintergrund weiterlaufen",
   "settings.keepRunning.desc":
-    "Beim Schließen des Fensters bleibt Parallax Wallet in der Taskleiste, damit dein Node synchron bleibt und Zahlungen, die auf einen Block warten, weiter gesendet werden. Beenden über das Symbol.",
+    "Beim Schließen des Fensters bleibt Parallax Wallet in der Taskleiste, damit Ihr Node synchron bleibt und Zahlungen, die auf einen Block warten, weiter gesendet werden. Beenden über das Symbol.",
   "notify.pq.unlockToSend": "Entsperren, um das Senden abzuschließen",
   "notify.pq.unlockToSend.body":
-    "Eine Zahlung von deinem quantensicheren Konto muss erneut signiert werden oder wartet in der Warteschlange.",
+    "Eine Zahlung von Ihrem quantensicheren Konto muss erneut signiert werden oder wartet in der Warteschlange.",
   "pq.restore.searching": "Chain wird durchsucht…",
   "pq.restore.searchingDesc":
-    "Alle Konten dieser Phrase werden gesucht, in jeder Vertragsversion. Das kann eine Minute dauern.",
-  "pq.restore.fingerprint": "Fingerabdruck der Phrase:",
-  "pq.restore.fingerprintDesc": "Wenn du zu deiner Phrase einen Fingerabdruck notiert hast, prüfe, ob es dieser ist.",
+    "Alle quantensicheren Konten dieser Phrase werden gesucht, in jeder Vertragsversion. Das kann eine Minute dauern.",
   "pq.restore.accountN": "Konto {n}",
   "pq.restore.watchNote":
     "Die Schlüssel dieses Kontos wurden auf solche geändert, die diese Phrase nicht erzeugt. Es wird angezeigt, kann aus dieser Wallet aber nicht senden.",
-  "pq.restore.cancelTitle": "Auf diesem Computer wiederhergestellt.",
+  "pq.restore.cancelTitle": "Auf diesem Computer wiederhergestellt",
   "pq.restore.cancelBody":
-    "Auf einem anderen Computer signierte Zahlungen könnten noch ausstehen. Storniere sie vor dem Senden: Das kostet eine kleine Netzwerkgebühr, und neue Zahlungen warten, bis die Stornierung endgültig ist, etwa {time}.",
+    "Auf einem anderen Computer signierte Zahlungen könnten noch ausstehen. Stornieren Sie sie vor dem Senden: Das kostet eine kleine Netzwerkgebühr, und neue Zahlungen warten, bis die Stornierung endgültig ist, etwa {time}.",
   "pq.restore.cancelCta": "Alles Ausstehende stornieren",
   "pq.restore.waitingBody":
     "Ausstehendes von einem anderen Computer wird storniert: Neue Zahlungen sind möglich, sobald das endgültig ist, in etwa {time}.",
   "pq.err.nothingFound":
     "Für diese Wiederherstellungsphrase wurden in diesem Netzwerk keine quantensicheren Konten gefunden.",
-  "pq.err.restorePending": "Dieses Konto wurde wiederhergestellt: Storniere zuerst alles, was noch aussteht.",
+  "pq.err.restorePending": "Dieses Konto wurde wiederhergestellt: Stornieren Sie zuerst alles, was noch aussteht.",
   "pq.err.restoreNotAsked": "Dieses Konto hat nichts zu stornieren.",
   "pq.activity.activated": "Aktiviert",
   "pq.activity.other": "Sonstiger Eingang",
@@ -47,100 +75,121 @@ const de: Dict = {
   "pq.activity.failure": "Grund: {reason}",
   "pq.activity.submitter": "An das Netzwerk gesendet von",
   "notify.pq.final": "Zahlung endgültig: {amount}",
-  "notify.pq.final.body": "Die Zahlung von {account} ist endgültig und kann nicht mehr rückgängig gemacht werden.",
+  "notify.pq.final.body": "Die Zahlung von {account} liegt tief genug in der Chain, um als endgültig zu gelten.",
   "notify.pq.failed": "Zahlung fehlgeschlagen: {amount}",
   "notify.pq.failed.body":
     "Die Zahlung von {account} ist in Block {block} nicht durchgegangen. Nur die Netzwerkgebühr wurde bezahlt.",
   "pq.relays.title": "Relay-Dienste",
   "pq.relays.desc":
-    "Wenn die Gebührenreserve eines Kontos eine Zahlung nicht senden kann, sendet ein Relay-Dienst sie, und dein Konto erstattet ihm die Kosten mit einer kleinen Gebühr. Ein Relay-Dienst kann eine Zahlung verzögern, sie aber nie ändern oder mehr nehmen, als du signiert hast. In dieser Reihenfolge versucht; über Tor erreicht, wenn Tor an ist.",
-  "pq.relays.invalid": "Ein Relay-Dienst braucht eine https-Adresse oder http zu einem Onion-Dienst.",
+    "Wenn die Gebührenreserve eines Kontos eine Zahlung nicht senden kann, sendet ein Relay-Dienst sie, und Ihr Konto erstattet ihm die Kosten mit einer kleinen Gebühr. Ein Relay-Dienst kann eine Zahlung verzögern, sie aber nie ändern oder mehr nehmen, als Sie signiert haben. In dieser Reihenfolge versucht; über Tor erreicht, wenn Tor an ist, außer einem auf diesem Computer.",
+  "pq.relays.invalid":
+    "Ein Relay-Dienst braucht eine https-Adresse oder http zu einem Onion-Dienst oder zu diesem Computer, vollständig geschrieben (https://…). Sie darf keinen Benutzernamen, keine Abfrage (?), kein Fragment (#) und keinen Host mit einem Punkt am Ende enthalten.",
   "pq.err.noRelayer": "Kein Relay-Dienst konnte diese Zahlung übernehmen. Sie wird erneut versucht.",
-  "pq.send.timing": "Geht im nächsten Block raus (etwa 10 Minuten). Endgültig in etwa {time}.",
-  "pq.send.needFees": "Füge LAX für Gebühren hinzu. Dieses Konto braucht Betrag und Gebühr, um zu senden.",
+  "pq.err.noRelayerNow":
+    "Kein Relay-Dienst konnte diese Zahlung übernehmen, daher wurde nichts gesendet. Versuchen Sie es später erneut, oder fügen Sie unter Einstellungen › Allgemein › Relay-Dienste einen weiteren hinzu.",
+  "pq.err.priceChanged":
+    "Die Gebühr ist gestiegen, seit Sie diese Zahlung geprüft haben. Nichts wurde gesendet: Prüfen Sie sie erneut.",
+  "pq.err.gasNonceTaken":
+    "Eine andere Transaktion aus der Gebührenreserve dieses Kontos hat den Platz dieser Zahlung eingenommen, daher lässt sie sich nicht beschleunigen. Die Wallet signiert sie von selbst erneut.",
+  "pq.err.gasNonceNoRoute":
+    "Eine andere Transaktion aus der Gebührenreserve dieses Kontos hat den Platz dieser Zahlung eingenommen, daher lässt sie sich nicht beschleunigen. Sie kann nur über einen Relay-Dienst erneut hinausgehen: Fügen Sie unter Einstellungen › Allgemein › Relay-Dienste einen hinzu.",
+  "pq.err.gasNonceLapsed":
+    "Eine andere Transaktion aus der Gebührenreserve dieses Kontos hat den Platz dieser Zahlung eingenommen, und ihre Frist ist abgelaufen. Sie wird nicht gesendet: Senden Sie sie erneut, wenn Sie sie noch möchten.",
+  "pq.err.mayBeOut":
+    "Dies ist möglicherweise hinausgegangen, ohne dass es bestätigt wurde. Es wird als wartend auf seinen Block angezeigt, und die Wallet verfolgt es: Senden Sie es nicht erneut.",
+  "pq.err.refusedMayHaveRun":
+    "Eine Zahlung dieses Kontos, die ein Relay-Dienst abgelehnt hat, kann noch ausgeführt werden, darum wurde nichts gesendet. Die Wallet weiß es in wenigen Sekunden oder sobald die Zahlung an ihrer Stelle in einem Block und endgültig ist. Senden Sie dies dann erneut, wenn es noch fällig ist.",
+  "pq.err.noRelayerCancel":
+    "Kein Relay-Dienst konnte die Stornierung übernehmen, daher wurde nichts gesendet. Die Zahlung wartet weiterhin auf einen Block.",
+  "pq.send.timing": "Geht im nächsten Block hinaus (etwa 10 Minuten). Endgültig in etwa {time}.",
+  "pq.send.needFees": "Fügen Sie LAX für Gebühren hinzu. Dieses Konto braucht Betrag und Gebühr, um zu senden.",
   "pq.send.willQueue":
-    "Eine Zahlung dieses Kontos wartet schon auf einen Block. Diese geht direkt danach raus, zusammen mit weiteren, die du hinzufügst.",
+    "Eine Zahlung dieses Kontos wartet schon auf einen Block. Diese geht direkt danach hinaus, zusammen mit weiteren, die Sie hinzufügen.",
   "pq.send.blocked":
-    "Nach einem Abbruch kann dieses Konto erst wieder senden, wenn der Abbruch endgültig ist (etwa {time}). Bis dahin wartet diese Zahlung in der Warteschlange.",
-  "pq.send.addToQueue": "Zur Warteschlange",
-  "pq.send.signing": "Sicheres Signieren…",
-  "pq.send.queuedDone": "In der Warteschlange. Geht mit der nächsten Zahlung raus, direkt nach der wartenden.",
+    "Nach einer Stornierung kann dieses Konto erst wieder senden, wenn die Stornierung endgültig ist (etwa {time}). Bis dahin wartet diese Zahlung in der Warteschlange.",
+  "pq.send.refusedMayRun":
+    "Eine Zahlung dieses Kontos, die ein Relay-Dienst abgelehnt hat, kann noch ausgeführt werden, darum kann diese hier noch nicht gesendet oder in die Warteschlange gestellt werden. Die Wallet weiß es in wenigen Sekunden oder sobald die Zahlung an ihrer Stelle in einem Block und endgültig ist.",
+  "pq.send.addToQueue": "Zur Warteschlange hinzufügen",
+  "pq.send.signing": "Wird sicher signiert…",
+  "pq.send.queuedDone": "In der Warteschlange. Geht mit der nächsten Zahlung hinaus, direkt nach der wartenden.",
   "pq.payments.queued": "In Warteschlange",
   "pq.payments.unqueue": "Aus Warteschlange entfernen",
   "pq.payments.waiting": "Wartet auf einen Block",
-  "pq.payments.cancelling": "Wird abgebrochen",
+  "pq.payments.cancelling": "Wird storniert",
   "pq.payments.failed": "Fehlgeschlagen: nichts gesendet",
   "pq.payments.speedUpTip": "Zahlt eine höhere Gebühr, bis zur signierten Grenze ({amount} LAX).",
-  "pq.payments.cancelTitle": "Diese Zahlung abzubrechen versuchen?",
+  "pq.payments.cancelTitle": "Stornierung dieser Zahlung versuchen?",
   "pq.payments.cancelBody":
-    "Wir senden an ihrer Stelle einen Abbruch. Kommt die Zahlung zuerst in einen Block, wirkt der Abbruch nicht. Nach einem Abbruch kann dieses Konto erst wieder senden, wenn er endgültig ist (etwa {time}).",
+    "Wir senden an ihrer Stelle eine Stornierung. Kommt die Zahlung zuerst in einen Block, wirkt die Stornierung nicht. Nach einer Stornierung kann dieses Konto erst wieder senden, wenn sie endgültig ist (etwa {time}).",
   "pq.payments.keepWaiting": "Weiter warten",
-  "pq.payments.tryCancel": "Abbruch versuchen",
-  "pq.err.blocked": "Dieses Konto kann erst senden, wenn sein Abbruch endgültig ist.",
+  "pq.payments.tryCancel": "Stornierung versuchen",
+  "pq.err.blocked": "Dieses Konto kann erst senden, wenn seine Stornierung endgültig ist.",
   "pq.err.feeReserve":
-    "Die Gebührenreserve deines Kontos kann das nicht senden, und kein Relay-Dienst ist eingerichtet. Dein Guthaben ist sicher. Füge unten einen Relay-Dienst hinzu.",
+    "Die Gebührenreserve Ihres Kontos kann das nicht senden, und kein Relay-Dienst ist eingerichtet. Ihr Guthaben ist sicher. Füllen Sie die Gebührenreserve von einem Standardkonto auf, oder fügen Sie unter Einstellungen › Allgemein › Relay-Dienste einen Relay-Dienst hinzu.",
   "pq.err.noFunds": "Das Konto hat nicht genug für diese Zahlung und ihre Gebühr.",
   "pq.err.notWaiting": "Diese Zahlung wartet nicht mehr auf einen Block.",
   "pq.err.bumpTooHigh": "Eine höhere Gebühr läge über der Grenze, mit der diese Zahlung signiert wurde.",
-  "pq.err.bumpReserve": "Die Gebührenreserve deines Kontos reicht nicht für eine höhere Gebühr für diese Zahlung.",
+  "pq.err.bumpReserve": "Die Gebührenreserve des Kontos reicht nicht für eine höhere Gebühr für diese Zahlung.",
   "pq.err.simulation": "Diese Zahlung würde fehlschlagen, darum wurde sie nicht gesendet. Nichts wurde ausgegeben.",
   "pq.err.unknownQueue": "Keine solche Zahlung in der Warteschlange.",
+  "pq.err.queueFull":
+    "Für dieses Konto warten bereits 32 Zahlungen auf den Versand. Senden Sie diese, sobald sie hinausgegangen sind.",
   "pq.title": "Quantensichere Konten",
   "pq.badge": "Quantensicheres Konto",
   "pq.kind": "Virtual SPHINCS+",
-  "pq.restore.comeIn": "Diese Phrase hat sie erstellt: Sie kommen mit ihr.",
+  "pq.restore.comeIn": "Diese Phrase hat sie erstellt: Sie kommen mit ihr. Fingerabdruck der Phrase: {fingerprint}.",
   "settings.group.transactions": "Transaktionen",
   "settings.confirmations": "Benötigte Bestätigungen",
   "settings.confirmations.desc":
-    "Wie viele Blöcke tief eine Transaktion liegen muss, bevor die Wallet sie als endgültig zählt. Zahlungen von quantensicheren Konten, ihre Aktivierung und Übertragungen auf sie warten darauf. Mehr ist sicherer, falls jüngste Blöcke ersetzt werden; jeder Block dauert etwa 10 Minuten.",
+    "Wie viele Blöcke tief eine Transaktion liegen muss, bevor die Wallet sie als endgültig zählt. Zahlungen von quantensicheren Konten und ihre Aktivierung warten darauf. Mehr ist sicherer, falls jüngste Blöcke ersetzt werden; jeder Block dauert etwa 10 Minuten.",
   "pq.activate.cta": "Aktivieren",
   "pq.activate.open": "Konto aktivieren",
   "pq.activate.heroTitle": "Noch nicht aktiviert",
   "pq.activate.heroDesc":
-    "Eine Zahlung von einem deiner Konten aktiviert es. Bis dahin kann es weder senden noch empfangen.",
+    "Eine Zahlung von einem Ihrer Konten aktiviert es. Bis dahin kann es nicht senden und Empfangen bleibt aus, aber Zahlungen an seine Adresse kommen trotzdem an.",
   "pq.activate.movesIn": "Fließt in das Konto",
   "pq.activate.pickDesc": "{amount} LAX zur Aktivierung erforderlich",
   "pq.activate.noneEnough":
-    "Keines deiner Konten hält die nötigen {amount} LAX. Lade eines davon auf und komm dann zurück.",
+    "Keines Ihrer Konten hält die nötigen {amount} LAX. Laden Sie eines davon auf und kommen Sie dann zurück.",
   "pq.activate.loading": "Wird berechnet…",
   "pq.create.toActivate": "Aktivieren",
-  "pq.review.fee": "Bis zu {max} LAX, meist etwa {typical}",
+  "pq.review.fee": "Bis zu {max} LAX, meist etwa {typical} LAX",
   "pq.review.reserve": "Aufstockung der Gebührenreserve",
-  "pq.review.reserveValue": "{amount} LAX, die deine bleiben",
+  "pq.review.reserveValue": "{amount} LAX, die das Konto für seine Netzwerkgebühren bereithält",
   "pq.sent.wait":
-    "Geht im nächsten Block raus, in etwa 10 Minuten, und ist in etwa {time} endgültig. Du kannst das schließen.",
+    "Geht im nächsten Block hinaus, in etwa 10 Minuten, und ist in etwa {time} endgültig. Sie können das schließen.",
   "pq.sent.queuedTitle": "In Warteschlange",
   "pq.explain":
-    "Ein quantensicheres Konto ist durch eine zweite, quantenresistente Signatur geschützt und bleibt so sicher, selbst wenn heutige Schlüssel gebrochen werden. Zahlungen kosten etwas mehr und werden nach etwa {time} endgültig.",
+    "Ein quantensicheres Konto ist durch eine zweite, quantensichere Signatur geschützt, sodass sein Guthaben sicher bleibt, selbst wenn heutige Schlüssel gebrochen werden. Nur seine kleine Gebührenreserve, die seine Netzwerkgebühren zahlt, schützt allein ein Standardschlüssel. Zahlungen kosten etwas mehr und werden nach etwa {time} endgültig.",
   "pq.upgradeOnlyInApp":
-    "Parallax Wallet fordert dich nur in der App zum Upgrade auf. Gib deine Wiederherstellungsphrase nie auf einer Website oder als Antwort auf eine Nachricht ein.",
+    "Parallax Wallet fordert Sie nur in der App auf, Guthaben auf ein quantensicheres Konto zu übertragen. Geben Sie Ihre Wiederherstellungsphrase nie auf einer Website oder als Antwort auf eine Nachricht ein.",
   "pq.state.created": "Nicht aktiviert",
   "pq.state.deploying": "Wird aktiviert",
   "pq.state.deployed": "Quantensicher",
-  "pq.state.watch": "Nur beobachten: Die Schlüssel wurden anderswo geändert",
+  "pq.state.watch": "Nur beobachten",
   "pq.create.kind": "Quantensicheres Konto",
   "pq.create.kindDesc":
-    "Bleibt sicher, selbst wenn heutige Schlüssel gebrochen werden, mit einer neuen Wiederherstellungsphrase aus 24 Wörtern.",
+    "Hält sein Guthaben sicher, selbst wenn heutige Schlüssel gebrochen werden. Mit einer neuen Wiederherstellungsphrase aus 24 Wörtern.",
   "pq.create.title": "Quantensicheres Konto erstellen",
   "pq.create.step.intro": "So funktioniert es",
   "pq.create.step.check": "Prüfung",
   "pq.create.step.done": "Fertig",
   "pq.create.fact1": "Eine neue Wiederherstellungsphrase aus 24 Wörtern",
   "pq.create.fact1Desc":
-    "Nur Parallax Wallet kann dieses Konto wiederherstellen: Bewahre die Phrase so sorgfältig auf wie jede andere.",
+    "Nur Parallax Wallet kann dieses Konto wiederherstellen: Bewahren Sie die Phrase so sorgfältig auf wie jede andere.",
   "pq.create.fact2": "Die Gebühren sind höher",
   "pq.create.fact2Desc":
-    "Heute etwa 0,002 LAX pro Zahlung, vom Konto selbst bezahlt. Die Aktivierung kostet einmalig etwas mehr.",
+    "Jede Zahlung kostet mehr als bei einem Standardkonto und wird vom Konto selbst aus einer kleinen Gebührenreserve bezahlt. Die Aktivierung kostet einmalig etwas mehr.",
   "pq.create.fact3": "Nachrichten signieren geht noch nicht",
-  "pq.create.fact3Desc": "Auch keine Anmeldung bei Apps damit. Behalte dafür ein Standardkonto.",
+  "pq.create.fact3Desc": "Auch keine Anmeldung bei Apps damit. Behalten Sie dafür ein Standardkonto.",
   "pq.create.writeDown":
-    "Schreibe diese 24 Wörter der Reihe nach auf und bewahre sie offline auf. Nur mit ihnen lässt sich dieses Konto wiederherstellen.",
+    "Schreiben Sie diese 24 Wörter der Reihe nach auf und bewahren Sie sie offline auf. Nur mit ihnen lässt sich dieses Konto wiederherstellen.",
   "pq.create.passphraseDesc":
-    "Du brauchst sie auch zur Wiederherstellung. Eine vergessene lässt sich durch nichts ersetzen.",
+    "Sie brauchen sie auch zur Wiederherstellung. Eine vergessene Passphrase lässt sich nicht wiederherstellen.",
   "pq.create.cta": "Erstellen und prüfen",
-  "pq.create.checking": "Dein neues Konto wird geprüft",
-  "pq.create.checkingDesc": "Deine Schlüssel werden erstellt und am Netzwerk erprobt. Das dauert bis zu einer Minute.",
-  "pq.create.progressSignatures": "Deine Schlüssel werden am Netzwerk geprüft: {done} von {total} Signaturen.",
+  "pq.create.checking": "Ihr neues Konto wird geprüft",
+  "pq.create.checkingDesc": "Ihre Schlüssel werden erstellt und am Netzwerk erprobt. Das dauert bis zu einer Minute.",
+  "pq.create.progressSignatures": "Ihre Schlüssel werden am Netzwerk geprüft: {done} von {total} Signaturen.",
   "pq.create.progressDryRun": "Die ersten Schritte des Kontos werden am Netzwerk erprobt.",
   "pq.creating.start": "Wird vorbereitet…",
   "pq.creating.keys": "Schlüssel werden geprüft · {done} von {total}",
@@ -148,34 +197,168 @@ const de: Dict = {
   "wallet.creating": "Wird erstellt…",
   "wallet.creating.retry": "Erneut versuchen",
   "wallet.creating.dismiss": "Verwerfen",
-  "pq.create.failed": "Wir konnten nicht bestätigen, dass dein neues Konto funktioniert",
+  "pq.create.failed": "Wir konnten nicht bestätigen, dass Ihr neues Konto funktioniert",
   "pq.create.failedDesc": "Darum wurde nichts erstellt. Kein Guthaben wurde berührt.",
   "pq.create.retry": "Erneut versuchen",
   "pq.create.ready": "{name} ist bereit zur Aktivierung",
   "pq.create.readyDesc":
-    "Aktiviere es mit einer Zahlung von einem deiner Konten. Es kann senden und empfangen, sobald das endgültig ist, in etwa {time}.",
-  "pq.create.oneComputer": "Verwende diese Wiederherstellungsphrase immer nur auf einem Computer gleichzeitig.",
+    "Aktivieren Sie es mit einer Zahlung von einem Ihrer Konten. Senden und Empfangen öffnen sich, sobald das endgültig ist, in etwa {time}; Zahlungen an seine Adresse kommen auch vorher schon an.",
+  "pq.create.oneComputer": "Verwenden Sie diese Wiederherstellungsphrase immer nur auf einem Computer gleichzeitig.",
   "pq.receive.activating":
-    "Dein Konto wird aktiviert. Es kann senden und empfangen, sobald das endgültig ist, in etwa {time}.",
+    "Ihr Konto wird aktiviert. Senden und Empfangen öffnen sich, sobald das endgültig ist, in etwa {time}. Zahlungen an seine Adresse kommen schon jetzt an.",
   "pq.err.noDeployment": "Quantensichere Konten gibt es in diesem Netzwerk noch nicht.",
+  "pq.err.codeMismatch":
+    "Die Verträge für quantensichere Konten in diesem Netzwerk sind nicht die, die diese App prüft, daher wurde nichts erstellt oder gesendet.",
+  "pq.err.feeCap":
+    "Die höchstmögliche Gebühr dieser Zahlung liegt über der Transaktionsgebühren-Obergrenze des Nodes, daher wurde nichts gesendet. Erhöhen Sie sie unter Einstellungen › RPC › Gebührenlimit für Transaktionen (sie gilt nach einem Neustart des Nodes), oder versuchen Sie es bei niedrigeren Gebühren erneut.",
+  "pq.err.noPrice":
+    "Der Node hat noch keinen Gebührenpreis, nach dem er sich richten kann, daher wurde nichts gesendet. Versuchen Sie es erneut, sobald er synchronisiert ist.",
+  "pq.relays.tooMany": "Es können höchstens 8 Relay-Dienste festgelegt werden.",
+  "settings.confirmations.range": "Die benötigten Bestätigungen müssen zwischen 1 und 100 liegen.",
+  "pq.send.noRouteTitle": "Kann jetzt nicht gesendet werden",
+  "pq.send.drainedNoRoute":
+    "Die Gebührenreserve dieses Kontos ist zurückgestellt, und kein Relay-Dienst ist eingerichtet, daher kann dies nicht gesendet werden. Ihr Guthaben ist sicher. Vertrauen Sie der Reserve in der Übersicht des Kontos wieder, oder fügen Sie unter Einstellungen › Allgemein › Relay-Dienste einen hinzu.",
+  "pq.review.route": "Gesendet über",
+  "pq.review.relayed": "Einen Relay-Dienst, seine Gebühr ist oben enthalten",
+  "pq.payments.stuck.noFunds": "Noch nicht bezahlbar",
+  "pq.payments.stuck.priceChanged": "Gebühr gestiegen",
+  "pq.payments.stuck.noFundsDesc":
+    "Das Konto hat neben den Zahlungen davor nicht genug für diese. Sie geht hinaus, sobald es genug hat, oder entfernen Sie sie aus der Warteschlange.",
+  "pq.payments.stuck.priceChangedDesc":
+    "Die Gebühr ist jetzt höher als bei Ihrer Prüfung dieser Zahlung, daher wartet sie. Entfernen Sie sie aus der Warteschlange und senden Sie sie erneut, um die neue Gebühr zu prüfen.",
+  "wallet.token.unverified": "Nicht verifizierter Token",
+  "wallet.token.unverifiedDesc":
+    "Dieses Konto hat diese Transaktion nicht ausgeführt und diesen Token nie verwendet, er ist also womöglich nicht, was er vorgibt. Prüfen Sie die Adresse des Tokens, bevor Sie ihm vertrauen.",
+  "wallet.token.suspectDesc":
+    "Das Symbol dieses Tokens ahmt LAX nach, daher wird es nicht angezeigt. Es ist kein LAX. Prüfen Sie die Adresse des Tokens, bevor Sie ihm vertrauen.",
+  "wallet.token.address": "Token",
+  "pq.activity.callFailed": "Zahlung {n} fehlgeschlagen: {reason}",
+  "pq.activity.callFailedBare": "Zahlung {n} fehlgeschlagen",
+  "pq.activity.reserveSpent": "Die Zahlungen hätten die Gebührenreserve aufgebraucht, daher wurde keine ausgeführt",
+  "pq.activate.reserveUnfunded":
+    "Die Gebührenreserve wurde mit der Aktivierung nicht aufgefüllt. Bis dahin können Zahlungen nur über einen Relay-Dienst gehen: Füllen Sie sie jetzt von einem Standardkonto auf.",
+  "pq.overview.feeReserve":
+    "Gebührenreserve: {amount} LAX. Sie zahlt die Netzwerkgebühren dieses Kontos von der Adresse eines Standardschlüssels, außerhalb seines quantensicheren Schutzes.",
+  "pq.overview.feeReserveEmpty":
+    "Gebührenreserve: leer. Sie zahlt die Netzwerkgebühren dieses Kontos von der Adresse eines Standardschlüssels, außerhalb seines quantensicheren Schutzes.",
+  "pq.foreign.title": "Eine Zahlung von {amount} LAX wurde nicht ausgeführt",
+  "pq.foreign.desc":
+    "Eine mit den Schlüsseln dieses Kontos signierte Zahlung, aber nicht auf diesem Computer, hat den Platz der Zahlung an {to} eingenommen. Senden Sie sie erneut, wenn sie noch fällig ist. Wird diese Wiederherstellungsphrase sonst nirgends verwendet, übertragen Sie das Guthaben dieses Kontos.",
+  "pq.foreign.again": "Erneut senden",
+  "pq.drain.title": "Die Gebührenreserve ist zurückgestellt",
+  "pq.drain.takenOver":
+    "Eine hier nicht signierte Transaktion vom Schlüssel der Gebührenreserve hat den Platz einer Zahlung eingenommen.",
+  "pq.drain.unexpected":
+    "Der Schlüssel der Gebührenreserve hat Transaktionen gesendet, die diese Wallet nicht zuordnen kann.",
+  "pq.drain.trust": "Wieder vertrauen",
+  "pq.fund.open": "Gebührenreserve auffüllen",
+  "pq.fund.title": "Gebührenreserve auffüllen",
+  "pq.fund.desc":
+    "Sendet LAX von einem Ihrer Standardkonten an die Gebührenreserve dieses Kontos, höchstens so viel, wie die Netzwerkgebühr seiner nächsten Zahlung kosten kann. Die Reserve zahlt Gebühren von der Adresse eines Standardschlüssels, außerhalb des quantensicheren Schutzes, darum bleibt sie klein.",
+  "pq.fund.noPayer":
+    "Die Gebührenreserve wird von einem Standardkonto in dieser Wallet aufgefüllt, und noch gibt es keines. Erstellen Sie eines, laden Sie LAX darauf und kehren Sie dann hierher zurück.",
+  "pq.fund.cta": "Auffüllen",
+  "pq.fund.to": "Gebührenreserve",
+  "pq.fund.holds": "Enthält",
+  "pq.fund.unfundedTitle": "Die Gebührenreserve wurde nicht aufgefüllt",
+  "pq.fund.lowTitle": "Die Gebührenreserve wird knapp",
+  "pq.fund.noRelayDesc":
+    "Sie reicht nicht für die Netzwerkgebühr einer Zahlung, und kein Relay-Dienst ist eingerichtet. Dieses Konto kann daher erst senden, wenn die Reserve aufgefüllt ist.",
+  "pq.fund.relayedDesc":
+    "Bis sie aufgefüllt ist, laufen Zahlungen über Relay-Dienste, die eine eigene Gebühr verlangen.",
+  "pq.fund.comingTitle": "Die Gebührenreserve wird aufgefüllt",
+  "pq.fund.comingDesc":
+    "Eine Überweisung an die Gebührenreserve dieses Kontos ist unterwegs. Zahlungen können hinausgehen, sobald sie in einem Block ist (etwa 10 Minuten).",
+  "pq.fund.comingActivating":
+    "Eine Überweisung an die Gebührenreserve dieses Kontos ist unterwegs. Sie müssen nichts weiter tun: Das Konto kann senden, sobald seine Aktivierung endgültig ist.",
+  "pq.fund.comingCancel":
+    "Eine Überweisung an die Gebührenreserve dieses Kontos ist unterwegs, und die Reserve kann eine Stornierung erst bezahlen, wenn die Überweisung in einem Block ist. Versuchen Sie es dann erneut.",
+  "pq.fund.cancelledTitle": "Die Auffüllung der Gebührenreserve wurde storniert",
+  "pq.fund.cancelledAgain": "Die Reserve kann wieder aufgefüllt werden, sobald die Stornierung endgültig ist.",
+  "pq.fund.cancelledDesc":
+    "Eine Überweisung an die Gebührenreserve dieses Kontos wurde storniert. Die Reserve kann wieder aufgefüllt werden, sobald die Stornierung endgültig ist.",
+  "pq.fund.cancelledNoRelay": "Bis dahin kann dieses Konto nicht senden, da kein Relay-Dienst eingerichtet ist.",
+  "pq.fund.heldTitle": "Die Auffüllung der Gebührenreserve hängt fest",
+  "pq.fund.heldAgain":
+    "Die Reserve kann wieder aufgefüllt werden, sobald diese Überweisung durchgegangen oder verworfen ist (spätestens beim Neustart der App).",
+  "pq.fund.heldDesc":
+    "Eine Überweisung an die Gebührenreserve dieses Kontos wartet im Node dieses Computers, hinter einer verschwundenen Transaktion des zahlenden Kontos. Die Reserve kann wieder aufgefüllt werden, sobald sie durchgegangen oder verworfen ist (spätestens beim Neustart der App).",
+  "pq.quote.loading": "Gebühr wird berechnet…",
+  "pq.notMade.expired":
+    "Sie ist abgelaufen, bevor sie an {to} hinausging. Senden Sie sie erneut, wenn sie noch fällig ist.",
+  "pq.notMade.replaced":
+    "Eine andere Fassung dieser Zahlung ist ohne die an {to} hinausgegangen. Senden Sie sie erneut, wenn sie noch fällig ist.",
+  "pq.drain.relayed":
+    "Bis Sie der Reserve wieder vertrauen, wird sie weder verwendet noch aufgestockt, und Zahlungen laufen über Relay-Dienste. Vertrauen Sie ihr wieder, wenn diese Wiederherstellungsphrase auf einem anderen Ihrer Computer ist.",
+  "pq.drain.noRelay":
+    "Bis Sie der Reserve wieder vertrauen, wird sie weder verwendet noch aufgestockt, und ohne eingerichteten Relay-Dienst kann dieses Konto nicht senden. Vertrauen Sie ihr wieder, wenn diese Wiederherstellungsphrase auf einem anderen Ihrer Computer ist, oder fügen Sie einen Relay-Dienst hinzu.",
+  "pq.payments.noRouteNotice":
+    "Zahlungen in der Warteschlange können nicht hinausgehen: Weder die Gebührenreserve noch ein Relay-Dienst kann sie senden. Füllen Sie die Gebührenreserve auf, oder fügen Sie unter Einstellungen › Allgemein › Relay-Dienste einen hinzu.",
+  "pq.payments.drainedNoRoute":
+    "Zahlungen in der Warteschlange können nicht hinausgehen: Die Gebührenreserve ist zurückgestellt, und kein Relay-Dienst ist eingerichtet. Vertrauen Sie der Reserve in der Übersicht des Kontos wieder, oder fügen Sie unter Einstellungen › Allgemein › Relay-Dienste einen hinzu.",
+  "pq.payments.stuck.wouldFail": "Würde fehlschlagen",
+  "pq.payments.stuck.wouldFailDesc":
+    "Diese Zahlung würde jetzt fehlschlagen. Sie wartet, während die anderen ohne sie hinausgehen; vielleicht lehnt der Empfänger sie ab. Entfernen Sie sie aus der Warteschlange, oder lassen Sie sie erneut versuchen.",
+  "pq.payments.stuck.noRoute": "Kann nicht hinaus",
+  "pq.payments.stuck.noRouteDesc":
+    "Weder die Gebührenreserve des Kontos noch ein Relay-Dienst kann die Warteschlange senden. Füllen Sie die Gebührenreserve auf, oder fügen Sie unter Einstellungen › Allgemein › Relay-Dienste einen hinzu.",
+  "pq.send.maxHeld": "{amount} LAX werden für die Zahlungen zurückgehalten, die noch hinausgehen.",
+  "pq.sent.unsureTitle": "Möglicherweise hinausgegangen",
+  "pq.sent.unsureDesc":
+    "Noch hat nichts sie bestätigt. Die Zahlung wird als wartend auf ihren Block angezeigt, und die Wallet verfolgt sie: Senden Sie sie nicht erneut.",
+  "notify.pq.expired": "Zahlung nicht ausgeführt: {amount}",
+  "notify.pq.expired.body":
+    "Die Zahlung von {account} an {to} ist abgelaufen, bevor sie hinausging. Senden Sie sie erneut, wenn sie noch fällig ist.",
+  "notify.pq.notMade.replaced.body":
+    "Eine andere Version der Zahlung von {account} ging ohne die an {to} hinaus. Senden Sie sie erneut, wenn sie noch fällig ist.",
+  "pq.relays.onionNoTor":
+    "Onion-Relay-Dienste werden übersprungen, solange Tor aus ist. Aktivieren Sie „Tor verwenden“ unter Einstellungen › Privatsphäre, um sie zu nutzen.",
   "pq.err.accountGap":
-    "Die letzten 20 quantensicheren Konten dieser Phrase wurden nicht benutzt. Nutze zuerst eines davon.",
-  "pq.err.createRaced": "Während der Prüfung wurde ein Konto aus dieser Phrase hinzugefügt. Versuche es erneut.",
+    "Die letzten 20 quantensicheren Konten dieser Phrase wurden nicht benutzt. Nutzen Sie zuerst eines davon.",
+  "pq.err.createRaced": "Während der Prüfung wurde ein Konto aus dieser Phrase hinzugefügt. Versuchen Sie es erneut.",
   "pq.remove.desc":
-    "Es wird von diesem Computer entfernt. Seine Wiederherstellungsphrase bleibt und bringt es zurück: Konten finden mit der Phrase oder die Phrase erneut importieren.",
+    "Es wird nur von diesem Computer entfernt. Seine Wiederherstellungsphrase bringt es zurück: mit „Konten suchen“ bei der Phrase oder indem Sie die Phrase erneut importieren.",
   "pq.remove.feeReserve":
     "Seine Gebührenreserve enthält {amount} LAX. Sie geht nicht verloren: Sie kommt mit dem Konto zurück.",
+  "pq.remove.balance":
+    "Dieses Konto enthält {amount} LAX. Das Guthaben geht nicht verloren, kann von diesem Computer aber erst gesendet werden, wenn das Konto zurückgeholt ist.",
+  "pq.remove.balanceUnknown":
+    "Der Node konnte das Guthaben dieses Kontos nicht lesen. Was es enthält, geht nicht verloren, kann von diesem Computer aber erst gesendet werden, wenn das Konto zurückgeholt ist.",
   "pq.err.removePending":
-    "Eine Zahlung von diesem Konto ist noch in keinem Block. Warte darauf oder storniere sie und entferne dann das Konto.",
+    "Eine Zahlung von diesem Konto ist noch in keinem Block. Warten Sie darauf oder stornieren Sie sie und entfernen Sie dann das Konto.",
+  "pq.err.removeActivating":
+    "Die Aktivierung dieses Kontos ist noch nicht endgültig. Warten Sie darauf und entfernen Sie dann das Konto.",
+  "pq.err.removeHeld":
+    "Die Aktivierung oder Auffüllung der Gebührenreserve dieses Kontos wartet noch im Node dieses Computers, hinter einer früheren Transaktion des zahlenden Kontos, und kann noch durchgehen. Warten Sie, bis sie durchgegangen oder verschwunden ist (spätestens beim Neustart der App), und entfernen Sie dann das Konto.",
+  "pq.err.payerRaced":
+    "Vom zahlenden Konto ging im selben Moment eine andere Zahlung hinaus, darum wurde nichts gesendet. Versuchen Sie es erneut.",
+  "pq.err.payerWaiting":
+    "Eine frühere Aktivierung oder Auffüllung der Gebührenreserve vom zahlenden Konto wartet darauf, erneut gesendet zu werden, darum wurde nichts gesendet. Versuchen Sie es später erneut, oder zahlen Sie von einem anderen Konto.",
+  "pq.err.payerHeld":
+    "Eine frühere Aktivierung oder Auffüllung der Gebührenreserve vom zahlenden Konto wartet noch im Node dieses Computers, hinter einer Transaktion dieses Kontos, die verschwunden ist. Eine neue von diesem Konto würde sie ebenfalls durchlassen, darum wurde nichts gesendet. Sie geht durch, falls die fehlende Transaktion zurückkehrt; andernfalls wird sie verworfen, spätestens beim Neustart der App.",
+  "pq.err.reserveDrained":
+    "Die Gebührenreserve dieses Kontos ist zurückgestellt. Vertrauen Sie ihr wieder, bevor Sie sie auffüllen.",
+  "pq.err.reserveFull":
+    "Die Gebührenreserve dieses Kontos enthält bereits genug, oder eine Überweisung an sie kann noch ankommen: eine, die unterwegs ist, oder eine stornierte, deren Stornierung noch nicht endgültig ist.",
+  "pq.err.activationCheck":
+    "Die Prüfung der Aktivierung ist fehlgeschlagen, darum wurde nichts gesendet. Das Konto ist unverändert: Versuchen Sie es später erneut.",
   "pq.err.notDeployed": "Dieses quantensichere Konto ist noch nicht aktiviert.",
   "pq.err.activation": "Eine Aktivierung zahlt mindestens 0,01 LAX.",
   "pq.err.alreadyActive":
     "Dieses Konto ist auf der Chain bereits aktiv, daher wurde nichts gesendet. Es wurde auf den neuesten Stand gebracht.",
+  "pq.err.alreadyWatch":
+    "Dieses Konto ist auf der Chain bereits aktiv, seine Schlüssel wurden mit einer anderen Kopie seiner Phrase geändert, daher wurde nichts gesendet. Hier kann es nur beobachtet werden.",
+  "pq.err.deploying":
+    "Die Aktivierung dieses Kontos ist bereits unterwegs. Es ist aktiv, sobald diese Zahlung endgültig ist.",
+  "pq.err.keyMismatch":
+    "Nichts wurde gesendet: Die Schlüssel dieses Kontos stimmen nicht mit dem überein, was seine Phrase auf diesem Computer ergibt. Starten Sie Parallax Wallet neu und versuchen Sie es erneut; passiert es wieder, entfernen Sie das Konto und erstellen Sie ein neues.",
+  "pq.err.deprecated":
+    "Die Verträge dieses Kontos wurden vor seiner Aktivierung außer Dienst gestellt, daher kann es nicht aktiviert werden. Was auf seiner Adresse liegt, bleibt Ihres: Behalten Sie das Konto, solange es Guthaben hat. Liegt nichts darauf, können Sie es entfernen und ein neues erstellen.",
   "pq.err.unknown": "Kein solches quantensicheres Konto in dieser Wallet.",
   "pq.err.checks":
-    "Wir konnten nicht bestätigen, dass dein neues Konto funktioniert, darum wurde nichts erstellt. Kein Guthaben wurde berührt.",
+    "Wir konnten nicht bestätigen, dass Ihr neues Konto funktioniert, darum wurde nichts erstellt. Kein Guthaben wurde berührt.",
   "pq.err.signingFault":
-    "Signieren gestoppt: Dein Computer hat womöglich einen Speicherfehler. Nichts wurde gesendet. Starte Parallax Wallet neu und versuche es erneut; passiert es wieder, nutze einen anderen Computer.",
+    "Signieren gestoppt: Ihr Computer hat womöglich einen Speicherfehler. Nichts wurde gesendet. Starten Sie Parallax Wallet neu und versuchen Sie es erneut; passiert es wieder, nutzen Sie einen anderen Computer.",
   "nav.collapseSidebar": "Seitenleiste einklappen",
   "nav.expandSidebar": "Seitenleiste ausklappen",
   "splash.loading": "Wird geladen",
@@ -1024,7 +1207,6 @@ const de: Dict = {
   "wallet.tx.status.failed": "Fehlgeschlagen",
   "wallet.tx.confirmations.one": "{n} Bestätigung",
   "wallet.tx.confirmations.other": "{n} Bestätigungen",
-  "wallet.tx.finalizing": "Bestätigungen · {n} von {total}",
   "wallet.tx.block": "Block",
   "wallet.tx.position": "Position {n}",
   "wallet.tx.time": "Zeit",
@@ -1201,11 +1383,11 @@ const de: Dict = {
   "wallet.create.next": "Als Nächstes schreiben Sie Ihre Wiederherstellungsphrase auf.",
   "wallet.create.cta": "Konto erstellen",
   "wallet.derive.cta": "Neues Konto aus dieser Phrase",
-  "wallet.derive.native": "Natives Konto",
+  "wallet.derive.native": "Standardkonto",
   "wallet.derive.nativeDesc": "Ein Standardkonto, wie die anderen dieser Phrase.",
-  "wallet.derive.pq": "Virtual-SPHINCS+-Konto",
+  "wallet.derive.pq": "Quantensicheres Konto",
   "wallet.derive.pqDesc":
-    "Quantensicher, aus dieser Phrase erstellt und durch eine Zahlung von einem anderen Konto aktiviert.",
+    "Virtual SPHINCS+, aus dieser Phrase erstellt und durch eine Zahlung von einem anderen Konto aktiviert.",
   "wallet.created.later": "Später erledigen",
   "wallet.created.savedDesc": "Bewahren Sie Datei und Passwort sicher und getrennt voneinander auf.",
   "wallet.create.step.type": "Art",
@@ -1317,7 +1499,7 @@ const de: Dict = {
   "wallet.find.accountsDesc": "Bereits genutzte Konten sind ausgewählt, Konten in der Wallet sind abgehakt.",
   "wallet.err.accountsInWallet": "Die gewählten Konten sind bereits in der Wallet.",
   "wallet.err.pqLegPath":
-    "Die Ledger-Live-Konten 98 bis 100 sind für den zweiten Schlüssel quantensicherer Konten reserviert. Wähle ein anderes Konto.",
+    "Die Ledger-Live-Konten 99 bis 101 sind für quantensichere Konten reserviert. Wählen Sie ein anderes Konto.",
   "wallet.accounts.show": "{name} anzeigen",
   "wallet.accounts.rename": "Umbenennen",
   "wallet.accounts.noBackup": "Keine Sicherung",
@@ -1476,7 +1658,7 @@ const de: Dict = {
   "wallet.err.ownerSeedLength": "Die neue Wiederherstellungsphrase eines quantensicheren Kontos hat 24 Wörter.",
   "wallet.err.notices": "Die Benachrichtigungen konnten nicht gespeichert werden.",
   "wallet.err.requote":
-    "Der Empfänger ist inzwischen ein Vertrag. Prüfe die Zahlung erneut: Sie braucht eine neue Gebühr.",
+    "Auf der Adresse des Empfängers liegt jetzt ein Vertrag, daher hat sich die Gebühr geändert. Prüfen Sie die Zahlung erneut.",
   "wallet.err.seedExists": "Diese Wiederherstellungsphrase ist bereits in der Wallet.",
   "wallet.err.badMnemonic": "Keine gültige Wiederherstellungsphrase. Prüfen Sie jedes Wort und die Reihenfolge.",
   "wallet.err.longPassphrase": "Die Passphrase ist zu lang.",
@@ -2018,7 +2200,7 @@ const de: Dict = {
     "Das maximale Gas, das eth_call und eth_estimateGas verbrauchen dürfen. 0 bedeutet kein Limit.",
   "settings.rpc.txFeeCap": "Gebührenlimit für Transaktionen",
   "settings.rpc.txFeeCap.desc":
-    "Über RPC gesendete Transaktionen ablehnen, die mehr Gebühren zahlen. 0 bedeutet kein Limit.",
+    "Der Node lehnt Transaktionen ab, die mehr als diesen Betrag an Gebühren zahlen, auch die dieser Wallet. 0 bedeutet kein Limit.",
   "settings.rpc.pvmTimeout": "Timeout für Aufrufe",
   "settings.rpc.pvmTimeout.desc": "Wie lange eth_call laufen darf. 0 bedeutet kein Limit.",
   "settings.rpc.logQueryLimit": "Limit für Log-Filter",

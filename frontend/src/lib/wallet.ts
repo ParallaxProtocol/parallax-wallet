@@ -33,6 +33,35 @@ export const WalletContext = createContext<WalletState>({
 
 export const useWallet = () => useContext(WalletContext);
 
+/**
+ * usePQAvailable reports whether quantum-safe accounts can be made on the
+ * node's network (WalletInfo.pqAvailable): where they can't, no
+ * quantum-safe flow is offered, nor recommended. Outside the wallet's
+ * provider (onboarding) it asks the backend; false until it knows.
+ */
+export function usePQAvailable(): boolean {
+  return usePQAvailability() ?? false;
+}
+
+/** usePQAvailability is usePQAvailable, null until known: for what waits to know before it shows. */
+export function usePQAvailability(): boolean | null {
+  const { info } = useWallet();
+  const [asked, setAsked] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (info) return;
+    let live = true;
+    api
+      .pqAvailable()
+      .then((ok) => live && setAsked(ok))
+      // Not known: offered as where none can be made
+      .catch(() => live && setAsked(false));
+    return () => {
+      live = false;
+    };
+  }, [info]);
+  return info ? info.pqAvailable : asked;
+}
+
 /** accountLabel names an account: its label, or "Account N" by its place in the wallet. */
 export function accountLabel(
   a: WalletAccount,
@@ -68,13 +97,19 @@ function unnamedLabels(accounts: WalletAccount[], t: Translate): Map<string, str
   return labels;
 }
 
-/** canSend reports whether an account can send: a quantum-safe one only once it's activated. */
-export const canSend = (a: WalletAccount) => a.kind !== "pq" || a.pq?.state === "deployed";
+/**
+ * canSend reports whether an account can send: a quantum-safe one only
+ * once it's activated, and, restored, once what another computer may have
+ * signed is cancelled and that's final (its Overview says so meanwhile).
+ */
+export const canSend = (a: WalletAccount) => a.kind !== "pq" || (a.pq?.state === "deployed" && !a.pq.restore);
 
 /**
- * canReceive reports whether an account can receive: a quantum-safe one
- * only once it's activated (or found activated elsewhere, watch-only).
- * Before, LAX sent to it would wait for something to pay its deployment.
+ * canReceive reports whether an account's Receive is offered: a quantum-safe
+ * one's once it's activated (or found activated elsewhere, watch-only).
+ * Payments to its address arrive before then too, and its card shows the
+ * address and what it holds (owner decision, amending spec §9.1); Receive
+ * waits so that it's given out once the account can also send them on.
  */
 export const canReceive = (a: WalletAccount) =>
   a.kind !== "pq" || a.pq?.state === "deployed" || a.pq?.state === "watch";

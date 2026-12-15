@@ -6,6 +6,8 @@ import { EASE, Glow } from "../../components/ui/Glow";
 import { LinkRow, LinkRows } from "../../components/ui/LinkRow";
 import { LogoMark } from "../../components/ui/LogoMark";
 import { useSettingsSheet } from "../../lib/settingsSheet";
+import { usePQAvailable } from "../../lib/wallet";
+import { useOfflineMode } from "../../lib/offline";
 import { NODE_BAR_GAP, NODE_BAR_ROOM } from "../../components/shell/NodeBar";
 
 /**
@@ -20,6 +22,8 @@ export function EmptyWallet() {
   const t = useT();
   const stagger = useStagger();
   const { openAt, setOpen } = useSettingsSheet();
+  // None is offered on an offline signer, or where the network has no quantum-safe account contracts
+  const quantumSafe = usePQAvailable() && !useOfflineMode();
   return (
     <div className="fixed inset-0 overflow-y-auto bg-background">
       <Glow />
@@ -41,20 +45,23 @@ export function EmptyWallet() {
           </motion.div>
           <motion.div variants={STAGGER.item} className="flex w-full flex-col gap-2">
             <LinkRows>
-              {/* Recommended from launch (implementation plan W6) */}
-              <LinkRow
-                icon={ShieldCheck}
-                title={t("pq.create.title")}
-                desc={t("pq.create.kindDesc")}
-                badge={t("wallet.create.recommended")}
-                onClick={() => openAt("accounts", { kind: "accounts.createPQ" })}
-                autoFocus
-              />
+              {/* Recommended from launch (implementation plan W6), where one can be made */}
+              {quantumSafe && (
+                <LinkRow
+                  icon={ShieldCheck}
+                  title={t("pq.create.title")}
+                  desc={t("pq.create.kindDesc")}
+                  badge={t("wallet.create.recommended")}
+                  onClick={() => openAt("accounts", { kind: "accounts.createPQ" })}
+                  autoFocus
+                />
+              )}
               <LinkRow
                 icon={Plus}
                 title={t("wallet.welcome.create")}
                 desc={t("wallet.welcome.createDesc")}
                 onClick={() => openAt("accounts", { kind: "accounts.add" })}
+                autoFocus={!quantumSafe}
               />
               <LinkRow
                 icon={Download}

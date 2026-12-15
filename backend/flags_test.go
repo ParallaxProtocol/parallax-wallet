@@ -38,6 +38,15 @@ func TestBuildConfigsDefaults(t *testing.T) {
 		len(prlCfg.ParallaxDiscoveryURLs) == 0 {
 		t.Errorf("prl defaults changed")
 	}
+	// The fee cap is the spec's 5 LAX, not the node's 1, unless set (§3)
+	if prlCfg.RPCTxFeeCap != 5 {
+		t.Errorf("fee cap %v, want 5 LAX", prlCfg.RPCTxFeeCap)
+	}
+	one := 1.0
+	g.RPCTxFeeCap = &one
+	if _, prlCfg, err := buildConfigs(g); err != nil || prlCfg.RPCTxFeeCap != 1 {
+		t.Errorf("a set fee cap isn't kept: %v, %v", prlCfg.RPCTxFeeCap, err)
+	}
 	if !prlCfg.GPO.EnableSmartFeeEstimator {
 		t.Errorf("smart fee off by default")
 	}

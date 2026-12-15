@@ -453,9 +453,11 @@ func (w *Wallet) SignRequest(data, password string) (SignedOffline, error) {
 	if len(password) > maxPasswordLen {
 		return SignedOffline{}, ErrWrongPassword
 	}
-	w.keyMu.Lock()
-	signed, err := w.sign(acc, password, req.tx, req.chainID)
-	w.keyMu.Unlock()
+	var signed *types.Transaction
+	err = w.underKeyMu(func() (err error) {
+		signed, err = w.sign(acc, password, req.tx, req.chainID)
+		return err
+	})
 	if err != nil {
 		return SignedOffline{}, err
 	}

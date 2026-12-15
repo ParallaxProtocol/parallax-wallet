@@ -60,6 +60,10 @@ type NodeController struct {
 	// The address history index (history.go) while the node runs; nil
 	// when it couldn't be opened
 	history *historyIndex
+	// pqList is the deployment list history checks quantum-safe accounts
+	// against when the wallet was given another than it ships
+	// (Wallet.SetPQDeployments); unset, the shipped one (pqAccountCodes)
+	pqList pqDeploymentList
 
 	emitter func(NodeEvent)
 
@@ -130,6 +134,19 @@ func (n *NodeController) OnDevChain() bool {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
 	return n.dev
+}
+
+// OnDevChainOrNext reports whether the node runs the development chain or,
+// while it's stopped, will at its next start, as its saved config says: the
+// network quantum-safe accounts are offered for before the node starts.
+func (n *NodeController) OnDevChainOrNext() bool {
+	n.mu.RLock()
+	running, dev := n.stack != nil, n.dev
+	n.mu.RUnlock()
+	if running || n.cfg == nil {
+		return dev
+	}
+	return devChain(n.cfg.Get())
 }
 
 func (n *NodeController) emit(kind string, payload interface{}) {
@@ -624,6 +641,13 @@ func buildConfigs(g GUIConfig) (node.Config, nodeconfig.Config, error) {
 // maxPQRelayers bounds the relay services tried for one payment.
 const maxPQRelayers = 8
 
+// The settings of quantum-safe accounts Settings can't save.
+var (
+	ErrPQRelayCount  = fmt.Errorf("settings: at most %d relay services", maxPQRelayers)
+	ErrPQRelayURL    = errors.New("settings: a relay service must be an https address, or http to an onion service or to this computer")
+	ErrConfirmations = fmt.Errorf("settings: confirmations needed must be between %d and %d", pq.MinConfirmations, pq.MaxConfirmations)
+)
+
 // ValidateConfig reports the first setting the node would refuse to start
 // with, so Settings can reject it on save rather than at the next start.
 func ValidateConfig(g GUIConfig) error {
@@ -633,15 +657,15 @@ func ValidateConfig(g GUIConfig) error {
 		}
 	}
 	if len(g.PQRelayers) > maxPQRelayers {
-		return fmt.Errorf("at most %d relay services", maxPQRelayers)
+		return ErrPQRelayCount
 	}
 	for _, r := range g.PQRelayers {
 		if _, err := pq.NormalizeRelayerURL(r); err != nil {
-			return errors.New("a relay service must be an https address, or http to an onion service")
+			return ErrPQRelayURL
 		}
 	}
 	if g.Confirmations != 0 && (g.Confirmations < pq.MinConfirmations || g.Confirmations > pq.MaxConfirmations) {
-		return fmt.Errorf("confirmations must be between %d and %d", pq.MinConfirmations, pq.MaxConfirmations)
+		return ErrConfirmations
 	}
 	if g.AutoLockMinutes < -1 || g.AutoLockMinutes > maxAutoLockMinutes {
 		return errors.New("the auto-lock time must be at most a day")

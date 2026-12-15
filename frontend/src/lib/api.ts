@@ -17,6 +17,7 @@ declare global {
       setLoginItem: (on: boolean) => Promise<void>;
       keepAwake: (on: boolean) => void;
       setTray?: (cfg: { keep: boolean; open: string; quit: string; tip: string }) => void;
+      trayAvailable?: () => Promise<boolean>;
       protectContent: (on: boolean) => void;
       saveBackup: (fileName: string, contents: string) => Promise<boolean>;
       exportContacts: (format: "json" | "csv", contents: string) => Promise<boolean>;
@@ -233,13 +234,13 @@ export type GUIConfig = {
   offlineFeeCapWei: string;
   /**
    * How many blocks deep a transaction must be before the wallet counts it
-   * final (backend pq.DefaultConfirmations when 0): badges, quantum-safe
-   * payments, activations, moves and expiry.
+   * final (backend pq.DefaultConfirmations when 0): quantum-safe payments,
+   * cancels, activations and expiry, and how History labels a row until then.
    */
   confirmations: number;
   /** Relay services for quantum-safe accounts' payments, in order (backend/pqrelay.go). */
   pqRelayers: string[] | null;
-  /** Closing the window keeps the app running in the tray; unset until chosen (on with a pool address). */
+  /** Closing the window keeps the app running in the tray (where the desktop shows one); off until chosen. */
   keepRunning?: boolean | null;
 
   // Development builds only (make dev)
@@ -433,6 +434,10 @@ export type HistoryToken = {
   tokenId?: string;
   symbol?: string;
   decimals?: number;
+  /** In a transaction the account didn't make, of a token it never used itself: maybe not what it says it is (backend/history_read.go). */
+  unverified?: boolean;
+  /** Its symbol imitates LAX, so it is withheld (symbol is empty): name the token by its address. Unverified too. */
+  suspectSymbol?: boolean;
 };
 
 export type HistoryPQ = { executions?: HistoryExecution[]; received?: HistoryReceived[] };
@@ -444,6 +449,9 @@ export type HistoryExecution = {
   /** The batch's: a failed batch still pays its submitter. */
   success: boolean;
   failure?: string;
+  /** Why the batch failed, for the app to say: one of its calls failed (failedCall, from 0), or it would have spent the fee reserve. */
+  failureCode?: "callFailed" | "reserveSpent";
+  failedCall?: number;
   feeWei: string;
   feeTo: string;
   feePaid: boolean;
@@ -567,20 +575,80 @@ export type PQAccount = {
   balanceWei: string;
   /** A restored account: "cancel" until anything pending is cancelled, "waiting" until that's final. */
   restore?: "cancel" | "waiting";
+  /** What its fee reserve (a plain ECDSA address, outside its quantum-safe keys) holds; empty when the node can't tell. */
+  feeReserveWei: string;
+  /**
+   * Its fee reserve's key sent what the wallet can't account for: the reserve
+   * isn't used or topped up, payments go through relay services, until the
+   * user trusts it again (pqTrustFeeReserve). takenOver: a payment's place
+   * was taken by a transaction not signed here; unexpected: it sent
+   * transactions that ran nothing of the account.
+   */
+  drained?: boolean;
+  drainReason?: "takenOver" | "unexpected";
+  /** Its fee reserve's address (a plain ECDSA key's), which pqFundReserve pays. */
+  gasKey: string;
+  /** The fee reserve wasn't funded with the activation, and nothing has funded it since. */
+  reserveUnfunded?: boolean;
+  /**
+   * The fee reserve holds less than one payment's most fee at today's price:
+   * payments go through a relay service, or, with none set up, can't go
+   * (pq.err.feeReserve) until it's funded (pqFundReserve).
+   */
+  feeReserveLow?: boolean;
+  /**
+   * A transfer of the wallet's to the fee reserve (the activation's, or
+   * pqFundReserve's) is on its way: kept and followed until it's final, sent
+   * again should the pool lose it. pqFundReserve refuses meanwhile
+   * (pq.err.reserveFull); while feeReserveLow is set too, it hasn't reached
+   * a block yet. Also set while such a transfer given up on behind a gap in
+   * its payer's transactions is still in this computer's node, where it may
+   * still go through.
+   */
+  reserveFunding?: boolean;
+  /**
+   * With reserveFunding: that transfer was cancelled, and the cancel isn't
+   * final yet. It most likely won't come, so it isn't shown as on its way;
+   * but it may still win, so the reserve can't be funded again before then.
+   * A payment the reserve can't pay goes through a relay service meanwhile.
+   */
+  reserveCancelling?: boolean;
+  /**
+   * With reserveFunding: that transfer was given up on behind a gap in its
+   * payer's transactions and still waits in this computer's node. It isn't on
+   * its way, but may still go through, so the reserve can't be funded again
+   * until it has or is gone. A payment the reserve can't pay goes through a
+   * relay service meanwhile.
+   */
+  reserveHeld?: boolean;
 };
 
 /** Whether a quantum-safe account can be removed now, and what goes out of sight with it (backend/pqremove.go). */
 export type PQRemoval = {
-  /** Why it can't be removed now: a payment not in a block yet. */
-  blocked?: "pending";
+  /**
+   * Why it can't be removed now: a payment not in a block yet, its activation
+   * not final yet, or its activation or fee-reserve transfer held in this
+   * computer's node behind an earlier transaction of its payer's (held).
+   */
+  blocked?: "pending" | "activating" | "held";
+  /** What its address holds; empty when the node can't tell. Removal isn't suggested while it holds anything. */
+  balanceWei: string;
   /** What its fee reserve holds; empty when the node can't tell. */
   feeReserveWei: string;
 };
 
-/** What waits for an unlock (backend/pqbackground.go). */
+/**
+ * What the background signer or the accounts' engine tells
+ * (backend/pqbackground.go): payments wait for an unlock, or payments
+ * won't be made (why: expired, or another version of the payment went out
+ * without them; their nonce, and what they would have paid).
+ */
 export type BackgroundEvent = {
-  kind: "unlockToSend";
+  kind: "unlockToSend" | "paymentNotMade";
   account: string;
+  reason?: "expired" | "replaced";
+  nonce?: number;
+  calls?: PQCall[];
 };
 
 /** Restoring a phrase's quantum-safe accounts: one in the wallet, or typed back (backend/pqrestore.go). */
@@ -609,9 +677,26 @@ export type PQQuote = {
   queued: boolean;
   /** A cancel isn't final yet: nothing new goes out until it is. */
   blocked: boolean;
+  /** What waiting payments may still take, at their most, and queued ones: the balance holds it. */
+  committedWei: string;
+  /** The fee reserve can't send it: priced through a relay service, at the most fee one may ask. */
+  relayed: boolean;
+  /** Neither the fee reserve nor a relay service can send it: none is set up. */
+  noRoute: boolean;
+  /**
+   * A payment of this account's that relay services refused may still be
+   * made: pqSend would refuse this one now (pq.err.refusedMayHaveRun).
+   */
+  refusedMayRun?: boolean;
 };
 
-export type PQSendResult = { queued: boolean; nonce: number; hash?: string };
+/**
+ * A payment sent or queued. unsure: kept, then cut off as it went out (the
+ * wallet locked, the time ran out, a relay service didn't answer): it may
+ * be out, shows as waiting in Pending, and the wallet follows it. Success,
+ * never to be sent again.
+ */
+export type PQSendResult = { queued: boolean; nonce: number; hash?: string; unsure?: boolean };
 
 /** What activating a quantum-safe account by a payment from a standard account costs (backend/pqaccount.go). */
 export type PQActivationQuote = {
@@ -619,7 +704,7 @@ export type PQActivationQuote = {
   valueWei: string;
   /** The network's, the fee reserve's transfer among it. */
   feeWei: string;
-  /** Goes to the account's fee reserve: stays the user's. */
+  /** Goes to the account's fee reserve, which pays its network fees (a standard key's address). */
   reserveWei: string;
   totalWei: string;
   balanceWei: string;
@@ -629,11 +714,54 @@ export type PQActivationQuote = {
   sufficient: boolean;
 };
 
+/** An activation sent (pqActivateFrom). */
+export type PQActivateResult = {
+  hash: string;
+  nonce: number;
+  /**
+   * The fee reserve's transfer wasn't sent. With no relay service set up the
+   * account can't send until its reserve is funded (pqFundReserve); through a
+   * relay service, its first payment tops the reserve up.
+   */
+  reserveUnfunded?: boolean;
+  /** Kept, then cut off as it went to the node: it's followed and sent again all the same. */
+  unsure?: boolean;
+};
+
+/** What funding a quantum-safe account's fee reserve from a standard account costs (backend/pqaccount.go). */
+export type PQFundReserveQuote = {
+  from: string;
+  /** The fee reserve's address, which the transfer pays. */
+  gasKey: string;
+  /** What the reserve holds, what's on its way to it included. */
+  reserveWei: string;
+  /** What goes to it: one payment's float, less what it holds. */
+  valueWei: string;
+  feeWei: string;
+  totalWei: string;
+  balanceWei: string;
+  sufficient: boolean;
+};
+
+/** What cancelling a waiting quantum-safe payment would cost (backend/pqsend.go). A cancel never tops the fee reserve up. */
+export type PQCancelQuote = {
+  /** The most the account pays for it: its reserve, with a relay service's fee at the most one may ask. */
+  maxFeeWei: string;
+  typicalFeeWei: string;
+  balanceWei: string;
+  /** The fee reserve can't send it: a relay service would. */
+  relayed: boolean;
+  /** Neither the fee reserve nor a relay service can send it. */
+  noRoute: boolean;
+  /** The balance, less what other waiting payments may take, covers maxFeeWei, and it can go out. */
+  sufficient: boolean;
+};
+
 /** One nonce's payment, as sent from a quantum-safe account. */
 export type PQIntent = {
   nonce: number;
   state: "pending" | "mined" | "final" | "expired";
-  calls: { to: string; valueWei: string }[];
+  calls: PQCall[];
   cancel: boolean;
   cancelling: boolean;
   success: boolean;
@@ -645,9 +773,36 @@ export type PQIntent = {
   txHash?: string;
   reorged: boolean;
   signed: number;
+  /**
+   * Names the record shown apart from any other at its nonce (an expired
+   * one's nonce takes a record of its own later): what a payment not made
+   * is put away by.
+   */
+  record: string;
+  /** An intent not signed here used the nonce: the calls shown weren't paid by it (success is false). */
+  foreign: boolean;
+  /**
+   * Payments signed at this nonce that weren't made and never will be, for
+   * the user to send again: an expired one's (state "expired"), or, once
+   * final, those only the nonce's other versions carried.
+   */
+  notMade?: PQCall[];
 };
 
-export type PQQueued = { id: string; to: string; valueWei: string };
+/**
+ * One payment of a quantum-safe account's. id names one not made
+ * (PQIntent.notMade) within its record, staying the same as others come
+ * off the list: what it's put away by. Absent for any other.
+ */
+export type PQCall = { to: string; valueWei: string; id?: string };
+
+/**
+ * A queued payment; stuck says why it couldn't go out on the engine's last
+ * try: wouldFail, it alone would fail now (the others go without it);
+ * noRoute, neither the fee reserve nor a relay service can send the queue.
+ */
+export type PQQueued = { id: string; to: string; valueWei: string; stuck?: PQStuck };
+export type PQStuck = "noFunds" | "priceChanged" | "wouldFail" | "noRoute";
 
 /** A notification kept across restarts, sealed with the wallet (backend/notices.go). */
 export type KeptNotice = {
@@ -712,12 +867,12 @@ export type AddressView = HistoryPage & {
 export type WalletAccount = {
   /**
    * What the app knows the account by (selection, order, balances, keys):
-   * its address for a standard account, a quantum-safe one's own ID, since
-   * its address isn't shown until its activation is final (backend/pqinfo.go).
+   * its address for a standard account, a quantum-safe one's own ID, which
+   * the PQ* methods take (backend/pqinfo.go).
    */
   id: string;
   kind: "standard" | "pq";
-  /** EIP-55 checksummed; empty for a quantum-safe account not yet activated. */
+  /** EIP-55 checksummed; a quantum-safe account's from the start, before its activation too. */
   address: string;
   name: string;
   /** Its key is on an offline signer: sends from it are signing requests. */
@@ -805,6 +960,8 @@ export type WalletInfo = {
   /** The order the user dragged the groups (by groupKey) and the accounts (by address) into; what neither lists follows. */
   groupOrder?: string[];
   accountOrder?: string[];
+  /** Quantum-safe accounts can be made on the node's network; where they can't, no quantum-safe flow is offered. */
+  pqAvailable: boolean;
 };
 
 /** A file of the wallet's that can be found damaged. */
@@ -819,6 +976,8 @@ export type SeedInfo = {
   accounts: number;
   /** The phrase owns quantum-safe accounts (backend/pqstore.go). */
   quantumSafe: boolean;
+  /** A new phrase the quantum-safe create flow made here: no copy of it was typed anywhere else. */
+  madeHere: boolean;
 };
 
 /** A recovery phrase made or shown: its words, its passphrase ("" for none), and the account made with it. */
@@ -873,7 +1032,12 @@ export type SendRequest = {
   gasLimit: number;
 };
 
-export type SentTx = { hash: string; nonce: number };
+/**
+ * A transaction sent. unsure (quantum-safe accounts' only): kept, then cut
+ * off as it went out, so hash is empty: it may be out, and the wallet
+ * follows it. Success, never to be sent again.
+ */
+export type SentTx = { hash: string; nonce: number; unsure?: boolean };
 
 /** Speeding up resends a waiting transaction at a higher fee; cancelling sends 0 LAX to the account itself at its nonce. */
 export type ReplaceKind = "speedUp" | "cancel";
@@ -1394,6 +1558,7 @@ export const api = {
   walletSummary: (address: string) => call<AddressView>("WalletSummary", address),
   walletNotices: () => call<KeptNotice[]>("WalletNotices"),
   pqNewWords: () => call<string[]>("PQNewWords"),
+  pqAvailable: () => call<boolean>("PQAvailable"),
   pqCreate: (req: PQCreateRequest) => call<PQAccount>("PQCreate", req),
   pqRestore: (req: PQRestoreRequest) =>
     call<PQRestoreResult>("PQRestore", { seedId: "", words: "", passphrase: "", ...req }),
@@ -1404,14 +1569,28 @@ export const api = {
   pqActivationNeeded: (id: string) => call<string>("PQActivationNeeded", id),
   pqActivationQuote: (id: string, from: string, amountWei: string) =>
     call<PQActivationQuote>("PQActivationQuote", id, from, amountWei),
-  pqActivateFrom: (id: string, from: string, amountWei: string) => call<SentTx>("PQActivateFrom", id, from, amountWei),
+  /** maxTotalWei: the reviewed quote's totalWei; "" for no bound. A dearer activation fails with pq.err.priceChanged. */
+  pqActivateFrom: (id: string, from: string, amountWei: string, maxTotalWei = "") =>
+    call<PQActivateResult>("PQActivateFrom", id, from, amountWei, maxTotalWei),
+  pqFundReserveQuote: (id: string, from: string) => call<PQFundReserveQuote>("PQFundReserveQuote", id, from),
+  /**
+   * maxTotalWei: the reviewed quote's totalWei; "" for no bound. Fails with
+   * pq.err.reserveFull, pq.err.reserveDrained or pq.err.priceChanged.
+   */
+  pqFundReserve: (id: string, from: string, maxTotalWei = "") => call<SentTx>("PQFundReserve", id, from, maxTotalWei),
   pqQuote: (id: string, to: string, valueWei: string) => call<PQQuote>("PQQuote", id, to, valueWei),
-  pqSend: (id: string, to: string, valueWei: string) => call<PQSendResult>("PQSend", id, to, valueWei),
+  /** maxFeeWei: the reviewed quote's maxFeeWei; "" for no bound. */
+  pqSend: (id: string, to: string, valueWei: string, maxFeeWei = "") =>
+    call<PQSendResult>("PQSend", id, to, valueWei, maxFeeWei),
   pqReconcile: (id: string) => call<PQReconcile>("PQReconcile", id),
   pqIntents: (id: string) => call<{ intents: PQIntent[]; queue: PQQueued[] }>("PQIntents", id),
   pqUnqueue: (id: string, queueId: string) => call<void>("PQUnqueue", id, queueId),
   pqSpeedUp: (id: string, nonce: number) => call<SentTx>("PQSpeedUp", id, nonce),
-  pqCancel: (id: string, nonce: number) => call<SentTx>("PQCancel", id, nonce),
+  /** Prices cancelling the waiting payment at nonce, as pqCancel would send it. */
+  pqCancelQuote: (id: string, nonce: number) => call<PQCancelQuote>("PQCancelQuote", id, nonce),
+  /** maxFeeWei: the cancel quote's maxFeeWei; "" for no bound. A dearer cancel fails with pq.err.priceChanged. */
+  pqCancel: (id: string, nonce: number, maxFeeWei = "") => call<SentTx>("PQCancel", id, nonce, maxFeeWei),
+  pqTrustFeeReserve: (id: string) => call<void>("PQTrustFeeReserve", id),
   walletSaveNotices: (list: KeptNotice[]) => call<void>("WalletSaveNotices", list),
   walletHistory: (q: HistoryQuery) => call<HistoryPage>("WalletHistory", q),
   walletFindTx: (address: string, hash: string) => call<HistoryFind>("WalletFindTx", address, hash),

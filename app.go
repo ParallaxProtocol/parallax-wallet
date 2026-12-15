@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -130,19 +129,20 @@ func (a *App) startup(ctx context.Context) {
 			a.wallet.SetOpenHooks(a.walletOpened, a.walletClosed)
 			a.wallet.SetAutoLock(conf.AutoLock())
 			// Each relay service by its own client: through Tor while it's
-			// on, on circuits of its own (backend/tor.go)
-			a.wallet.SetRelayHTTP(func(relayerURL string) *http.Client {
-				host := relayerURL
-				if u, err := url.Parse(relayerURL); err == nil {
-					host = u.Host
-				}
-				return a.tor.HTTPClient(backend.PurposeRelayer(host), 30*time.Second)
+			// on, on circuits of their own per service and account; one on
+			// this computer directly; an onion service not with Tor off,
+			// its name would go to the system's resolver (backend/tor.go)
+			a.wallet.SetRelayHTTP(func(relayerURL, account string) *http.Client {
+				return a.tor.RelayHTTPClient(relayerURL, account, 30*time.Second)
 			})
-			// Deposits moved while locked, and what waits for an unlock
-			// (backend/pqbackground.go)
+			// What waits for an unlock to be signed (backend/pqbackground.go)
 			a.wallet.SetBackgroundEmitter(func(e backend.BackgroundEvent) {
 				a.events.emit("pq-background", e)
 			})
+			// The accounts' engine, which signs while unlocked with no call
+			// from the frontend, wipes what it leaves as the bridge's
+			// secret calls do (secret_erase.go)
+			a.wallet.SetSecretRunner(erasing)
 			// How far a quantum-safe account's checks have come (backend/pqaccount.go)
 			a.wallet.SetPQCreateEmitter(func(p backend.PQCreateProgress) {
 				a.events.emit("pq-create", p)
@@ -228,7 +228,7 @@ func (a *App) walletLogKey() []byte {
 // walletOpened runs as the wallet unlocks: the contacts are read, the logs
 // sealed (to a key the wallet may have only just made: its password set,
 // or a vault from an earlier version unlocked) and earlier runs' read
-// back, and the sends still waiting for a block sent again.
+// back, and the quantum-safe background signer's view rebuilt.
 func (a *App) walletOpened() {
 	if a.contacts != nil {
 		if err := a.contacts.Open(a.wallet); err != nil {
@@ -240,8 +240,8 @@ func (a *App) walletOpened() {
 			logging.Warn("Failed to keep the logs", "err", err)
 		}
 	}
-	// What waits is news again to whoever unlocked; the background
-	// signer's keys, for when it locks again
+	// What waits is news again to whoever unlocked; what the background
+	// signer sends again while locked (it holds no keys)
 	a.wallet.ResetTold()
 	go a.wallet.BackgroundRefresh()
 	if err := a.wallet.OpenLogs(a.logs); err != nil {
@@ -866,8 +866,8 @@ func (a *App) PQRefresh() error {
 	return err
 }
 
-// PQActivationNeeded is what a first deposit must hold to activate the
-// account, in wei.
+// PQActivationNeeded is what an activation is suggested to bring in, in
+// wei: the activation flow starts at it.
 func (a *App) PQActivationNeeded(id string) (string, error) {
 	w, err := a.walletOrErr()
 	if err != nil {
@@ -887,11 +887,45 @@ func (a *App) PQActivationQuote(id, from, amountWei string) (backend.PQActivatio
 }
 
 // PQActivateFrom activates a quantum-safe account with a payment from one
-// of the wallet's plain accounts.
-func (a *App) PQActivateFrom(id, from, amountWei string) (backend.SentTx, error) {
-	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
-		return w.PQActivateFrom(id, from, amountWei, password)
+// of the wallet's plain accounts: its transaction's hash and nonce, and
+// reserveUnfunded when the fee reserve's transfer wasn't sent with it.
+// maxTotalWei is the total the review showed (the quote's totalWei), ""
+// for no bound: a dearer activation is refused with pq.err.priceChanged.
+func (a *App) PQActivateFrom(id, from, amountWei, maxTotalWei string) (backend.PQActivateResult, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQActivateResult, error) {
+		return w.PQActivateFrom(id, from, amountWei, maxTotalWei, password)
 	})
+}
+
+// PQFundReserveQuote prices funding a quantum-safe account's fee reserve
+// with a plain transfer from one of the wallet's plain accounts.
+func (a *App) PQFundReserveQuote(id, from string) (backend.PQFundReserveQuote, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PQFundReserveQuote{}, err
+	}
+	return w.PQFundReserveQuote(id, from)
+}
+
+// PQFundReserve funds a quantum-safe account's fee reserve with a plain
+// transfer from one of the wallet's plain accounts, topping it up to one
+// payment's float. maxTotalWei is the total the review showed (the quote's
+// totalWei), "" for no bound: a dearer transfer is refused with
+// pq.err.priceChanged.
+func (a *App) PQFundReserve(id, from, maxTotalWei string) (backend.SentTx, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
+		return w.PQFundReserve(id, from, maxTotalWei, password)
+	})
+}
+
+// PQAvailable reports whether quantum-safe accounts can be made on the
+// network the node runs: where they can't, the app offers none.
+func (a *App) PQAvailable() bool {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return false
+	}
+	return w.PQAvailable()
 }
 
 // PQQuote prices a payment from a quantum-safe account.
@@ -904,11 +938,29 @@ func (a *App) PQQuote(id, to, valueWei string) (backend.PQQuoteView, error) {
 }
 
 // PQSend pays from a quantum-safe account, or queues the payment while one
-// waits for its block.
-func (a *App) PQSend(id, to, valueWei string) (backend.PQSendResult, error) {
-	return withPassword(a, func(w *backend.Wallet, password string) (backend.PQSendResult, error) {
-		return w.PQSend(id, to, valueWei, password)
+// waits for its block. maxFeeWei is the most fee the review showed (the
+// quote's maxFeeWei), "" for no bound: a dearer one is refused with
+// pq.err.priceChanged.
+func (a *App) PQSend(id, to, valueWei, maxFeeWei string) (backend.PQSendResult, error) {
+	res, err := withPassword(a, func(w *backend.Wallet, password string) (backend.PQSendResult, error) {
+		return w.PQSend(id, to, valueWei, maxFeeWei, password)
 	})
+	// Paid or queued to go out: a contact paid rises in Recent, as a plain
+	// send's does
+	if err == nil && a.contacts != nil {
+		a.contacts.SentTo(to)
+	}
+	return res, err
+}
+
+// PQTrustFeeReserve clears a quantum-safe account's gas-key drain: its
+// payments go through its fee reserve again.
+func (a *App) PQTrustFeeReserve(id string) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.PQTrustFeeReserve(id)
 }
 
 // PQIntentsView is a quantum-safe account's payments and its queue.
@@ -943,10 +995,22 @@ func (a *App) PQSpeedUp(id string, nonce uint64) (backend.SentTx, error) {
 	})
 }
 
-// PQCancel tries to cancel a waiting payment.
-func (a *App) PQCancel(id string, nonce uint64) (backend.SentTx, error) {
+// PQCancelQuote prices cancelling a quantum-safe account's waiting payment
+// at nonce, for its review, signing nothing.
+func (a *App) PQCancelQuote(id string, nonce uint64) (backend.PQCancelQuoteView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PQCancelQuoteView{}, err
+	}
+	return w.PQCancelQuote(id, nonce)
+}
+
+// PQCancel tries to cancel a waiting payment. maxFeeWei is the most fee
+// the cancel's review showed (PQCancelQuote's maxFeeWei), "" for no
+// bound: a dearer one is refused with pq.err.priceChanged.
+func (a *App) PQCancel(id string, nonce uint64, maxFeeWei string) (backend.SentTx, error) {
 	return withPassword(a, func(w *backend.Wallet, password string) (backend.SentTx, error) {
-		return w.PQCancel(id, nonce, password)
+		return w.PQCancel(id, nonce, maxFeeWei, password)
 	})
 }
 
@@ -1100,6 +1164,28 @@ func (a *App) DevForgetPQ() error {
 		return err
 	}
 	return w.DevForgetPQ()
+}
+
+// DevPQCutOffNext cuts the next quantum-safe payment off as it goes to
+// the node, kept and reported unsure, for the tests of what the app shows
+// then. Development builds only.
+func (a *App) DevPQCutOffNext() error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.DevPQCutOffNext()
+}
+
+// DevPQNotMade keeps a payment of account id's that expired before it went
+// out, and tells the app so, for the tests of payments not made. It
+// returns its nonce. Development builds only.
+func (a *App) DevPQNotMade(id, to, valueWei string) (uint64, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return 0, err
+	}
+	return w.DevPQNotMade(id, to, valueWei)
 }
 
 // DevGoroutines is every goroutine's stack, for the end-to-end tests to

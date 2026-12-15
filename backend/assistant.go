@@ -756,10 +756,15 @@ func (a *Assistant) walletAccounts() (any, error) {
 		Accounts int    `json:"accounts"`
 	}
 	accounts := []accountOut{}
+	selected := ""
 	for _, acc := range info.Accounts {
-		// The assistant can't send from a quantum-safe account yet (M11)
+		// The assistant doesn't handle quantum-safe accounts: none is
+		// listed, nor said to be selected, so it never takes another for it
 		if acc.Kind == KindPQ {
 			continue
+		}
+		if acc.ID == info.Selected || strings.EqualFold(acc.Address, info.Selected) {
+			selected = acc.Address
 		}
 		o := accountOut{
 			Address: acc.Address, Name: acc.Name, WatchOnly: acc.WatchOnly, BackedUp: acc.BackedUp,
@@ -781,7 +786,7 @@ func (a *Assistant) walletAccounts() (any, error) {
 	for _, hw := range info.HardwareWallets {
 		hardware = append(hardware, hardwareOut{ID: hw.ID, Name: hw.Name, Device: hw.Kind, Accounts: hw.Accounts})
 	}
-	out := map[string]any{"accounts": accounts, "selected": info.Selected, "recovery_phrases": phrases, "hardware_wallets": hardware}
+	out := map[string]any{"accounts": accounts, "selected": selected, "recovery_phrases": phrases, "hardware_wallets": hardware}
 	if balErr != nil {
 		out["balances_unavailable"] = balErr.Error()
 	}

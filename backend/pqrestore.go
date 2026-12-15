@@ -140,17 +140,31 @@ func (w *Wallet) PQRestore(req PQRestoreRequest, password string) (PQRestoreResu
 			return PQRestoreResult{}, err
 		}
 	} else {
-		w.keyMu.Lock()
-		seed, err = w.ownerSeed(req.SeedID, password)
-		w.keyMu.Unlock()
+		err = w.underKeyMu(func() (err error) {
+			seed, err = w.ownerSeed(req.SeedID, password)
+			return err
+		})
 		if err != nil {
 			return PQRestoreResult{}, err
 		}
 	}
 	defer seed.Destroy()
 
-	ctx, cancel := context.WithTimeout(context.Background(), pqRestoreTimeout)
+	// Ends as the wallet locks, as every operation that derives the
+	// accounts' keys with the password given does
+	ctx, cancel, err := w.pqContext(pqRestoreTimeout)
+	if err != nil {
+		return PQRestoreResult{}, err
+	}
 	defer cancel()
+	// What each entry lists is what's on chain (spec §7.5): one from another
+	// build, or a node serving other code, would have restore look where no
+	// account of the phrase is and say it found nothing
+	for i := range entries {
+		if err := entries[i].CheckCode(func(x util.Address) ([]byte, error) { return ec.CodeAt(ctx, x, nil) }); err != nil {
+			return PQRestoreResult{}, err
+		}
+	}
 	s := &restoreScan{ctx: ctx, ec: ec, caller: caller, chainID: chainID.Uint64(), entries: entries, w: w}
 	fp, err := restoreFingerprint(seed.Bytes())
 	if err != nil {
@@ -160,6 +174,11 @@ func (w *Wallet) PQRestore(req PQRestoreRequest, password string) (PQRestoreResu
 	if err != nil {
 		return PQRestoreResult{}, err
 	}
+	// Whether the phrase owns quantum-safe accounts is known now, found or
+	// not: its Ledger Live accounts at their ECDSA legs' paths are kept as
+	// it's imported, or its accounts are found, only if it does (seed.go,
+	// legReserved), and while nobody has looked
+	w.noteLegOwner(words, pass, seedID, len(accounts) > 0)
 	if len(accounts) == 0 {
 		return PQRestoreResult{Fingerprint: fp, Accounts: []PQAccountView{}}, ErrPQNothingFound
 	}
@@ -177,16 +196,91 @@ func (w *Wallet) PQRestore(req PQRestoreRequest, password string) (PQRestoreResu
 		return w.restorePreview(s, fp, recs)
 	}
 
+	// An account the wallet has but didn't activate, found deployed, is
+	// taken as an activation that finds it so takes it (adoptIfDeployed):
+	// the deployed account's check with the phrase's keys first. The
+	// store is read here without opMu, so the merge adopts only those
+	// checked (or watch-only, with nothing to check), and only should they
+	// still wait for an activation then
+	checked := map[restoredKey]bool{}
+	if seedID != "" {
+		have, err := w.pqAccounts()
+		if err != nil {
+			return PQRestoreResult{}, err
+		}
+		var price *big.Int
+		for _, rec := range recs {
+			// Waiting for its activation, or on its way, which may come to
+			// nothing by the merge
+			if rec.State == PQCreated || !slices.ContainsFunc(have, func(a pqAccount) bool {
+				return (a.State == PQCreated || a.State == PQDeploying) &&
+					a.SeedID == seedID && a.ChainID == rec.ChainID && a.Branch == rec.Branch && a.Index == rec.Index
+			}) {
+				continue
+			}
+			if rec.State == PQDeployed {
+				if price == nil {
+					if price, err = w.pqPrice(ctx, ec); err != nil {
+						return PQRestoreResult{}, err
+					}
+				}
+				if err := postDeployCheck(ctx, caller, chainID, seed.Bytes(), rec, price); err != nil {
+					return PQRestoreResult{}, err
+				}
+			}
+			checked[keyOfRestored(rec)] = true
+		}
+	}
+
 	// Found: a typed phrase is kept now
 	if seedID == "" {
-		w.keyMu.Lock()
-		seedID, err = w.storeRestoredSeed(words, pass, password)
-		w.keyMu.Unlock()
+		err = w.underKeyMu(func() (err error) {
+			seedID, err = w.storeRestoredSeed(words, pass, password)
+			return err
+		})
 		if err != nil {
 			return PQRestoreResult{}, err
 		}
 	}
-	return w.mergeRestored(seedID, fp, recs, req.Names)
+	return w.mergeRestored(seedID, fp, recs, req.Names, checked)
+}
+
+// restoredKey names an account of a phrase: its chain, branch and index.
+type restoredKey struct {
+	chainID uint64
+	branch  uint8
+	index   uint32
+}
+
+func keyOfRestored(a pqAccount) restoredKey {
+	return restoredKey{chainID: a.ChainID, branch: a.Branch, index: a.Index}
+}
+
+// noteLegOwner notes what a restore found of a phrase, typed (words) or
+// in the wallet (seedID, "" for a typed one it doesn't hold): whether it
+// owns quantum-safe accounts, for the scans and picks of its Ledger Live
+// accounts (legsTaken, typedLegsTaken). Nothing once the wallet has locked
+// (forget): what's noted is dropped then, and a note landing after would
+// outlive it, a typed phrase's fingerprint among it. The check and the
+// notes are under w.mu, which forget takes to lock before it drops them.
+func (w *Wallet) noteLegOwner(words, pass, seedID string, owns bool) {
+	var fp string
+	if words != "" {
+		if f, err := phraseFingerprint(words, pass); err == nil {
+			fp = f
+		}
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.metaOpen {
+		return
+	}
+	if fp != "" {
+		w.pq.typedOwners.Store(fp, owns)
+	}
+	if seedID != "" {
+		w.pq.seedOwners.Store(seedID, owns)
+	}
 }
 
 // restoreFingerprint is the phrase's ERC-8499 fingerprint: of the mainnet
@@ -502,7 +596,29 @@ func (s *restoreScan) resolve(seed []byte, f found) (pqAccount, error) {
 		return rec, nil
 	}
 	rec.Generation = g
+	// The account's nonce as found: a cancel kept from before (an earlier
+	// life of the account here, removed since) is below it, and isn't this
+	// restore's (keptRestoreCancel)
+	if rec.RestoreNonce, err = s.accountNonce(f.address); err != nil {
+		return pqAccount{}, err
+	}
 	return rec, nil
+}
+
+// accountNonce is the account's nonce() at the latest block.
+func (s *restoreScan) accountNonce(account util.Address) (uint64, error) {
+	ret, err := s.caller.Call(s.ctx, pq.CallMsg{To: account, Data: pq.AccountABI.Methods["nonce"].ID}, nil)
+	if err != nil {
+		return 0, err
+	}
+	if len(ret) != 32 {
+		return 0, fmt.Errorf("wallet: unreadable nonce from %s", account.Hex())
+	}
+	n := new(big.Int).SetBytes(ret)
+	if !n.IsUint64() {
+		return 0, fmt.Errorf("wallet: nonce out of range at %s", account.Hex())
+	}
+	return n.Uint64(), nil
 }
 
 // generationOf finds the generation whose keys are the account's: the one
@@ -567,8 +683,14 @@ func (s *restoreScan) deployedBlock(f found) uint64 {
 }
 
 // mergeRestored adds what a restore found, or brings an account already
-// in the wallet up to date with the chain.
-func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount, names []string) (PQRestoreResult, error) {
+// in the wallet up to date with the chain. It takes w.pq.opMu: no
+// operation is half way through an account it changes. checked are the
+// accounts found deployed whose check passed (postDeployCheck), or found
+// watch-only: only those are adopted by one in the wallet that waits for
+// its activation. One on its way here is left to the engine.
+func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount, names []string, checked map[restoredKey]bool) (PQRestoreResult, error) {
+	w.pq.opMu.Lock()
+	defer w.pq.opMu.Unlock()
 	w.pq.mu.Lock()
 	defer w.pq.mu.Unlock()
 	store, err := w.loadPQLocked()
@@ -600,19 +722,37 @@ func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount, names []stri
 			store.Removed = slices.DeleteFunc(store.Removed, func(r pqRemoved) bool {
 				return r.SeedID == rec.SeedID && r.ChainID == rec.ChainID && r.Branch == rec.Branch && r.Index == rec.Index
 			})
-			res.Accounts = append(res.Accounts, w.pqView(rec, nil))
+			res.Accounts = append(res.Accounts, w.pqView(rec, nil, nil))
 			continue
 		}
 		// Already here: what the chain says now, its own records kept
 		a := &store.Accounts[i]
 		res.Known++
+		// Not activated here, found deployed (by the phrase elsewhere, or
+		// under an older entry): taken as an activation that finds it
+		// deployed takes it (adoptIfDeployed), wherever it is and with the
+		// entry's verifier, the keys the chain names, and anything signed
+		// elsewhere cancelled first, once its check passed (PQRestore):
+		// one waiting or on its way as PQRestore looked, which includes
+		// one on its way then and back to waiting since. One not checked
+		// (neither, as PQRestore looked) is left as it is: an activation
+		// takes it then. One on its way here now is the engine's to follow
+		// (followDeployment), which takes it so itself
 		if a.State == PQCreated && rec.State != PQCreated {
-			a.State, a.DeployedBlock, a.Address, a.Factory = rec.State, rec.DeployedBlock, rec.Address, rec.Factory
+			if checked[keyOfRestored(rec)] {
+				adoptRestored(a, rec)
+			}
+			res.Accounts = append(res.Accounts, w.pqView(*a, nil, nil))
+			continue
+		}
+		if a.State == PQDeploying {
+			res.Accounts = append(res.Accounts, w.pqView(*a, nil, nil))
+			continue
 		}
 		// What the chain says of another address never changes this one's
 		// keys, nor makes it watch-only
 		if !strings.EqualFold(a.Address, rec.Address) {
-			res.Accounts = append(res.Accounts, w.pqView(*a, nil))
+			res.Accounts = append(res.Accounts, w.pqView(*a, nil, nil))
 			continue
 		}
 		if rec.State == PQWatch {
@@ -621,7 +761,7 @@ func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount, names []stri
 		if rec.State == PQDeployed && rec.Generation != a.Generation {
 			a.Generation, a.PQKey, a.ECDSASigner, a.Verifier = rec.Generation, rec.PQKey, rec.ECDSASigner, rec.Verifier
 		}
-		res.Accounts = append(res.Accounts, w.pqView(*a, nil))
+		res.Accounts = append(res.Accounts, w.pqView(*a, nil, nil))
 	}
 	if err := w.savePQLocked(store); err != nil {
 		return PQRestoreResult{}, err
@@ -646,7 +786,7 @@ func (w *Wallet) restorePreview(s *restoreScan, fp string, recs []pqAccount) (PQ
 		if slices.ContainsFunc(have, func(a pqAccount) bool { return strings.EqualFold(a.Address, rec.Address) }) {
 			res.Known++
 		}
-		res.Accounts = append(res.Accounts, w.pqView(rec, balances))
+		res.Accounts = append(res.Accounts, w.pqView(rec, balances, nil))
 	}
 	return res, nil
 }
@@ -658,21 +798,32 @@ func (w *Wallet) PQCancelPending(id, password string) (SentTx, error) {
 	if err := w.requireOpen(); err != nil {
 		return SentTx{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	sc, done, err := w.newPQSendContext(ctx)
+	w.pq.opMu.Lock()
+	defer w.pq.opMu.Unlock()
+	sc, done, err := w.pqOperation(pqSendTimeout)
 	if err != nil {
 		return SentTx{}, err
 	}
 	defer done()
-	w.pq.mu.Lock()
-	defer w.pq.mu.Unlock()
-	store, a, entry, err := w.pqReady(id)
+	ctx := sc.ctx
+	a, entry, err := w.pqReady(id)
 	if err != nil {
 		return SentTx{}, err
 	}
+	before := cloneAccount(*a)
 	if a.Restore != RestoreCancel {
 		return SentTx{}, ErrPQRestoreNotAsked
+	}
+	// One kept already, which the record couldn't note: waited on, and
+	// none asked for again
+	if err := w.restoreBlock(a); !errors.Is(err, ErrPQRestorePending) {
+		if a.Restore != RestoreCancel {
+			if err := w.pqCommit(id, before, *a); err != nil {
+				return SentTx{}, err
+			}
+			return SentTx{}, ErrPQRestoreNotAsked
+		}
+		return SentTx{}, err
 	}
 	account := util.HexToAddress(a.Address)
 	nonce, err := sc.accountNonce(account, nil)
@@ -699,54 +850,99 @@ func (w *Wallet) PQCancelPending(id, password string) (SentTx, error) {
 			return SentTx{}, err
 		}
 		tx, err := w.submitA(sc, a, b, data, gasNonce, sc.price, true, password)
-		if err != nil {
+		switch {
+		case errors.Is(err, ErrPQMayBeOut):
+			// Kept and cut off as it went out: it may be out, and it's
+			// what the account waits on, as though it went
+			sent = SentTx{Nonce: nonce, Unsure: true}
+		case err != nil:
 			return SentTx{}, err
+		default:
+			sent = SentTx{Hash: tx.Hash().Hex(), Nonce: nonce}
 		}
-		sent = SentTx{Hash: tx.Hash().Hex(), Nonce: nonce}
 	} else {
-		v, err := w.sendB(sc, a, &entry, nonce, nil, gasBal, password, 0, true)
+		v, err := w.sendB(sc, a, &entry, nonce, nil, gasBal, password, 0, true, queued{})
 		if err != nil {
 			return SentTx{}, err
 		}
-		sent = SentTx{Hash: v.TxHash, Nonce: nonce}
+		sent = SentTx{Hash: v.TxHash, Nonce: nonce, Unsure: v.TxHash == ""}
 	}
 	a.Restore, a.RestoreNonce = RestoreWaiting, nonce
-	if err := w.savePQLocked(store); err != nil {
-		return SentTx{}, err
+	if err := w.pqCommit(id, before, *a); err != nil {
+		// The cancel is kept, and may be out: the account's record is
+		// brought up to date from it (restoreBlock), by the engine or the
+		// next payment, rather than a second cancel asked for
+		logging.Warn("Failed to note a restored quantum-safe account's cancel: it's followed from the intent kept", "nonce", nonce, "err", err)
 	}
 	logging.Info("Cancelled anything pending for a restored quantum-safe account", "nonce", nonce)
 	return sent, nil
 }
 
 // restoreBlock is why a restored account can't send yet, nil when it can.
-// Its cancel's wait ends once that nonce is final. The caller holds
-// w.pq.mu.
+// Its cancel's wait ends once that nonce is final. a is the caller's copy
+// (pqReady), which it commits; the caller doesn't hold w.pq.mu.
 func (w *Wallet) restoreBlock(a *pqAccount) error {
-	switch a.Restore {
-	case RestoreCancel:
-		return ErrPQRestorePending
-	case RestoreWaiting:
-		intents, err := w.intentsOfLocked(a.Address)
+	if a.Restore == RestoreCancel {
+		// Its cancel kept (PQCancelPending), which the record couldn't note
+		// as the wallet locked when it went out: waited on as though noted
+		intents, err := w.intentsOf(a.Address)
 		if err != nil {
 			return err
 		}
-		for _, r := range intents {
-			if r.Nonce != a.RestoreNonce {
-				continue
-			}
-			switch r.State {
-			case IntentFinal:
+		nonce, ok := keptRestoreCancel(intents, a.RestoreNonce)
+		if !ok {
+			return ErrPQRestorePending
+		}
+		a.Restore, a.RestoreNonce = RestoreWaiting, nonce
+	}
+	switch a.Restore {
+	case RestoreWaiting:
+		intents, err := w.intentsOf(a.Address)
+		if err != nil {
+			return err
+		}
+		if i := openRecord(intents, a.Address, a.RestoreNonce); i >= 0 {
+			if intents[i].State == IntentFinal {
 				a.Restore = ""
 				return nil
-			case IntentExpired:
-				// Never in a block: cancelled again, at the nonce as it is then
-				a.Restore = RestoreCancel
-				return ErrPQRestorePending
 			}
+			return ErrPQRestoreWaiting
+		}
+		if slices.ContainsFunc(intents, func(r intentRecord) bool { return r.Nonce == a.RestoreNonce && r.State == IntentExpired }) {
+			// Never in a block: cancelled again, at the nonce as it is then
+			// (a record of its own beside the expired one)
+			a.Restore = RestoreCancel
+			return ErrPQRestorePending
 		}
 		return ErrPQRestoreWaiting
 	}
 	return nil
+}
+
+// keptRestoreCancel is the nonce of the newest cancel kept for a restored
+// account that's waiting to cancel (RestoreCancel), not expired nor only
+// refused: a record of cancels alone, as PQCancelPending makes (a
+// payment's cancel shares its record with the payment), and nothing else
+// is signed for the account until its cancel is final. Only one at or past
+// from counts: the account's nonce as the restore found it
+// (pqAccount.RestoreNonce while RestoreCancel), which a cancel signed for
+// it takes or follows; one below is from before, an earlier restore's of
+// the account removed since (R49), and cancels nothing signed elsewhere
+// since then. A cancel of this restore's that's final already counts, so
+// none is asked for again.
+func keptRestoreCancel(intents []intentRecord, from uint64) (uint64, bool) {
+	var nonce uint64
+	found := false
+	for _, r := range intents {
+		live := slices.DeleteFunc(slices.Clone(r.Variants), func(v intentVariant) bool { return v.Refused })
+		if r.Nonce < from || r.State == IntentExpired || len(live) == 0 || slices.ContainsFunc(live, func(v intentVariant) bool { return !v.Cancel }) {
+			continue
+		}
+		if !found || r.Nonce > nonce {
+			nonce, found = r.Nonce, true
+		}
+	}
+	return nonce, found
 }
 
 // DevForgetPQ drops every quantum-safe account and intent the wallet

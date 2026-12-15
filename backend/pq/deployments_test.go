@@ -4,6 +4,7 @@
 package pq
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"math/big"
@@ -60,6 +61,23 @@ func TestEmbeddedDeploymentsParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Every shipped entry is the pinned build: its account creation code
+	// and code hash are the pinned PQAccount's, and its factory's code
+	// carries that creation code (an entry of another build ships with
+	// that build's artifacts pinned beside these)
+	acct := loadArtifact(t, "PQAccount")
+	fac := loadArtifact(t, "PQAccountFactory")
+	ver := loadArtifact(t, "SlhDsaSha2_128sVerifier")
+	for i, e := range l.Entries {
+		switch {
+		case !bytes.Equal(e.AccountCreationCode, acct.Creation) || e.AccountCodeHash != crypto.Keccak256Hash(acct.Runtime):
+			t.Errorf("entry %d: the account isn't the pinned build", i)
+		case e.FactoryCodeHash != crypto.Keccak256Hash(fac.Runtime) || !bytes.Contains(fac.Runtime, e.AccountCreationCode):
+			t.Errorf("entry %d: the factory isn't the pinned build", i)
+		case e.VerifierCodeHash != crypto.Keccak256Hash(ver.Runtime):
+			t.Errorf("entry %d: the verifier isn't the pinned build", i)
+		}
+	}
 	// Nothing is deployed until the audits and the soak are done (§13).
 	if _, err := l.Newest(MainnetChainID); !errors.Is(err, ErrNoDeployment) {
 		t.Fatalf("mainnet entry before launch: %v", err)
@@ -79,12 +97,17 @@ func TestParseDeployments(t *testing.T) {
 		"zero factory":     func(l *DeploymentList) { l.Entries[0].Factory = util.Address{} },
 		"no code hash":     func(l *DeploymentList) { l.Entries[0].VerifierCodeHash = util.Hash{} },
 		"no creation code": func(l *DeploymentList) { l.Entries[0].AccountCreationCode = nil },
-		"other key type":   func(l *DeploymentList) { l.Entries[0].KeyType = "ML-DSA-44" },
-		"zero gas bound":   func(l *DeploymentList) { l.Entries[0].VerifyGasBound = 0 },
-		"huge gas bound":   func(l *DeploymentList) { l.Entries[0].VerifyGasBound = 31_000_000 },
-		"bad deprecation":  func(l *DeploymentList) { l.Entries[0].Deprecated = "maybe" },
-		"bad helper":       func(l *DeploymentList) { l.Entries[0].Helpers = []Helper{{}} },
-		"duplicate":        func(l *DeploymentList) { l.Entries = append(l.Entries, l.Entries[0]) },
+		// The creation code and the account code hash of two builds
+		"other build's account hash": func(l *DeploymentList) { l.Entries[0].AccountCodeHash = crypto.Keccak256Hash([]byte{0x60}) },
+		"other build's creation code": func(l *DeploymentList) {
+			l.Entries[0].AccountCreationCode = append(bytes.Clone(l.Entries[0].AccountCreationCode), 0)
+		},
+		"other key type":  func(l *DeploymentList) { l.Entries[0].KeyType = "ML-DSA-44" },
+		"zero gas bound":  func(l *DeploymentList) { l.Entries[0].VerifyGasBound = 0 },
+		"huge gas bound":  func(l *DeploymentList) { l.Entries[0].VerifyGasBound = 31_000_000 },
+		"bad deprecation": func(l *DeploymentList) { l.Entries[0].Deprecated = "maybe" },
+		"bad helper":      func(l *DeploymentList) { l.Entries[0].Helpers = []Helper{{}} },
+		"duplicate":       func(l *DeploymentList) { l.Entries = append(l.Entries, l.Entries[0]) },
 	} {
 		l := good()
 		l.Entries = append([]Deployment(nil), l.Entries...)
@@ -184,6 +207,16 @@ func TestCheckCode(t *testing.T) {
 			t.Errorf("no code at %s accepted", a.Hex())
 		}
 		chain[a] = saved
+	}
+	// Creation code that still deploys the account but isn't what the
+	// factory deploys: the predicted addresses wouldn't be the factory's
+	other := e
+	other.AccountCreationCode = append([]byte{0x5b}, e.AccountCreationCode...)
+	if err := other.validate(); err != nil {
+		t.Fatalf("bad setup: %v", err)
+	}
+	if err := other.CheckCode(get); !errors.Is(err, ErrCodeMismatch) {
+		t.Errorf("a factory that doesn't deploy the listed creation code accepted: %v", err)
 	}
 	if !e.IsAccountCode(loadArtifact(t, "PQAccount").Runtime) || e.IsAccountCode(nil) || e.IsAccountCode([]byte{1}) {
 		t.Fatal("IsAccountCode")

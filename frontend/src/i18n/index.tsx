@@ -87,7 +87,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, [lang]);
 
   const t = useCallback(
-    (key: string, vars?: Record<string, string | number>) => interpolate(dict.strings[key] ?? en[key] ?? key, vars),
+    (key: string, vars?: Record<string, string | number>) =>
+      interpolate(dict.strings[key] ?? (en as Dict)[key] ?? key, vars),
     [dict],
   );
 

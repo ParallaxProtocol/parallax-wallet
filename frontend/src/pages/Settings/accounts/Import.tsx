@@ -16,6 +16,7 @@ import { Group, Reveal } from "../fields";
 import { FieldRow, SettingsFlow, Step, StepFooter, ToggleRow } from "./flow";
 import { BATCH, PhrasePicker } from "./Picker";
 import { QuantumSafeFound, type QuantumSafeLook } from "./QuantumSafeFound";
+import { addedToWallet } from "./Find";
 
 /**
  * Bringing accounts into Settings' Accounts section, chosen on its Import
@@ -224,6 +225,50 @@ export function PhraseImport({ lead, onBack, onDone }: { lead: string; onBack: (
     return batch;
   };
 
+  // Once the look has asked the network, whether the phrase's Ledger Live
+  // accounts at its quantum-safe accounts' ECDSA legs' paths are kept for
+  // them is known (backend seed.go, legsTaken): kept if it made any, free
+  // if it made none. The Ledger Live accounts read before then are read
+  // again for that alone: what the user ticked or unticked stays, but one
+  // now kept can't stay ticked. For the phrase it was read for only
+  const pqRan = pqLook.done && !!pqLook.ran;
+  const ledgerRead = found.ledgerlive.length;
+  const phraseNow = useRef({ words, pass });
+  phraseNow.current = { words, pass };
+  useEffect(() => {
+    if (!pqRan || ledgerRead === 0) return;
+    let alive = true;
+    const asked = { words, pass };
+    const same = () => alive && phraseNow.current.words === asked.words && phraseNow.current.pass === asked.pass;
+    (async () => {
+      try {
+        for (let from = 0; from < ledgerRead; from += BATCH) {
+          const batch = await api.walletScanSeed(asked.words, asked.pass, "ledgerlive", from, BATCH);
+          if (!same()) return;
+          const reserved = new Map(batch.map((c) => [c.index, !!c.reserved]));
+          setFound((f) => ({
+            ...f,
+            ledgerlive: f.ledgerlive.map((c) =>
+              reserved.has(c.index) ? { ...c, reserved: reserved.get(c.index) } : c,
+            ),
+          }));
+          setPicked((p) => {
+            const next = new Set(p);
+            for (const c of batch) if (c.reserved) next.delete(pickKey(c));
+            return next;
+          });
+        }
+      } catch (e) {
+        if (same()) setError(walletError(e, t));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // Only as the look comes in: the batches read later know already
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pqRan]);
+
   if (stage === "phrase") {
     return (
       <SettingsFlow title={t("wallet.import.phrase")} steps={steps} current={1}>
@@ -233,6 +278,7 @@ export function PhraseImport({ lead, onBack, onDone }: { lead: string; onBack: (
             const batch = await run(async () => {
               setFound({ standard: [], ledgerlive: [], legacy: [] });
               setPicked(new Set());
+              setPQLook({ done: false });
               return scan("standard", 0);
             });
             if (!batch) return;
@@ -316,7 +362,12 @@ export function PhraseImport({ lead, onBack, onDone }: { lead: string; onBack: (
                 // The standard accounts picked, with the phrase; then its quantum-safe
                 // ones, which find the phrase there (or keep it, if none was picked)
                 const named = phraseNames(picks, pqNew ? pqLook.fresh : 0);
-                if (picks.length > 0) await api.walletImportSeed("", words, pass, named.picks);
+                if (picks.length > 0) {
+                  await api.walletImportSeed("", words, pass, named.picks);
+                  // Imported: a retry, should the quantum-safe ones fail, does only those, named after these
+                  addedToWallet(found, picked, setFound, setPicked);
+                  await wallet.refresh();
+                }
                 if (pqNew) await api.pqRestore({ words, passphrase: pass, names: named.pq });
                 return true;
               });

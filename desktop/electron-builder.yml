@@ -13,6 +13,13 @@ files:
   - dist/**/*
   - "!dist/**/*.map"
   - resources/icon.png
+  # The tray's small icons (desktop/src/main.ts trayIcon), rendered from
+  # icon.svg and tray-template.svg
+  - resources/tray.png
+  - resources/tray@2x.png
+  - resources/tray.ico
+  - resources/trayTemplate.png
+  - resources/trayTemplate@2x.png
   - package.json
 extraResources:
   - from: ../frontend/dist

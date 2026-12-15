@@ -36,9 +36,8 @@ const (
 // them, so 1000·x + g is unique and the ERC-8499 account packing has its
 // bits 20–28 clear.
 const (
-	MaxAccounts    = 1000    // i and r: 0 ≤ x < 1000
-	MaxGenerations = 1000    // g: 0 ≤ g < 1000
-	MaxChildIndex  = 1 << 31 // j and k: hardened BIP-32 children
+	MaxAccounts    = 1000 // i and r: 0 ≤ x < 1000
+	MaxGenerations = 1000 // g: 0 ≤ g < 1000
 )
 
 // KeyTypeSLHDSA128s is the ERC-8499 key type of the version 1 scheme, the

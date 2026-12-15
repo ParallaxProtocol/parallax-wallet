@@ -21,6 +21,7 @@ import { SPRING } from "../../lib/motion";
 import { setSetupPending } from "../../lib/walletSetup";
 import { forgetPasted } from "../../lib/desktop";
 import { useOfflineMode } from "../../lib/offline";
+import { usePQAvailability, usePQAvailable } from "../../lib/wallet";
 import { Lang, useLang, useT } from "../../i18n";
 import { LANG_NAMES } from "../../i18n/translations";
 import { Meter, Notice } from "../../components/ui/bits";
@@ -834,6 +835,13 @@ function Offer({
 }) {
   const t = useT();
   const offline = useOfflineMode();
+  // An offline signer holds standard keys only; and none is offered where
+  // the network has no quantum-safe account contracts
+  const available = usePQAvailability();
+  const quantumSafe = !!available && !offline;
+  // Asked as it shows: the rows wait for the answer, so the focus goes to
+  // the recommended one, not to the one below it before it arrives
+  const known = offline || available !== null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const create = async () => {
@@ -852,46 +860,48 @@ function Offer({
     <Screen title={t("hello.offer.title")} desc={t("hello.offer.desc")} top={<DrawnCheck />} wide>
       {/* As a Mac's setup assistant: the ways on as rows of one card, each opening its own step */}
       <div className="flex w-full flex-col gap-2">
-        <LinkRows>
-          {/* Recommended from launch (implementation plan W6); an offline signer holds standard keys only */}
-          {!offline && (
+        {known && (
+          <LinkRows>
+            {/* Recommended from launch (implementation plan W6), where the network has them */}
+            {quantumSafe && (
+              <LinkRow
+                icon={ShieldCheck}
+                title={t("pq.create.title")}
+                desc={t("pq.create.kindDesc")}
+                badge={t("wallet.create.recommended")}
+                disabled={busy}
+                onClick={onQuantumSafe}
+                autoFocus
+              />
+            )}
             <LinkRow
-              icon={ShieldCheck}
-              title={t("pq.create.title")}
-              desc={t("pq.create.kindDesc")}
-              badge={t("wallet.create.recommended")}
+              icon={Plus}
+              title={t("wallet.offer.cta")}
+              desc={t("hello.offer.createDesc")}
+              busy={busy}
               disabled={busy}
-              onClick={onQuantumSafe}
-              autoFocus
+              onClick={create}
+              autoFocus={!quantumSafe}
             />
-          )}
-          <LinkRow
-            icon={Plus}
-            title={t("wallet.offer.cta")}
-            desc={t("hello.offer.createDesc")}
-            busy={busy}
-            disabled={busy}
-            onClick={create}
-            autoFocus={offline}
-          />
-          <LinkRow
-            icon={Download}
-            title={t("hello.offer.import")}
-            desc={t("wallet.import.phraseDesc")}
-            disabled={busy}
-            onClick={onImport}
-          />
-          {/* An offline signer holds keys only: a device's are for a wallet online */}
-          {!offline && (
             <LinkRow
-              icon={Usb}
-              title={t("wallet.add.hardware")}
-              desc={t("wallet.add.hardwareDesc")}
+              icon={Download}
+              title={t("hello.offer.import")}
+              desc={t("wallet.import.phraseDesc")}
               disabled={busy}
-              onClick={onHardware}
+              onClick={onImport}
             />
-          )}
-        </LinkRows>
+            {/* An offline signer holds keys only: a device's are for a wallet online */}
+            {!offline && (
+              <LinkRow
+                icon={Usb}
+                title={t("wallet.add.hardware")}
+                desc={t("wallet.add.hardwareDesc")}
+                disabled={busy}
+                onClick={onHardware}
+              />
+            )}
+          </LinkRows>
+        )}
         {error && <Notice tone="critical">{error}</Notice>}
       </div>
     </Screen>
@@ -1117,7 +1127,12 @@ function ImportPhrase({
   );
 }
 
-/** ImportAccounts picks which of the phrase's accounts to bring in, then imports them under the wallet password. */
+/**
+ * ImportAccounts picks which of the phrase's accounts to bring in, then
+ * imports them under the wallet password. Its quantum-safe accounts can't
+ * be looked for here, before the node has synced: it says to look for
+ * them with Find accounts on the phrase once it has.
+ */
 function ImportAccounts({
   words,
   passphrase,
@@ -1136,6 +1151,8 @@ function ImportAccounts({
   onImported: () => void;
 }) {
   const t = useT();
+  const offline = useOfflineMode();
+  const quantumSafe = usePQAvailable() && !offline;
   const namePicks = useNamePicks();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1178,6 +1195,12 @@ function ImportAccounts({
           error={null}
         />
       </div>
+      {/* An offline signer holds standard keys only, and a network without the contracts has none */}
+      {quantumSafe && (
+        <Notice tone="info" className="w-full text-left">
+          {t("hello.import.pqLater")}
+        </Notice>
+      )}
       {error && <Notice tone="critical">{error}</Notice>}
       <div className="flex flex-col items-center gap-3">
         <button

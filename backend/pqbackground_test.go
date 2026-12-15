@@ -35,7 +35,7 @@ func TestBackgroundWaitsForUnlock(t *testing.T) {
 	var evs bgEvents
 	w.SetBackgroundEmitter(evs.add)
 	// A payment through the gas key, waiting for its block: sent again while locked
-	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 100).String(), testPassword); err != nil {
+	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 100).String(), "", testPassword); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.refreshBackground(); err != nil {
@@ -45,7 +45,7 @@ func TestBackgroundWaitsForUnlock(t *testing.T) {
 		t.Fatalf("raws %d, waiting %d", len(w.bg.raws), len(w.bg.waiting))
 	}
 	// Another behind it: queued, unsigned
-	if res, err := w.PQSend(v.ID, carol.Hex(), lax(1, 100).String(), testPassword); err != nil || !res.Queued {
+	if res, err := w.PQSend(v.ID, carol.Hex(), lax(1, 100).String(), "", testPassword); err != nil || !res.Queued {
 		t.Fatalf("second payment %+v, %v", res, err)
 	}
 	if err := w.refreshBackground(); err != nil {

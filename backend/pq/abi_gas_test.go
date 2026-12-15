@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
@@ -215,9 +216,24 @@ func TestTotalGas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := uint64((36_000*64+62)/63) + 143_000 + 1_100_000 + 3_000 + 60_000 + 4*(3*w+w*w/512) + 170_000
+	want := uint64((36_000*64+62)/63) + 143_000 + 1_100_000 + 3_000 + 60_000 + 2_500 + 4*(7*w+w*w/512) + 170_000
 	if g != want {
 		t.Fatalf("G = %d, want %d", g, want)
+	}
+	// The batch term grows with each call and with the calls' words, as
+	// measured on the compiled account (parallax-pq-account
+	// test/MemoryTerm.t.sol)
+	big1 := []Call{{Target: util.Address{1}, Value: big.NewInt(1), Data: make([]byte, 64_000)}}
+	wb, _ := callsWords(big1)
+	gb, _ := TotalGas(36_000, 1_100_000, 170_000, 0, big1)
+	if gb-g != 4*(7*(wb-w)+(wb*wb/512-w*w/512)) {
+		t.Fatalf("64 kB of call data adds %d gas", gb-g)
+	}
+	two := append(slices.Clone(one), Call{Target: util.Address{2}, Value: big.NewInt(1)})
+	w2, _ := callsWords(two)
+	g2, _ := TotalGas(36_000, 1_100_000, 170_000, 0, two)
+	if g2-g != 2_500+4*(7*(w2-w)+(w2*w2/512-w*w/512)) {
+		t.Fatalf("a second call adds %d gas", g2-g)
 	}
 	// Spec §8.4's table: a one-call execute at the target verifier bound
 	// reserves about 1.44M gas.

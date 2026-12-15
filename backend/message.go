@@ -4,7 +4,6 @@
 package backend
 
 import (
-	"crypto/ecdsa"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -222,13 +221,15 @@ func (w *Wallet) signMessage(acc wallet.Account, message, password string) (Sign
 		// The device hashes it the same way (EIP-191)
 		sig, err = w.signTextHardware(acc, []byte(message))
 	} else {
-		w.keyMu.Lock()
-		var key *ecdsa.PrivateKey
-		if key, err = w.signingKey(acc, password); err == nil {
+		err = w.underKeyMu(func() error {
+			key, err := w.signingKey(acc, password)
+			if err != nil {
+				return err
+			}
+			defer zeroPrivateKey(key)
 			sig, err = crypto.Sign(wallet.TextHash([]byte(message)), key)
-			zeroPrivateKey(key)
-		}
-		w.keyMu.Unlock()
+			return err
+		})
 	}
 	if err != nil {
 		return SignedMessage{}, err
@@ -239,7 +240,8 @@ func (w *Wallet) signMessage(acc wallet.Account, message, password string) (Sign
 	}
 	id := messageID(message)
 	logging.Info("Signed a message", "address", acc.Address, "id", id)
-	// Its public key is out now: an upgrade moves it first (§10.1)
+	// Its public key is out now: the Overview asks it to move its funds
+	// to a quantum-safe account (pqexposed.go, §10.1)
 	w.NoteExposed(acc.Address)
 	return SignedMessage{
 		Address: acc.Address.Hex(), Message: message, Signature: encodeSignature(sig),

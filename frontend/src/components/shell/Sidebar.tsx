@@ -181,14 +181,13 @@ export default function Sidebar() {
               <NavItem to="/contacts" icon={BookUser} label={t("nav.contacts")} />
               {/* Takes a transaction signed offline for any watch-only account */}
               {watching && <NavItem to="/broadcast" icon={Radio} label={t("offline.nav.broadcast")} />}
-              {/* Messages aren't signed with a quantum-safe account (PQ-ACCOUNT-SPEC.md §1): not offered while one is shown */}
+              <GroupSeparator />
+              {/* Messages aren't signed with a quantum-safe account (PQ-ACCOUNT-SPEC.md §1): not offered while one
+                  is shown. Verifying one is no account's, and stays */}
               {account?.kind !== "pq" && (
-                <>
-                  <GroupSeparator />
-                  <NavItem to="/messages/sign" icon={FileSignature} label={t("nav.signMessage")} disabled={noAccount} />
-                  <NavItem to="/messages/verify" icon={FileCheck} label={t("nav.verifyMessage")} />
-                </>
+                <NavItem to="/messages/sign" icon={FileSignature} label={t("nav.signMessage")} disabled={noAccount} />
               )}
+              <NavItem to="/messages/verify" icon={FileCheck} label={t("nav.verifyMessage")} />
             </>
           )}
         </motion.nav>

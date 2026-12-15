@@ -16,6 +16,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
 	"github.com/ParallaxProtocol/parallax/v2/rpc/client"
 	"github.com/ParallaxProtocol/parallax/v2/util"
+	"github.com/ParallaxProtocol/parallax/v2/validation"
 )
 
 // addressCache holds the last AddressSummary per address, valid while
@@ -78,7 +79,7 @@ func (n *NodeController) AddressSummary(addr string) (AddressView, error) {
 		view.BalanceWei = st.GetBalance(account).String()
 		view.Nonce = st.GetNonce(account)
 	}
-	page, err := readHistory(bc, idx, histQuery{addr: account}, historyPageSize)
+	page, err := readHistory(bc, idx, histQuery{addr: account, codes: n.accountCodes(bc)}, historyPageSize)
 	if err != nil {
 		return AddressView{}, err
 	}
@@ -104,6 +105,7 @@ func (n *NodeController) AccountHistory(q HistoryQuery) (HistoryPage, error) {
 	if parallax == nil {
 		return HistoryPage{}, fmt.Errorf("node is not running")
 	}
+	hq.codes = n.accountCodes(parallax.BlockChain())
 	return readHistory(parallax.BlockChain(), n.historyIndex(), hq, historyPageSize)
 }
 
@@ -117,7 +119,9 @@ func (n *NodeController) FindHistoryTx(addr, hash string) (HistoryFind, error) {
 	if parallax == nil {
 		return HistoryFind{}, fmt.Errorf("node is not running")
 	}
-	return findHistoryTx(parallax.BlockChain(), parallax.ChainDb(), parallax.TxPool(), util.HexToAddress(addr), hash)
+	bc := parallax.BlockChain()
+	hc := newHistCtx(bc, n.historyIndex(), n.accountCodes(bc))
+	return findHistoryTx(bc, parallax.ChainDb(), parallax.TxPool(), util.HexToAddress(addr), hash, hc)
 }
 
 // HistoryBlockAt is the newest block mined at or before t (Unix seconds),
@@ -131,8 +135,8 @@ func (n *NodeController) HistoryBlockAt(t int64) (uint64, error) {
 }
 
 // ExportHistory writes the whole history q asks for to path as CSV
-// (exportHistory).
-func (n *NodeController) ExportHistory(q HistoryQuery, path string, names map[string]string, progress func(done, total uint64)) (int, error) {
+// (exportHistory), each page decorated first when decorate is set.
+func (n *NodeController) ExportHistory(q HistoryQuery, path string, names map[string]string, progress func(done, total uint64), decorate func([]HistoryTx)) (int, error) {
 	hq, err := parseHistQuery(q)
 	if err != nil {
 		return 0, err
@@ -141,7 +145,8 @@ func (n *NodeController) ExportHistory(q HistoryQuery, path string, names map[st
 	if parallax == nil {
 		return 0, fmt.Errorf("node is not running")
 	}
-	return exportHistory(parallax.BlockChain(), n.historyIndex(), hq, path, names, progress)
+	hq.codes = n.accountCodes(parallax.BlockChain())
+	return exportHistory(parallax.BlockChain(), n.historyIndex(), hq, path, names, progress, decorate)
 }
 
 // poolActivity lists the pool's transactions from or to account. Queued
@@ -211,15 +216,10 @@ func (n *NodeController) addressSeen(ctx context.Context, ec *client.Client, add
 	if prl == nil {
 		return false, ErrNodeStopped
 	}
-	page, err := readHistory(prl.BlockChain(), n.historyIndex(), histQuery{addr: addr}, 1)
-	if err != nil {
-		return false, err
-	}
-	if len(page.Transactions) > 0 {
-		return true, nil
-	}
-	if page.Complete {
-		return false, nil
+	bc := prl.BlockChain()
+	seen, complete, err := historySeen(ctx, bc, n.historyIndex(), histQuery{addr: addr, codes: n.accountCodes(bc)})
+	if err != nil || seen || complete {
+		return seen, err
 	}
 	topic := util.BytesToHash(addr.Bytes())
 	for _, q := range [][][]util.Hash{
@@ -235,4 +235,29 @@ func (n *NodeController) addressSeen(ctx context.Context, ec *client.Client, add
 		}
 	}
 	return false, nil
+}
+
+// historySeen reports whether q's account has an item of history, and
+// whether its history is complete (indexed) for a no to be the answer. A
+// page that comes back empty with a Next ran out of its budget on what
+// isn't an item (spam's transfers of nothing): the read goes on from it.
+func historySeen(ctx context.Context, bc *validation.BlockChain, idx *historyIndex, q histQuery) (seen, complete bool, err error) {
+	for {
+		page, err := readHistory(bc, idx, q, 1)
+		if err != nil {
+			return false, false, err
+		}
+		if len(page.Transactions) > 0 {
+			return true, page.Complete, nil
+		}
+		if page.Next == "" {
+			return false, page.Complete, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return false, false, err
+		}
+		if q.before, err = parseHistCursor(page.Next); err != nil {
+			return false, false, err
+		}
+	}
 }

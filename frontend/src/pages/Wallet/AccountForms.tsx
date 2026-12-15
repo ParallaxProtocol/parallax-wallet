@@ -302,7 +302,8 @@ function Remove({ account, label, onClose }: { account: WalletAccount; label: st
  * RemoveQuantumSafe takes a quantum-safe account from this computer. Its
  * phrase stays and brings it back, so the password is asked with no
  * backup to acknowledge; first, what it can't be removed during (a payment
- * not in a block yet) and what goes out of sight with it (its fee reserve).
+ * not in a block yet, its activation not final) and what goes out of sight
+ * with it (what its address holds, its fee reserve).
  */
 function RemoveQuantumSafe({
   account,
@@ -337,6 +338,7 @@ function RemoveQuantumSafe({
     }
   };
   const reserve = check?.feeReserveWei ? BigInt(check.feeReserveWei) : 0n;
+  const held = check?.balanceWei ? BigInt(check.balanceWei) : 0n;
 
   return (
     <ModalForm
@@ -369,6 +371,14 @@ function RemoveQuantumSafe({
         </div>
       </div>
       {blocked === "pending" && <Notice tone="warn">{t("pq.err.removePending")}</Notice>}
+      {blocked === "activating" && <Notice tone="warn">{t("pq.err.removeActivating")}</Notice>}
+      {blocked === "held" && <Notice tone="warn">{t("pq.err.removeHeld")}</Notice>}
+      {/* What its address holds goes out of sight with it, until Find accounts brings it back */}
+      {!blocked && held > 0n && (
+        <Notice tone="warn">{t("pq.remove.balance", { amount: formatLax(held.toString(), 6) })}</Notice>
+      )}
+      {/* The node couldn't say what it holds: it may hold something, which goes out of sight as well */}
+      {check && !blocked && check.balanceWei === "" && <Notice tone="warn">{t("pq.remove.balanceUnknown")}</Notice>}
       {!blocked && reserve > 0n && (
         <Notice tone="info">{t("pq.remove.feeReserve", { amount: formatLax(reserve.toString(), 6) })}</Notice>
       )}

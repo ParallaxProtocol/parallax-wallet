@@ -14,8 +14,10 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/kernel/chainparams"
 	"github.com/ParallaxProtocol/parallax/v2/logging"
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
+	"github.com/ParallaxProtocol/parallax/v2/rpc/client"
 	"github.com/ParallaxProtocol/parallax/v2/util"
 	"github.com/ParallaxProtocol/parallax/v2/validation"
+	"github.com/ParallaxProtocol/parallax/v2/wallet"
 )
 
 // Replacing a waiting transaction: the pool holds one transaction per
@@ -207,54 +209,124 @@ func (w *Wallet) Replace(req ReplaceRequest) (SentTx, error) {
 		return SentTx{}, err
 	}
 	defer ec.Close()
+	// A cancel of a quantum-safe account's activation, or of its fee
+	// reserve's transfer, is recorded before it's signed, so that it isn't
+	// sent again however the wallet locks or the app quits after; its
+	// store's lock comes before keyMu, so before replace
+	var ahead *cancelAhead
+	if req.Kind == ReplaceCancel {
+		if _, tx, err := w.waitingTx(req.From, req.Hash); err == nil {
+			ahead, err = w.noteCancelAhead(acc.Address, tx.Nonce())
+			if errors.Is(err, ErrLocked) {
+				return SentTx{}, ErrLocked
+			}
+			if err != nil {
+				// Noted again once sent (noteActivationReplaced), which
+				// stops the background signer at least
+				logging.Warn("Failed to note a cancel of a quantum-safe account activation before sending it", "err", err)
+			}
+		}
+	}
+	sent, signed, err := w.replace(req, acc, ec, chainID, price)
+	if err != nil {
+		// Refused before anything went out: what the cancel was to stop
+		// is sent again as before (R50). One cut off at the node may be
+		// out, and stays cancelled
+		var unsure replaceUnsure
+		if !errors.As(err, &unsure) {
+			w.undoCancelAhead(ahead)
+		}
+		return SentTx{}, err
+	}
+	if pqAfterReplace != nil {
+		pqAfterReplace()
+	}
+	// A quantum-safe account's activation follows its transaction's
+	// replacement (pqaccount.go); its store's lock comes before keyMu, so
+	// only once that's let go
+	w.noteActivationReplaced(acc.Address, sent.Nonce, req.Kind, signed)
+	return sent, nil
+}
 
+// replaceUnsure is a replacement's send that was cut off: the node may
+// have taken it all the same.
+type replaceUnsure struct{ error }
+
+func (e replaceUnsure) Unwrap() error { return e.error }
+
+// pqAfterReplace, when set, runs once Replace has sent a replacement,
+// before a quantum-safe account's activation notes it: the tests' way to
+// lock the wallet there. Nil outside tests.
+var pqAfterReplace func()
+
+// pqAfterReplaceSigned, when set, runs once replace has signed, before the
+// cancel is marked and anything is sent: the tests' way to lock the wallet
+// as a device's prompt would have it locked. Nil outside tests.
+var pqAfterReplaceSigned func()
+
+// replaceSendContext is the time replace sends a replacement in: the tests
+// replace it to cut the send off at the node.
+var replaceSendContext = func() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), 30*time.Second)
+}
+
+// replace is Replace's signing and sending, under keyMu.
+func (w *Wallet) replace(req ReplaceRequest, acc wallet.Account, ec *client.Client, chainID, price *big.Int) (SentTx, *types.Transaction, error) {
 	// One key at a time, and no send takes a nonce while this one is replaced
 	w.keyMu.Lock()
 	defer w.keyMu.Unlock()
 
 	_, tx, err := w.waitingTx(req.From, req.Hash)
 	if err != nil {
-		return SentTx{}, err
+		return SentTx{}, nil, err
 	}
 	if price.Cmp(bumpedPrice(tx.GasPrice(), w.priceBump())) < 0 {
-		return SentTx{}, ErrFeeTooLow
+		return SentTx{}, nil, ErrFeeTooLow
 	}
 	next, err := replacement(req.Kind, acc.Address, tx, price)
 	if err != nil {
-		return SentTx{}, err
+		return SentTx{}, nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	balance, err := ec.BalanceAt(ctx, acc.Address, nil)
 	if err != nil {
-		return SentTx{}, err
+		return SentTx{}, nil, err
 	}
 	if balance.Cmp(next.Cost()) < 0 {
-		return SentTx{}, ErrInsufficientFee
+		return SentTx{}, nil, ErrInsufficientFee
 	}
 	signed, err := w.sign(acc, req.Password, next, chainID)
 	if err != nil {
-		return SentTx{}, err
+		return SentTx{}, nil, err
+	}
+	if pqAfterReplaceSigned != nil {
+		pqAfterReplaceSigned()
 	}
 	// A hardware wallet may have waited on the user longer than the reads
 	// were given
-	ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel = replaceSendContext()
 	defer cancel()
 	if req.Kind == ReplaceCancel {
 		if err := w.markCancel(signed.Hash().Hex()); err != nil {
 			if errors.Is(err, ErrLocked) {
-				return SentTx{}, ErrLocked
+				return SentTx{}, nil, ErrLocked
 			}
-			return SentTx{}, fmt.Errorf("wallet: the cancel couldn't be recorded, so it wasn't sent: %w", err)
+			return SentTx{}, nil, fmt.Errorf("wallet: the cancel couldn't be recorded, so it wasn't sent: %w", err)
 		}
 	}
 	if err := ec.SendTransaction(ctx, signed); err != nil {
 		// Mined, or replaced elsewhere, between the read above and now
 		if strings.Contains(err.Error(), validation.ErrNonceTooLow.Error()) {
-			return SentTx{}, ErrTxNotWaiting
+			return SentTx{}, nil, ErrTxNotWaiting
 		}
-		return SentTx{}, fmt.Errorf("wallet: the node refused the transaction: %w", err)
+		err = fmt.Errorf("wallet: the node refused the transaction: %w", err)
+		if ctx.Err() != nil || unsureSend(err) {
+			// Its time ran out: the node may have taken it all the same
+			return SentTx{}, nil, replaceUnsure{err}
+		}
+		return SentTx{}, nil, err
 	}
 	logging.Info("Replaced a wallet transaction", "kind", req.Kind, "old", tx.Hash(), "hash", signed.Hash(), "from", acc.Address, "nonce", tx.Nonce())
-	return SentTx{Hash: signed.Hash().Hex(), Nonce: tx.Nonce()}, nil
+	return SentTx{Hash: signed.Hash().Hex(), Nonce: tx.Nonce()}, signed, nil
 }

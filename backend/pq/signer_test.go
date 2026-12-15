@@ -8,22 +8,27 @@ import (
 	"crypto/ecdsa"
 	"encoding/hex"
 	"errors"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"math/big"
+	"path/filepath"
+	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/ParallaxProtocol/parallax-wallet/backend/internal/pqfault"
 	"github.com/ParallaxProtocol/parallax-wallet/backend/pq/slhref"
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
+	"github.com/cloudflare/circl/sign/slhdsa"
 )
 
 // resetLatch undoes a test's deliberate fault; a real one lasts until the
 // process ends.
 func resetLatch(t *testing.T) {
 	t.Helper()
-	t.Cleanup(func() {
-		faultLatched.Store(false)
-		injected.Store(nil)
-	})
+	t.Cleanup(pqfault.Reset)
 }
 
 func katKey(t *testing.T) *SLHKey {
@@ -45,8 +50,10 @@ func TestSLHKeyMatchesERC8499(t *testing.T) {
 	if got := hex.EncodeToString(k.Public()); got != "9feb56347e8b95e5c18e1879d3ecf3bd8aa1a5ce8e63e5240b7521b3648b8298" {
 		t.Fatalf("pk = %s", got)
 	}
-	if _, err := NewSLHKey(make([]byte, 47)); err == nil {
-		t.Fatal("47 bytes of material accepted")
+	for _, n := range []int{0, 47, 49} {
+		if _, err := NewSLHKey(make([]byte, n)); !errors.Is(err, ErrMaterialLen) {
+			t.Fatalf("%d bytes of material: %v", n, err)
+		}
 	}
 }
 
@@ -105,7 +112,7 @@ func TestFaultsCaught(t *testing.T) {
 		t.Run("", func(t *testing.T) {
 			resetLatch(t)
 			k := katKey(t)
-			InjectFault(f)
+			pqfault.Inject(f)
 			sig, err := k.Sign([32]byte{7}, nil)
 			if !errors.Is(err, ErrSigningFault) || sig != nil {
 				t.Fatalf("fault %+v: sig %d bytes, err %v", f, len(sig), err)
@@ -143,7 +150,7 @@ func TestVerificationFailureCaught(t *testing.T) {
 
 func TestInjectedFaultIsOneShot(t *testing.T) {
 	resetLatch(t)
-	InjectFault(slhref.Fault{Site: slhref.SiteOutput})
+	pqfault.Inject(slhref.Fault{Site: slhref.SiteOutput})
 	k := katKey(t) // key generation doesn't consume it
 	if _, err := k.Sign([32]byte{}, nil); !errors.Is(err, ErrSigningFault) {
 		t.Fatalf("err = %v", err)
@@ -272,5 +279,146 @@ func TestNormalizeECDSA(t *testing.T) {
 	}
 	if _, err := RecoverECDSA(d, raw); !errors.Is(err, ErrBadSignature) {
 		t.Fatal("v 0 accepted by the account check")
+	}
+}
+
+// TestWipeCirclKey: wipeCircl clears the SK.seed and SK.prf circl's
+// PrivateKey keeps, and only those. It fails if a circl update moves them
+// where wipeCircl doesn't look.
+func TestWipeCirclKey(t *testing.T) {
+	typ := reflect.TypeFor[slhdsa.PrivateKey]()
+	for _, name := range circlSecretFields {
+		f, ok := typ.FieldByName(name)
+		if !ok || f.Type != reflect.TypeFor[[]byte]() {
+			t.Fatalf("circl's PrivateKey has no []byte %s: wipeCircl clears nothing", name)
+		}
+	}
+	k := katKey(t)
+	k.mu.Lock()
+	enc := bytes.Clone(k.priv)
+	k.mu.Unlock()
+	var sk slhdsa.PrivateKey
+	sk.ID = slhdsa.SHA2_128s
+	if err := sk.UnmarshalBinary(enc); err != nil {
+		t.Fatal(err)
+	}
+	wipeCircl(&sk)
+	got, err := sk.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got[:2*slhref.N], make([]byte, 2*slhref.N)) {
+		t.Fatal("SK.seed and SK.prf survived the wipe")
+	}
+	if !bytes.Equal(got[2*slhref.N:], enc[2*slhref.N:]) {
+		t.Fatal("the wipe touched the public key")
+	}
+}
+
+// TestKeyGenAndSignWipeCircl: key generation and signing each wipe the
+// circl key they made (wipeCirclFn), which held SK.seed and SK.prf until
+// then: none is left to the garbage collector holding them.
+func TestKeyGenAndSignWipeCircl(t *testing.T) {
+	var mu sync.Mutex
+	var calls, held, wiped int
+	secret := func(sk *slhdsa.PrivateKey) bool {
+		v := reflect.ValueOf(sk).Elem()
+		for _, name := range circlSecretFields {
+			if b := v.FieldByName(name).Bytes(); len(b) > 0 && !bytes.Equal(b, make([]byte, len(b))) {
+				return true
+			}
+		}
+		return false
+	}
+	wipeCirclFn = func(sk *slhdsa.PrivateKey) {
+		before := secret(sk)
+		wipeCircl(sk)
+		after := secret(sk)
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		if before {
+			held++
+		}
+		if !after {
+			wiped++
+		}
+	}
+	t.Cleanup(func() { wipeCirclFn = wipeCircl })
+	count := func() (int, int, int) {
+		mu.Lock()
+		defer mu.Unlock()
+		c, h, w := calls, held, wiped
+		calls, held, wiped = 0, 0, 0
+		return c, h, w
+	}
+
+	k := katKey(t)
+	if c, h, w := count(); c != 1 || h != 1 || w != 1 {
+		t.Fatalf("key generation: %d wipes, %d of a key holding its secrets, %d left clear", c, h, w)
+	}
+	if _, err := k.Sign([32]byte{1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if c, h, w := count(); c != 1 || h != 1 || w != 1 {
+		t.Fatalf("signing: %d wipes, %d of a key holding its secrets, %d left clear", c, h, w)
+	}
+}
+
+// TestReportFault: a fault the caller found latches as a signing fault
+// does: nothing signs until the wallet restarts.
+func TestReportFault(t *testing.T) {
+	k := katKey(t)
+	resetLatch(t)
+	if err := ReportFault(); !errors.Is(err, ErrSigningFault) {
+		t.Fatalf("ReportFault = %v", err)
+	}
+	if !FaultLatched() {
+		t.Fatal("not latched")
+	}
+	if _, err := k.Sign([32]byte{1}, nil); !errors.Is(err, ErrFaultLatched) {
+		t.Fatalf("signing after a reported fault: %v", err)
+	}
+}
+
+// TestFaultHooksOnlyInTests: clearing the fault latch and injecting a
+// fault (pqfault) is reachable from no production code but the signer's
+// own use: a real fault lasts until the process ends.
+func TestFaultHooksOnlyInTests(t *testing.T) {
+	const hooks = `"github.com/ParallaxProtocol/parallax-wallet/backend/internal/pqfault"`
+	allowed := map[string]bool{filepath.Join("..", "pq", "signer.go"): true}
+	n := 0
+	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path == filepath.Join("..", "internal", "pqfault") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, imp := range f.Imports {
+			if imp.Path.Value == hooks {
+				if !allowed[path] {
+					t.Errorf("%s imports pqfault", path)
+				}
+				n++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("pqfault imported by %d production files, want only the signer", n)
 	}
 }

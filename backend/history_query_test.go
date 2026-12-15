@@ -4,6 +4,7 @@
 package backend
 
 import (
+	"context"
 	"encoding/csv"
 	"errors"
 	"math/big"
@@ -12,8 +13,10 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/ParallaxProtocol/parallax/v2/kernel/chainparams"
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
 	"github.com/ParallaxProtocol/parallax/v2/util"
+	"github.com/ParallaxProtocol/parallax/v2/validation"
 )
 
 // noPool is a transaction pool with nothing waiting.
@@ -108,6 +111,28 @@ func TestHistoryFilters(t *testing.T) {
 	}
 	if tokens == 0 {
 		t.Fatal("no token received by the miner")
+	}
+	// It never used the token itself: what it received of it is
+	// unverified. B did: what A sends it isn't
+	for _, it := range got {
+		for _, tk := range it.Tokens {
+			if !tk.Unverified {
+				t.Fatalf("a token the miner never used, verified: %+v", tk)
+			}
+		}
+	}
+	got, _ = readQuery(t, c.bc, idx, histQuery{addr: c.b, filter: "in"}, 100)
+	tokens = 0
+	for _, it := range got {
+		for _, tk := range it.Tokens {
+			tokens++
+			if tk.Unverified {
+				t.Fatalf("a token B used, unverified: %+v", tk)
+			}
+		}
+	}
+	if tokens == 0 {
+		t.Fatal("no token received by B")
 	}
 }
 
@@ -215,7 +240,7 @@ func TestHistoryFindTx(t *testing.T) {
 			target = it
 		}
 	}
-	found, err := findHistoryTx(c.bc, c.db, noPool{}, c.a, target.Hash)
+	found, err := findHistoryTx(c.bc, c.db, noPool{}, c.a, target.Hash, newHistCtx(c.bc, idx, nil))
 	if err != nil || !found.Found || found.Pending || !reflect.DeepEqual(found.Item, target) {
 		t.Fatalf("find %s: %+v, %v", target.Hash, found, err)
 	}
@@ -227,13 +252,13 @@ func TestHistoryFindTx(t *testing.T) {
 	if len(page.Transactions) != 1 || page.Transactions[0].Hash != target.Hash {
 		t.Fatalf("the page from it starts with %+v", page.Transactions)
 	}
-	if found, _ := findHistoryTx(c.bc, c.db, noPool{}, c.miner, target.Hash); found.Found {
+	if found, _ := findHistoryTx(c.bc, c.db, noPool{}, c.miner, target.Hash, newHistCtx(c.bc, idx, nil)); found.Found {
 		t.Fatal("found among an account it isn't of")
 	}
-	if found, _ := findHistoryTx(c.bc, c.db, noPool{}, c.a, "0x"+string(make([]byte, 0))+"00000000000000000000000000000000000000000000000000000000000000aa"); found.Found {
+	if found, _ := findHistoryTx(c.bc, c.db, noPool{}, c.a, "0x"+string(make([]byte, 0))+"00000000000000000000000000000000000000000000000000000000000000aa", newHistCtx(c.bc, idx, nil)); found.Found {
 		t.Fatal("found a transaction there isn't")
 	}
-	if _, err := findHistoryTx(c.bc, c.db, noPool{}, c.a, "0x1234"); !errors.Is(err, errHistoryHash) {
+	if _, err := findHistoryTx(c.bc, c.db, noPool{}, c.a, "0x1234", newHistCtx(c.bc, idx, nil)); !errors.Is(err, errHistoryHash) {
 		t.Fatalf("a short hash: %v", err)
 	}
 }
@@ -267,7 +292,7 @@ func TestHistoryExport(t *testing.T) {
 	path := filepath.Join(dir, "history.csv")
 	names := map[string]string{c.b.Hex(): "=Bob"}
 	var seen uint64
-	rows, err := exportHistory(c.bc, idx, histQuery{addr: c.a}, path, names, func(done, total uint64) { seen = done })
+	rows, err := exportHistory(c.bc, idx, histQuery{addr: c.a}, path, names, func(done, total uint64) { seen = done }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,14 +337,14 @@ func TestHistoryExport(t *testing.T) {
 	}
 
 	// Only a .csv, at an absolute path
-	if _, err := exportHistory(c.bc, idx, histQuery{addr: c.a}, "history.csv", nil, nil); !errors.Is(err, errHistoryPath) {
+	if _, err := exportHistory(c.bc, idx, histQuery{addr: c.a}, "history.csv", nil, nil, nil); !errors.Is(err, errHistoryPath) {
 		t.Errorf("relative path: %v", err)
 	}
-	if _, err := exportHistory(c.bc, idx, histQuery{addr: c.a}, filepath.Join(dir, "h.txt"), nil, nil); !errors.Is(err, errHistoryPath) {
+	if _, err := exportHistory(c.bc, idx, histQuery{addr: c.a}, filepath.Join(dir, "h.txt"), nil, nil, nil); !errors.Is(err, errHistoryPath) {
 		t.Errorf("not a .csv: %v", err)
 	}
 	// Not while the index is behind
-	if _, err := exportHistory(c.bc, nil, histQuery{addr: c.a}, filepath.Join(dir, "x.csv"), nil, nil); !errors.Is(err, ErrHistoryPartial) {
+	if _, err := exportHistory(c.bc, nil, histQuery{addr: c.a}, filepath.Join(dir, "x.csv"), nil, nil, nil); !errors.Is(err, ErrHistoryPartial) {
 		t.Errorf("without an index: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "x.csv")); !os.IsNotExist(err) {
@@ -361,5 +386,114 @@ func TestFormatLaxExact(t *testing.T) {
 		if got := formatLaxExact(decimalWei(wei)); got != want {
 			t.Errorf("%s wei = %s, want %s", wei, got, want)
 		}
+	}
+}
+
+// TestHistoryFullPages: entries the index lets by that the items don't
+// bear out (a token received, under "out"; a token's events, under
+// "failed") are passed over within a page: every page but the last is
+// full, and one with nothing to show has no Next (M11).
+func TestHistoryFullPages(t *testing.T) {
+	c, idx := newIndexedChain(t, 40)
+	c.extend(c.bc.CurrentBlock(), 6, 0)
+	for _, q := range []histQuery{{addr: c.b, filter: "out"}, {addr: c.b, filter: "in"}, {addr: c.miner, filter: "out"}, {addr: c.token, filter: "failed"}, {addr: c.a, filter: "failed"}} {
+		for _, limit := range []int{1, 3} {
+			got := []HistoryTx{}
+			hq := q
+			for pages := 0; ; pages++ {
+				page, err := readHistory(c.bc, idx, hq, limit)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, page.Transactions...)
+				if page.Next == "" {
+					break
+				}
+				if len(page.Transactions) != limit {
+					t.Fatalf("%s %s: page %d of %d holds %d, with more after it", q.addr.Hex(), q.filter, pages, limit, len(page.Transactions))
+				}
+				if hq.before, err = parseHistCursor(page.Next); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if want := filtered(c.expected(q.addr), q.keepItem); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s %s in pages of %d: %d items, want %d", q.addr.Hex(), q.filter, limit, len(got), len(want))
+			}
+		}
+	}
+}
+
+// TestHistorySeenPastBudget: an address whose newest entries are spam
+// (transfers of nothing, no item of its history) past a read's item
+// budget is still seen by what's older, for restore's gap scan; one with
+// spam alone isn't (L-s).
+func TestHistorySeenPastBudget(t *testing.T) {
+	c := newHistoryChain(t)
+	used := util.HexToAddress("0x00000000000000000000000000000000000005ee")
+	spammed := util.HexToAddress("0x000000000000000000000000000000000000bad0")
+	c.extendWith(c.bc.Genesis(), 6, 0, func(k int64, g *validation.BlockGen, call callFn) {
+		if k == 0 {
+			call(c.keyA, used, 1, chainparams.TxGas, nil)
+			return
+		}
+		call(c.keyB, c.token, 0, 60_000, transferData(used, 0))
+		call(c.keyB, c.token, 0, 60_000, transferData(spammed, 0))
+	})
+	idx := openTestHistory(t, c, t.TempDir())
+	t.Cleanup(idx.Close)
+	catchUp(t, idx)
+	saved := historyItemBudget
+	historyItemBudget = 2
+	t.Cleanup(func() { historyItemBudget = saved })
+
+	// One page alone comes back empty, with a Next
+	page, err := readHistory(c.bc, idx, histQuery{addr: used}, 1)
+	if err != nil || len(page.Transactions) != 0 || page.Next == "" || !page.Complete {
+		t.Fatalf("the first page: %+v, %v", page, err)
+	}
+	ctx := context.Background()
+	if seen, complete, err := historySeen(ctx, c.bc, idx, histQuery{addr: used}); err != nil || !seen || !complete {
+		t.Fatalf("an address used under spam: seen %v, complete %v, %v", seen, complete, err)
+	}
+	if seen, complete, err := historySeen(ctx, c.bc, idx, histQuery{addr: spammed}); err != nil || seen || !complete {
+		t.Fatalf("an address with spam alone: seen %v, complete %v, %v", seen, complete, err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, _, err := historySeen(cancelled, c.bc, idx, histQuery{addr: spammed}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a cancelled search: %v", err)
+	}
+}
+
+// TestUsedTokenPastSpam: whether an account used a token is looked up,
+// not walked: however many entries spam adds to its history, a token it
+// used is still known (L-u). A use through an intent counts only for a
+// genuine quantum-safe account.
+func TestUsedTokenPastSpam(t *testing.T) {
+	c, idx := newIndexedChain(t, 10)
+	if !idx.usedToken(c.b, c.token, nil) || idx.usedToken(c.miner, c.token, nil) {
+		t.Fatal("the tokens used, before any spam")
+	}
+	batch := idx.db.NewBatch()
+	for i := range 30_000 {
+		if err := batch.Put(histEntryKey(c.b, 1_000_000+uint64(i), 0), []byte{roleTokenIn}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := util.Address{0x70, 0x0e}
+	if err := batch.Put(histUseKey(histUse{addr: c.a, token: other, how: useRan}, 5), []byte{useRan}); err != nil {
+		t.Fatal(err)
+	}
+	if err := batch.Write(); err != nil {
+		t.Fatal(err)
+	}
+	if !idx.usedToken(c.b, c.token, nil) {
+		t.Fatal("a token used is pushed out of reach by spam")
+	}
+	if idx.usedToken(c.a, other, nil) {
+		t.Fatal("a use through an intent counted for an address that isn't a genuine account")
+	}
+	if !idx.usedToken(c.a, other, &pqAccountCheck{lenient: true, seen: map[util.Address]bool{}}) {
+		t.Fatal("a use through an intent not counted for a genuine account")
 	}
 }

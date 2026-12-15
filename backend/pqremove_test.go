@@ -18,7 +18,7 @@ func TestPQRemove(t *testing.T) {
 	if err := w.Select(v.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 100).String(), testPassword); err != nil {
+	if _, err := w.PQSend(v.ID, bob.Hex(), lax(1, 100).String(), "", testPassword); err != nil {
 		t.Fatal(err)
 	}
 	if r, err := w.PQRemoval(v.ID); err != nil || r.Blocked != "pending" || r.FeeReserveWei == "" {

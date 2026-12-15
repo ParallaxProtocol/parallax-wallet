@@ -26,6 +26,11 @@ const (
 	// Rotation's extra: a second verification plus its bookkeeping.
 	rotateExtraGas = 150_000
 	calldataGas    = 16 // every byte priced as non-zero
+	// perCallGas is G's allowance for execute's own work on each call of
+	// the batch: hashing it and copying it into executeBatch's calldata.
+	// Measured on the compiled account at about 2,000 (the contracts'
+	// test/MemoryTerm.t.sol checks this bound and the memory term's).
+	perCallGas = 2_500
 )
 
 // baseGas tails (spec §8.4): the payout call and events after the last
@@ -95,7 +100,7 @@ func ExecuteCalldataLen(in *Intent, withECDSA bool) (int, error) {
 }
 
 // callsWords is w in G's memory term: the 32-byte words of the batch's
-// ABI encoding, which execute copies about twice.
+// ABI encoding, which execute hashes and copies into memory.
 func callsWords(calls []Call) (uint64, error) {
 	data, err := PackExecuteBatch(calls, new(big.Int))
 	if err != nil {
@@ -107,8 +112,12 @@ func callsWords(calls []Call) (uint64, error) {
 // TotalGas is G (spec §8.4 step 2):
 //
 //	ceil(callsGas·64/63) + 143,000 + VERIFY_GAS_BOUND + 3,000 + 60,000
-//	+ 4·(3w + w²/512) + baseGas
+//	+ 2,500·n + 4·(7w + w²/512) + baseGas
 //
+// for a batch of n calls of w words. The batch term is the figure measured
+// on the compiled contract that spec §8.4 asks for: execute's own frame
+// was measured at about 18 gas a word plus w²/128, and about 2,000 gas a
+// call (parallax-pq-account test/MemoryTerm.t.sol, which checks it).
 // extraGas adds a batch's fixed allowances the estimate can't see
 // (ROTATE_GAS for a rotation, spec §7.1).
 func TotalGas(callsGas, verifyGasBound, baseGas, extraGas uint64, calls []Call) (uint64, error) {
@@ -118,7 +127,7 @@ func TotalGas(callsGas, verifyGasBound, baseGas, extraGas uint64, calls []Call) 
 	}
 	cg := callsGas + extraGas
 	return (cg*64+62)/63 + batchOverheadGas + verifyGasBound + ECRecoverGas + AccountLogicGas +
-		4*(3*w+w*w/512) + baseGas, nil
+		perCallGas*uint64(len(calls)) + 4*(7*w+w*w/512) + baseGas, nil
 }
 
 // RotateGas is ROTATE_GAS for a rotation to a verifier.

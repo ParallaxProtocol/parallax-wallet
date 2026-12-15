@@ -438,9 +438,27 @@ func (n *NodeController) MoveDataDir(ctx context.Context, chosen string, progres
 
 // CopyTo copies the wallet's files into the folder chosen (see
 // storageDest), checked byte for byte, holding off every change to them
-// while it does. The wallet goes on using its own folder: the app,
-// restarted onto the copy, deletes the original (FinishWalletMove).
+// while it does, and locks the wallet once they're copied: nothing it
+// wrote from then on would be in the copy. The app, restarted onto the
+// copy, deletes the original (FinishWalletMove).
 func (w *Wallet) CopyTo(chosen string) (string, error) {
+	// The quantum-safe accounts' store first, its lock before keyMu: the
+	// engine and a payment write pq.sealed and intents.sealed under it, at
+	// any time, and are held off until the wallet has locked, after which
+	// they can't write (a payment's intent kept on the original only would
+	// be one the copy sends again)
+	w.pq.mu.Lock()
+	defer w.pq.mu.Unlock()
+	dest, err := w.copyTo(chosen)
+	if err != nil {
+		return "", err
+	}
+	w.Lock()
+	return dest, nil
+}
+
+// copyTo is CopyTo's copy, under keyMu and mu.
+func (w *Wallet) copyTo(chosen string) (string, error) {
 	src := filepath.Dir(w.dir)
 	w.keyMu.Lock()
 	defer w.keyMu.Unlock()
@@ -571,11 +589,23 @@ func (w *Wallet) Wipe(password string) error {
 	if len(password) > maxPasswordLen {
 		return ErrWrongPassword
 	}
-	w.keyMu.Lock()
-	if _, err := w.unlockVault(password); err != nil {
-		w.keyMu.Unlock()
+	err := w.underKeyMu(func() error {
+		if _, err := w.unlockVault(password); err != nil {
+			return err
+		}
+		return w.wipeFiles()
+	})
+	if err != nil {
 		return err
 	}
+	logging.Info("Deleted the wallet")
+	return nil
+}
+
+// wipeFiles is Wipe's deletion, under keyMu: the wallet locked, then
+// every file of it gone, and the keystore opened afresh on the empty
+// folder.
+func (w *Wallet) wipeFiles() error {
 	w.Lock()
 	dir := filepath.Dir(w.dir)
 	err := func() error {
@@ -608,10 +638,5 @@ func (w *Wallet) Wipe(password string) error {
 		// rescan: opened afresh, it reads the empty folder now
 		w.ks.Store(keystore.NewKeyStore(w.dir, walletScryptN, walletScryptP))
 	}
-	w.keyMu.Unlock()
-	if err != nil {
-		return err
-	}
-	logging.Info("Deleted the wallet")
-	return nil
+	return err
 }

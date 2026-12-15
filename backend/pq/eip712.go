@@ -72,9 +72,17 @@ type Rotation struct {
 	KeyGeneration *big.Int
 }
 
+// word is a uint256's 32-byte encoding; nil is 0. A value no uint256 can
+// hold panics: FillBytes would encode a negative one as its absolute
+// value, the digest of another intent. Every caller passes a value it
+// checked (SignIntent and the send path run Validate) or decoded from a
+// uint256, so a panic here is a bug, never input.
 func word(v *big.Int) []byte {
 	b := make([]byte, 32)
 	if v != nil {
+		if v.Sign() < 0 || v.BitLen() > 256 {
+			panic("pq: EIP-712 uint256 out of range")
+		}
 		v.FillBytes(b)
 	}
 	return b

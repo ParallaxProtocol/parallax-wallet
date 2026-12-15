@@ -28,6 +28,7 @@ import {
   type HistoryQuery,
   type HistoryToken,
   type HistoryTx,
+  type PQStuck,
   type ReplaceKind,
   type TxDetails,
   type TxView,
@@ -75,6 +76,12 @@ export type Activity = {
   mined?: HistoryTx;
   /** A token the transaction moved to or from the account, as shown in place of a LAX amount it didn't move. */
   token?: string;
+  /**
+   * That token, when it may not be what it says (backend history_read.go):
+   * moved in a transaction the account didn't make, the account never having
+   * used it; suspect, its symbol imitating LAX (and withheld).
+   */
+  tokenWarn?: { token: string; suspect: boolean };
   /** A quantum-safe account's: what its own events (or its record of an intent) say of it. */
   pq?: PQActivity;
 };
@@ -92,8 +99,10 @@ export type PQActivity = {
   feeWei?: string;
   /** What moved to the account's own fee reserve, which stays its own. */
   topUpWei?: string;
-  /** Why its batch failed. */
+  /** Why its batch failed: as the chain says it, and what the app can say of it (failedCall from 0). */
   failure?: string;
+  failureCode?: "callFailed" | "reserveSpent";
+  failedCall?: number;
   /** A token transfer the token refused, though the call didn't fail. */
   refused?: boolean;
   /** LAX it received through the factory: its activation, from whoever paid it. */
@@ -106,6 +115,12 @@ export type PQActivity = {
   unknown?: boolean;
   /** Waiting: queued behind the payment waiting for its block, unsigned. */
   queued?: boolean;
+  /**
+   * Queued, why it couldn't go out on the last try: the account can't pay it
+   * beside those before it, its fee went up since it was reviewed, it alone
+   * would fail now, or nothing can send the queue (no relay service).
+   */
+  stuck?: PQStuck;
   /** Waiting: a cancel of it is on its way. */
   cancelling?: boolean;
 };
@@ -166,6 +181,8 @@ function pqActivity(tx: HistoryTx): Activity | null {
         feeWei: e.feePaid ? e.feeWei : undefined,
         topUpWei: topUp > 0n ? topUp.toString() : undefined,
         failure: e.success ? undefined : e.failure,
+        failureCode: e.success ? undefined : e.failureCode,
+        failedCall: e.failedCall,
         refused: e.success && e.calls.some((c) => c.refused),
         submitter: e.submitter,
         nonce: e.nonce,
@@ -250,6 +267,7 @@ export function toActivity(tx: TxView | HistoryTx, account: string, pending: boo
       other: (incoming ? tk.from : tk.to) || "",
       hash: tx.hash,
       token: tokenText(tk),
+      tokenWarn: tk.unverified || tk.suspectSymbol ? { token: tk.token, suspect: !!tk.suspectSymbol } : undefined,
     };
   }
   const kind = fromMe && toMe ? "self" : fromMe ? "out" : "in";
@@ -426,7 +444,13 @@ function useHistory(query: HistoryQuery | null, address: string) {
     if (!more) return { items: page.transactions, next: page.next };
     const last = page.transactions[page.transactions.length - 1];
     const seen = new Set(page.transactions.map(keyOf));
-    const kept = page.next && last ? more.items.filter((x) => !seen.has(keyOf(x)) && isOlder(x, last)) : [];
+    // A first page can come back empty with more to read (a filter that
+    // matched nothing in it): then all that was read after it is kept
+    const kept = !page.next
+      ? []
+      : last
+        ? more.items.filter((x) => !seen.has(keyOf(x)) && isOlder(x, last))
+        : more.items;
     return { items: [...page.transactions, ...kept], next: more.next };
   }, [page, more]);
 
@@ -557,6 +581,7 @@ function HistoryList({
 }) {
   const stagger = useStagger();
   const dayLabel = useDayLabel();
+  const depth = useFinalDepth();
   const list = useRef<HTMLDivElement>(null);
 
   const { items, days } = useMemo(() => {
@@ -659,10 +684,18 @@ function HistoryList({
                 onToggle={onToggle}
                 details={details[it.a.hash]}
                 // What a row shows of the head: a reward's maturity until it's
-                // spendable, an opened one's confirmations, a recent one's way
+                // spendable, an opened one's confirmations, an activation's way
                 // to final. Past those it stops moving, so a new block doesn't
                 // draw every row again
-                head={opened === it.a.key ? head : it.a.mined ? Math.min(head, it.a.mined.maturesAt ?? 0) : 0}
+                head={
+                  opened === it.a.key
+                    ? head
+                    : it.a.mined
+                      ? Math.min(head, it.a.mined.maturesAt ?? 0)
+                      : it.a.pq?.activated && it.a.block > 0
+                        ? Math.min(head, it.a.block + depth - 1)
+                        : 0
+                }
                 now={nowFor(it.a.time, now)}
                 arrive={intro}
                 // The panel's corners, which its hover and opened backgrounds keep within; a hairline between rows
@@ -1431,6 +1464,7 @@ export const ActivityRow = memo(function ActivityRow({
   now,
   onReplace,
   onRemove,
+  removing = false,
   id,
   as = "li",
   arrive = true,
@@ -1445,6 +1479,8 @@ export const ActivityRow = memo(function ActivityRow({
   onReplace?: (kind: ReplaceKind) => void;
   /** Takes it off what waits: a quantum-safe account's payment queued, not yet signed. */
   onRemove?: () => void;
+  /** Being taken off: its button waits. */
+  removing?: boolean;
   id?: string;
   /** A div for a list that isn't a ul, as the virtualized history's. */
   as?: "li" | "div";
@@ -1487,6 +1523,8 @@ export const ActivityRow = memo(function ActivityRow({
                 : t(`wallet.kind.${a.kind}`)}
             {a.failed && <Pill tone="critical">{t("wallet.tx.status.failed")}</Pill>}
             {a.pq?.queued && <Pill>{t("pq.payments.queued")}</Pill>}
+            {a.pq?.stuck && <Pill tone="warn">{t(`pq.payments.stuck.${a.pq.stuck}`)}</Pill>}
+            {a.tokenWarn && <Pill tone="warn">{t("wallet.token.unverified")}</Pill>}
             {a.pq?.refused && <Pill tone="warn">{t("pq.activity.refused")}</Pill>}
           </div>
           <div className="truncate text-sm text-muted-foreground tabular-nums">
@@ -1517,8 +1555,10 @@ export const ActivityRow = memo(function ActivityRow({
                 className="btn btn-secondary btn-sm btn-icon"
                 aria-label={t("pq.payments.unqueue")}
                 onClick={onRemove}
+                disabled={removing}
+                aria-busy={removing}
               >
-                <X className="size-3.5" />
+                {removing ? <ActivitySpinner size={14} /> : <X className="size-3.5" />}
               </button>
             </Tooltip>
           </span>
@@ -1573,7 +1613,7 @@ export const ActivityRow = memo(function ActivityRow({
             ) : a.pq ? (
               <PQDetails a={a} pq={a.pq} d={details} head={head} />
             ) : (
-              <ActivityDetails d={details} head={head} cancel={a.cancel} />
+              <ActivityDetails d={details} head={head} cancel={a.cancel} tokenWarn={a.tokenWarn} />
             )}
           </Unfold>
         )}
@@ -1592,11 +1632,14 @@ function ActivityDetails({
   d,
   head,
   cancel,
+  tokenWarn,
 }: {
   d: TxDetails | string | undefined;
   head: number;
   /** A cancellation: its pill is neutral, nothing having gone through. */
   cancel: boolean;
+  /** The token it moved may not be what it says: why, and its address. */
+  tokenWarn?: Activity["tokenWarn"];
 }) {
   const t = useT();
   const tn = useTn();
@@ -1604,9 +1647,22 @@ function ActivityDetails({
 
   // Indented to the row's text: its padding, the badge and the gap after it
   const inset = "bg-hover pr-4 pb-4 pl-[70px]";
+  const warn = tokenWarn && (
+    <div className="flex flex-col gap-3">
+      <p className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-warn-ink">
+        {t(tokenWarn.suspect ? "wallet.token.suspectDesc" : "wallet.token.unverifiedDesc")}
+      </p>
+      <Facts>
+        <Fact label={t("wallet.token.address")}>
+          <Party address={tokenWarn.token} />
+        </Fact>
+      </Facts>
+    </div>
+  );
   if (!d || typeof d === "string") {
     return (
-      <div className={inset}>
+      <div className={`flex flex-col gap-3 ${inset}`}>
+        {warn}
         <p className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-critical-ink">{d}</p>
       </div>
     );
@@ -1631,6 +1687,7 @@ function ActivityDetails({
           </span>
         )}
       </div>
+      {warn}
       {/* Two columns where there's room, each its boxes stacked, about as
           tall as the other: who and the chain's record of it on the left,
           what it cost and what it carried on the right */}
@@ -1763,7 +1820,14 @@ function PQDetails({
         </Facts>
       </div>
       {pq.failure && (
-        <p className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm">{t("pq.activity.failure", { reason: pq.failure })}</p>
+        <p className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm">
+          {t("pq.activity.failure", { reason: failureText(pq, t) })}
+        </p>
+      )}
+      {pq.stuck && (
+        <p className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-warn-ink">
+          {t(`pq.payments.stuck.${pq.stuck}Desc`)}
+        </p>
       )}
       {(a.hash || pq.nonce !== undefined) && (
         <TechnicalDetails>
@@ -1789,6 +1853,21 @@ function PQDetails({
       )}
     </div>
   );
+}
+
+/**
+ * failureText says why a quantum-safe account's batch failed, in the app's
+ * words where it knows the case: one of its payments failed (with the
+ * reason the call gave), or it would have spent the fee reserve.
+ */
+function failureText(pq: PQActivity, t: (k: string, v?: Record<string, string | number>) => string): string {
+  if (pq.failureCode === "reserveSpent") return t("pq.activity.reserveSpent");
+  if (pq.failureCode === "callFailed" && pq.failedCall !== undefined) {
+    const reason = (pq.failure ?? "").replace(/^call \d+ failed:?\s*/, "");
+    const n = formatInt(pq.failedCall + 1);
+    return reason ? t("pq.activity.callFailed", { n, reason }) : t("pq.activity.callFailedBare", { n });
+  }
+  return pq.failure ?? "";
 }
 
 /**

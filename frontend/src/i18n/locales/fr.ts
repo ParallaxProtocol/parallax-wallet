@@ -1,16 +1,44 @@
-import type { Dict } from "../translations";
+import type { LocaleDict } from "../translations";
 
-const fr: Dict = {
+const fr: LocaleDict = {
   // Shell
   "nav.wallet": "Portefeuille",
   "nav.settings": "Paramètres",
   "common.technicalDetails": "Détails techniques",
-  "pq.nudge.exposed": "Migrez les fonds de ce compte vers une adresse résistante au quantique",
-  "pq.nudge.exposedDesc":
-    "Sa clé publique est connue du réseau, car cette adresse a déjà envoyé des transactions. Déplacez ses fonds vers un compte Virtual SPHINCS+.",
+  "pq.nudge.exposed": "Déplacez les fonds de ce compte vers un compte résistant au quantique",
+  "pq.nudge.exposedDesc": "Sa clé publique est connue du réseau, car cette adresse a déjà envoyé des transactions.",
   "pq.nudge.unexposed": "Pas d'urgence",
   "pq.nudge.unexposedDesc": "Il n'a jamais envoyé, sa clé n'est donc pas encore publique.",
   "pq.nudge.later": "Pas maintenant",
+  "pq.nudge.exposedSignedDesc": "Sa clé publique est connue du réseau, car un message a été signé avec elle.",
+  "pq.nudge.move": "Déplacer les fonds",
+  "pq.activate.noPayer":
+    "L'activation est payée depuis un compte standard de ce portefeuille, et il n'en a pas encore. Créez-en un à partir de la phrase de récupération de ce compte, ajoutez-y des LAX, puis revenez ici pour l'activer.",
+  "pq.activate.makeStandard": "Créer un compte standard",
+  "pq.activate.holds": "Son adresse détient déjà {amount} LAX. Il pourra les envoyer une fois activé.",
+  "pq.receive.fixedGasTitle": "Certaines plateformes d'échange et pools de minage ne peuvent pas payer ce compte",
+  "pq.receive.fixedGasDesc":
+    "Elles envoient avec un gas fixe de 21 000, insuffisant pour payer un compte résistant au quantique. Recevez de leur part sur un compte standard, puis transférez.",
+  "pq.restore.needsNode":
+    "Les comptes résistants au quantique de cette phrase sont recherchés via votre nœud. Connectez-le, ou utilisez plus tard Rechercher des comptes sur cette phrase.",
+  "pq.restore.waitSync":
+    "Les comptes résistants au quantique de cette phrase sont recherchés une fois votre nœud synchronisé. Patientez ici, ou utilisez plus tard Rechercher des comptes sur cette phrase.",
+  "pq.restore.failed": "Impossible de rechercher les comptes résistants au quantique",
+  "pq.restore.failedDesc":
+    "Ceux de cette phrase ne sont pas ajoutés maintenant. Utilisez plus tard Rechercher des comptes sur cette phrase pour chercher à nouveau.",
+  "hello.import.pqLater":
+    "Les comptes résistants au quantique ne sont pas recherchés ici. Si cette phrase en a créé, utilisez Rechercher des comptes sur elle dans Paramètres › Comptes une fois votre nœud synchronisé.",
+  "pq.create.needsNode":
+    "Un nouveau compte est vérifié auprès du réseau via votre nœud : sa phrase de récupération est donc créée une fois celui-ci connecté.",
+  "pq.create.waitSync":
+    "Un nouveau compte est vérifié auprès du réseau : sa phrase de récupération est donc créée une fois votre nœud synchronisé.",
+  "pq.derive.weakTitle": "Aussi sûr que cette phrase, pas plus",
+  "pq.derive.weakBody":
+    "Un compte résistant au quantique créé à partir de cette phrase de récupération n'est sûr que si chacune de ses copies l'est. Si la phrase a déjà été saisie dans un autre portefeuille ou conservée en ligne, cette copie peut livrer ses clés. Pour la meilleure protection, créez-en un avec une nouvelle phrase depuis Créer des comptes.",
+  "pq.derive.weakCta": "Créer à partir de cette phrase",
+  "pq.send.timingQueued": "Définitif environ {time} après son départ.",
+  "settings.keepRunning.noTray":
+    "Votre bureau n'affiche pas d'icônes dans la zone de notification : fermer la fenêtre quitte donc Parallax Wallet. Réduisez-la plutôt pour qu'il continue de tourner.",
   "tray.open": "Ouvrir Parallax Wallet",
   "tray.quit": "Quitter",
   "settings.keepRunning": "Continuer en arrière-plan",
@@ -21,13 +49,11 @@ const fr: Dict = {
     "Un paiement de votre compte résistant au quantique doit être signé à nouveau, ou attend dans la file.",
   "pq.restore.searching": "Recherche dans la chaîne…",
   "pq.restore.searchingDesc":
-    "Tous les comptes de cette phrase sont recherchés, dans chaque version du contrat. Cela peut prendre une minute.",
-  "pq.restore.fingerprint": "Empreinte de la phrase :",
-  "pq.restore.fingerprintDesc": "Si vous avez noté une empreinte avec votre phrase, vérifiez que c'est celle-ci.",
+    "Tous les comptes résistants au quantique de cette phrase sont recherchés, dans chaque version du contrat. Cela peut prendre une minute.",
   "pq.restore.accountN": "Compte {n}",
   "pq.restore.watchNote":
     "Les clés de ce compte ont été remplacées par d'autres que cette phrase ne produit pas. Il est affiché, mais ne peut pas envoyer depuis ce portefeuille.",
-  "pq.restore.cancelTitle": "Restauré sur cet ordinateur.",
+  "pq.restore.cancelTitle": "Restauré sur cet ordinateur",
   "pq.restore.cancelBody":
     "Des paiements signés sur un autre ordinateur peuvent encore être en attente. Annulez-les avant d'envoyer : cela coûte de petits frais de réseau, et les nouveaux paiements attendent que l'annulation soit définitive, environ {time}.",
   "pq.restore.cancelCta": "Annuler tout ce qui est en attente",
@@ -46,25 +72,44 @@ const fr: Dict = {
   "pq.activity.failure": "Raison : {reason}",
   "pq.activity.submitter": "Envoyée au réseau par",
   "notify.pq.final": "Paiement définitif : {amount}",
-  "notify.pq.final.body": "Le paiement de {account} est définitif et ne peut plus être annulé.",
+  "notify.pq.final.body": "Le paiement de {account} est assez profond dans la chaîne pour être tenu pour définitif.",
   "notify.pq.failed": "Échec du paiement : {amount}",
   "notify.pq.failed.body":
     "Le paiement de {account} n'est pas passé dans le bloc {block}. Seuls les frais de réseau ont été payés.",
   "pq.relays.title": "Services de relais",
   "pq.relays.desc":
-    "Quand la réserve de frais d'un compte ne peut pas envoyer un paiement, un service de relais l'envoie et votre compte le rembourse avec de petits frais. Un service de relais peut retarder un paiement, jamais le modifier ni prendre plus que ce que vous avez signé. Essayés dans l'ordre ; joints via Tor quand Tor est activé.",
-  "pq.relays.invalid": "Un service de relais doit avoir une adresse https, ou http vers un service onion.",
+    "Quand la réserve de frais d'un compte ne peut pas envoyer un paiement, un service de relais l'envoie et votre compte le rembourse avec de petits frais. Un service de relais peut retarder un paiement, jamais le modifier ni prendre plus que ce que vous avez signé. Essayés dans l'ordre ; joints via Tor quand Tor est activé, sauf un service sur cet ordinateur.",
+  "pq.relays.invalid":
+    "Un service de relais doit avoir une adresse https, ou http vers un service onion ou vers cet ordinateur, écrite en entier (https://…). Elle ne peut contenir ni nom d'utilisateur, ni requête (?), ni fragment (#), ni hôte terminé par un point.",
   "pq.err.noRelayer": "Aucun service de relais n'a pu prendre ce paiement. Il sera réessayé.",
+  "pq.err.noRelayerNow":
+    "Aucun service de relais n'a pu prendre ce paiement, rien n'a donc été envoyé. Réessayez plus tard, ou ajoutez-en un autre dans Paramètres › Général › Services de relais.",
+  "pq.err.priceChanged":
+    "Les frais ont augmenté depuis que vous avez vérifié ce paiement. Rien n'a été envoyé : vérifiez-le à nouveau.",
+  "pq.err.gasNonceTaken":
+    "Une autre transaction de la réserve de frais de ce compte a pris la place de ce paiement, il ne peut donc pas être accéléré. Le portefeuille le signe à nouveau de lui-même.",
+  "pq.err.gasNonceNoRoute":
+    "Une autre transaction de la réserve de frais de ce compte a pris la place de ce paiement, il ne peut donc pas être accéléré. Il ne peut repartir que par un service de relais : ajoutez-en un dans Paramètres › Général › Services de relais.",
+  "pq.err.gasNonceLapsed":
+    "Une autre transaction de la réserve de frais de ce compte a pris la place de ce paiement, et son délai d'envoi est passé. Il ne sera pas envoyé : envoyez-le à nouveau si vous le souhaitez toujours.",
+  "pq.err.mayBeOut":
+    "Ceci est peut-être parti, sans que rien ne le confirme. Il apparaît en attente d'un bloc, et le portefeuille le suit : ne l'envoyez pas à nouveau.",
+  "pq.err.refusedMayHaveRun":
+    "Un paiement de ce compte qu'un service de relais a refusé peut encore être effectué : rien n'a donc été envoyé. Le portefeuille le saura d'ici quelques secondes, ou une fois que le paiement à sa place sera dans un bloc et définitif. Renvoyez-le alors s'il est toujours dû.",
+  "pq.err.noRelayerCancel":
+    "Aucun service de relais n'a pu prendre l'annulation, rien n'a donc été envoyé. Le paiement attend toujours un bloc.",
   "pq.send.timing": "Part dans le prochain bloc (environ 10 minutes). Définitif dans environ {time}.",
   "pq.send.needFees": "Ajoutez des LAX pour les frais. Ce compte doit détenir le montant et les frais pour envoyer.",
   "pq.send.willQueue":
     "Un paiement de ce compte attend déjà un bloc. Celui-ci partira juste après, avec tous ceux que vous ajoutez.",
   "pq.send.blocked":
     "Après une annulation, ce compte ne peut plus envoyer tant qu'elle n'est pas définitive (environ {time}). Ce paiement attendra dans la file d'ici là.",
+  "pq.send.refusedMayRun":
+    "Un paiement de ce compte qu'un service de relais a refusé peut encore être effectué : celui-ci ne peut donc pas encore être envoyé ni mis en file. Le portefeuille le saura d'ici quelques secondes, ou une fois que le paiement à sa place sera dans un bloc et définitif.",
   "pq.send.addToQueue": "Ajouter à la file",
   "pq.send.signing": "Signature sécurisée…",
-  "pq.send.queuedDone": "En file. Il partira avec le prochain paiement, juste après celui en attente.",
-  "pq.payments.queued": "En file",
+  "pq.send.queuedDone": "En file d'attente. Il partira avec le prochain paiement, juste après celui en attente.",
+  "pq.payments.queued": "En file d'attente",
   "pq.payments.unqueue": "Retirer de la file",
   "pq.payments.waiting": "En attente d'un bloc",
   "pq.payments.cancelling": "Annulation",
@@ -77,7 +122,7 @@ const fr: Dict = {
   "pq.payments.tryCancel": "Essayer d'annuler",
   "pq.err.blocked": "Ce compte ne peut pas envoyer tant que son annulation n'est pas définitive.",
   "pq.err.feeReserve":
-    "La réserve de frais du compte ne peut pas envoyer ceci et aucun service de relais n'est configuré. Vos fonds sont en sécurité. Ajoutez un service de relais ci-dessous.",
+    "La réserve de frais du compte ne peut pas envoyer ceci et aucun service de relais n'est configuré. Vos fonds sont en sécurité. Alimentez la réserve de frais depuis un compte standard, ou ajoutez un service de relais dans Paramètres › Général › Services de relais.",
   "pq.err.noFunds": "Le compte ne détient pas assez pour ce paiement et ses frais.",
   "pq.err.notWaiting": "Ce paiement n'attend plus de bloc.",
   "pq.err.bumpTooHigh": "Des frais plus élevés dépasseraient la limite avec laquelle ce paiement a été signé.",
@@ -85,42 +130,44 @@ const fr: Dict = {
     "La réserve de frais du compte ne suffit pas pour payer des frais plus élevés pour ce paiement.",
   "pq.err.simulation": "Ce paiement échouerait, il n'a donc pas été envoyé. Rien n'a été dépensé.",
   "pq.err.unknownQueue": "Aucun paiement de ce type dans la file.",
+  "pq.err.queueFull":
+    "Ce compte a déjà 32 paiements en attente d'envoi. Envoyez celui-ci une fois qu'ils seront partis.",
   "pq.title": "Comptes résistants au quantique",
   "pq.badge": "Compte résistant au quantique",
   "pq.kind": "Virtual SPHINCS+",
-  "pq.restore.comeIn": "Cette phrase les a créés : ils arrivent avec elle.",
+  "pq.restore.comeIn": "Cette phrase les a créés : ils arrivent avec elle. Empreinte de la phrase : {fingerprint}.",
   "settings.group.transactions": "Transactions",
   "settings.confirmations": "Confirmations requises",
   "settings.confirmations.desc":
-    "À combien de blocs de profondeur une transaction doit se trouver pour que le portefeuille la tienne pour définitive. Les paiements des comptes résistants au quantique, leur activation et les transferts vers eux l'attendent. Plus, c'est plus sûr face au remplacement de blocs récents ; chaque bloc prend environ 10 minutes.",
+    "À combien de blocs de profondeur une transaction doit se trouver pour que le portefeuille la tienne pour définitive. Les paiements des comptes résistants au quantique et leur activation l'attendent. Plus, c'est plus sûr face au remplacement de blocs récents ; chaque bloc prend environ 10 minutes.",
   "pq.activate.cta": "Activer",
   "pq.activate.open": "Activer le compte",
   "pq.activate.heroTitle": "Pas encore activé",
   "pq.activate.heroDesc":
-    "Un paiement depuis l'un de vos comptes l'active. D'ici là, il ne peut ni envoyer ni recevoir.",
+    "Un paiement depuis l'un de vos comptes l'active. D'ici là, il ne peut pas envoyer et Recevoir reste désactivé, mais les paiements vers son adresse arrivent quand même.",
   "pq.activate.movesIn": "Arrive sur le compte",
   "pq.activate.pickDesc": "{amount} LAX requis pour l'activer",
   "pq.activate.noneEnough":
     "Aucun de vos comptes ne détient les {amount} LAX nécessaires. Ajoutez des LAX à l'un d'eux, puis revenez.",
   "pq.activate.loading": "Calcul du nécessaire…",
   "pq.create.toActivate": "L'activer",
-  "pq.review.fee": "Jusqu'à {max} LAX, en général environ {typical}",
+  "pq.review.fee": "Jusqu'à {max} LAX, en général environ {typical} LAX",
   "pq.review.reserve": "Recharge de la réserve de frais",
-  "pq.review.reserveValue": "{amount} LAX, qui restent à vous",
+  "pq.review.reserveValue": "{amount} LAX, gardés par le compte pour payer ses frais de réseau",
   "pq.sent.wait":
     "Part dans le prochain bloc, dans environ 10 minutes, et devient définitif dans environ {time}. Vous pouvez fermer ceci.",
-  "pq.sent.queuedTitle": "En file",
+  "pq.sent.queuedTitle": "En file d'attente",
   "pq.explain":
-    "Un compte résistant au quantique est protégé par une seconde signature, résistante au quantique : il reste sûr même si les clés d'aujourd'hui sont cassées. Les paiements coûtent un peu plus et deviennent définitifs en environ {time}.",
+    "Un compte résistant au quantique est protégé par une seconde signature, résistante au quantique : ses fonds restent sûrs même si les clés d'aujourd'hui sont cassées. Seule sa petite réserve de frais, qui paie ses frais de réseau, repose sur une simple clé standard. Les paiements coûtent un peu plus et deviennent définitifs en environ {time}.",
   "pq.upgradeOnlyInApp":
-    "Parallax Wallet ne vous demande de passer à niveau que dans l'appli. Ne saisissez jamais votre phrase de récupération sur un site web ni en réponse à un message.",
+    "Parallax Wallet ne vous demande de déplacer des fonds vers un compte résistant au quantique que dans l'appli. Ne saisissez jamais votre phrase de récupération sur un site web ni en réponse à un message.",
   "pq.state.created": "Non activé",
   "pq.state.deploying": "Activation",
   "pq.state.deployed": "Résistant au quantique",
-  "pq.state.watch": "Lecture seule : ses clés ont été changées ailleurs",
+  "pq.state.watch": "Lecture seule",
   "pq.create.kind": "Compte résistant au quantique",
   "pq.create.kindDesc":
-    "Reste sûr même si les clés d'aujourd'hui sont cassées, avec une nouvelle phrase de récupération de 24 mots.",
+    "Garde ses fonds en sécurité même si les clés d'aujourd'hui sont cassées. Créé avec une nouvelle phrase de récupération de 24 mots.",
   "pq.create.title": "Créer un compte résistant au quantique",
   "pq.create.step.intro": "Fonctionnement",
   "pq.create.step.check": "Vérification",
@@ -130,13 +177,13 @@ const fr: Dict = {
     "Seul Parallax Wallet peut restaurer ce compte : gardez la phrase aussi soigneusement que toute autre.",
   "pq.create.fact2": "Les frais sont plus élevés",
   "pq.create.fact2Desc":
-    "Environ 0,002 LAX par paiement aujourd'hui, payés par le compte lui-même. L'activer coûte un peu plus, une seule fois.",
+    "Chaque paiement coûte plus cher que depuis un compte standard ; le compte le paie lui-même depuis une petite réserve de frais. L'activer coûte un peu plus, une seule fois.",
   "pq.create.fact3": "La signature de messages n'est pas encore prise en charge",
   "pq.create.fact3Desc": "Ni se connecter à des applis avec. Gardez un compte standard pour cela.",
   "pq.create.writeDown":
     "Notez ces 24 mots dans l'ordre et gardez-les hors ligne. Ils sont le seul moyen de restaurer ce compte.",
   "pq.create.passphraseDesc":
-    "Il vous la faudra aussi pour restaurer le compte. Rien ne peut retrouver une phrase secrète oubliée.",
+    "Il vous la faudra aussi pour restaurer le compte. Une phrase secrète oubliée ne peut pas être récupérée.",
   "pq.create.cta": "Créer et vérifier",
   "pq.create.checking": "Vérification du bon fonctionnement du compte",
   "pq.create.checkingDesc": "Création de vos clés et essai sur le réseau. Cela prend jusqu'à une minute.",
@@ -153,23 +200,154 @@ const fr: Dict = {
   "pq.create.retry": "Réessayer",
   "pq.create.ready": "{name} est prêt à être activé",
   "pq.create.readyDesc":
-    "Activez-le avec un paiement depuis l'un de vos comptes. Il pourra envoyer et recevoir une fois cela définitif, dans environ {time}.",
+    "Activez-le avec un paiement depuis l'un de vos comptes. Envoyer et Recevoir s'ouvrent une fois cela définitif, dans environ {time} ; les paiements vers son adresse arrivent dès avant.",
   "pq.create.oneComputer": "Utilisez cette phrase de récupération sur un seul ordinateur à la fois.",
   "pq.receive.activating":
-    "Activation de votre compte. Il pourra envoyer et recevoir une fois cela définitif, dans environ {time}.",
+    "Activation de votre compte. Envoyer et Recevoir s'ouvrent une fois cela définitif, dans environ {time}. Les paiements vers son adresse arrivent déjà.",
   "pq.err.noDeployment": "Les comptes résistants au quantique ne sont pas encore disponibles sur ce réseau.",
+  "pq.err.codeMismatch":
+    "Les contrats de comptes résistants au quantique de ce réseau ne sont pas ceux que cette app vérifie, donc rien n'a été créé ni envoyé.",
+  "pq.err.feeCap":
+    "Les frais les plus élevés possibles de ce paiement dépassent le plafond de frais par transaction du nœud, donc rien n'a été envoyé. Relevez-le dans Paramètres › RPC › Plafond des frais de transaction (il s'applique au redémarrage du nœud), ou réessayez quand les frais seront plus bas.",
+  "pq.err.noPrice":
+    "Le nœud n'a pas encore de prix de frais de référence, donc rien n'a été envoyé. Réessayez une fois qu'il sera synchronisé.",
+  "pq.relays.tooMany": "Vous pouvez définir au plus 8 services de relais.",
+  "settings.confirmations.range": "Les confirmations nécessaires doivent être comprises entre 1 et 100.",
+  "pq.send.noRouteTitle": "Impossible à envoyer pour l'instant",
+  "pq.send.drainedNoRoute":
+    "La réserve de frais de ce compte est mise de côté et aucun service de relais n'est configuré : rien ne peut donc envoyer ceci. Vos fonds sont en sécurité. Refaites confiance à la réserve dans la vue d’ensemble du compte, ou ajoutez un service de relais dans Paramètres › Général › Services de relais.",
+  "pq.review.route": "Envoyé par",
+  "pq.review.relayed": "Un service de relais, ses frais compris ci-dessus",
+  "pq.payments.stuck.noFunds": "Pas encore payable",
+  "pq.payments.stuck.priceChanged": "Frais en hausse",
+  "pq.payments.stuck.noFundsDesc":
+    "Le compte ne détient pas assez pour payer ceci en plus des paiements qui le précèdent. Il part dès que c'est le cas, ou retirez-le de la file.",
+  "pq.payments.stuck.priceChangedDesc":
+    "Les frais sont maintenant plus élevés que lorsque vous avez vérifié ce paiement, donc il attend. Retirez-le de la file et renvoyez-le pour vérifier les nouveaux frais.",
+  "wallet.token.unverified": "Jeton non vérifié",
+  "wallet.token.unverifiedDesc":
+    "Ce compte n'a pas fait cette transaction et n'a jamais utilisé ce jeton : il n'est peut-être pas ce qu'il prétend être. Vérifiez l'adresse du jeton avant de lui faire confiance.",
+  "wallet.token.suspectDesc":
+    "Le symbole de ce jeton imite LAX, il n'est donc pas affiché. Ce n'est pas du LAX. Vérifiez l'adresse du jeton avant de lui faire confiance.",
+  "wallet.token.address": "Jeton",
+  "pq.activity.callFailed": "Le paiement {n} a échoué : {reason}",
+  "pq.activity.callFailedBare": "Le paiement {n} a échoué",
+  "pq.activity.reserveSpent": "Ses paiements auraient dépensé sa réserve de frais, donc aucun n'a été effectué",
+  "pq.activate.reserveUnfunded":
+    "Sa réserve de frais n'a pas été alimentée avec l'activation. D'ici là, les paiements ne peuvent passer que par un service de relais : alimentez-la maintenant depuis un compte standard.",
+  "pq.overview.feeReserve":
+    "Réserve de frais : {amount} LAX. Elle paie les frais de réseau de ce compte depuis l'adresse d'une clé standard, hors de sa protection résistante au quantique.",
+  "pq.overview.feeReserveEmpty":
+    "Réserve de frais : vide. Elle paie les frais de réseau de ce compte depuis l'adresse d'une clé standard, hors de sa protection résistante au quantique.",
+  "pq.foreign.title": "Un paiement de {amount} LAX n'a pas été effectué",
+  "pq.foreign.desc":
+    "Un paiement signé avec les clés de ce compte, mais pas sur cet ordinateur, a pris la place de celui à {to}. Renvoyez-le s'il est toujours dû. Si cette phrase de récupération n'est utilisée nulle part ailleurs, déplacez les fonds de ce compte.",
+  "pq.foreign.again": "Renvoyer",
+  "pq.drain.title": "Sa réserve de frais est mise de côté",
+  "pq.drain.takenOver":
+    "Une transaction non signée ici, depuis la clé de la réserve de frais, a pris la place d'un de ses paiements.",
+  "pq.drain.unexpected":
+    "La clé de la réserve de frais a envoyé des transactions que ce portefeuille ne peut pas expliquer.",
+  "pq.drain.trust": "Refaire confiance",
+  "pq.fund.open": "Alimenter la réserve de frais",
+  "pq.fund.title": "Alimenter la réserve de frais",
+  "pq.fund.desc":
+    "Envoie des LAX depuis l'un de vos comptes standard vers la réserve de frais de ce compte, au plus ce que peuvent coûter les frais de réseau de son prochain paiement. La réserve paie les frais depuis l'adresse d'une clé standard, hors de sa protection résistante au quantique : elle reste donc petite.",
+  "pq.fund.noPayer":
+    "La réserve de frais est alimentée depuis un compte standard de ce portefeuille, et il n'en a aucun. Créez-en un, ajoutez-y des LAX, puis revenez ici.",
+  "pq.fund.cta": "Alimenter",
+  "pq.fund.to": "Réserve de frais",
+  "pq.fund.holds": "Elle détient",
+  "pq.fund.unfundedTitle": "Sa réserve de frais n'a pas été alimentée",
+  "pq.fund.lowTitle": "Sa réserve de frais s'épuise",
+  "pq.fund.noRelayDesc":
+    "Elle ne peut pas payer les frais de réseau d'un paiement et aucun service de relais n'est configuré : ce compte ne peut donc pas envoyer tant que la réserve n'est pas alimentée.",
+  "pq.fund.relayedDesc":
+    "Tant qu'elle n'est pas alimentée, les paiements passent par des services de relais, qui prennent leurs propres frais.",
+  "pq.fund.comingTitle": "Sa réserve de frais est en cours d'alimentation",
+  "pq.fund.comingDesc":
+    "Un transfert vers la réserve de frais de ce compte est en route. Les paiements pourront partir une fois qu'il sera dans un bloc (environ 10 minutes).",
+  "pq.fund.comingActivating":
+    "Un transfert vers la réserve de frais de ce compte est en route. Vous n'avez rien d'autre à faire : le compte pourra envoyer une fois son activation définitive.",
+  "pq.fund.comingCancel":
+    "Un transfert vers la réserve de frais de ce compte est en route, et la réserve ne peut pas payer une annulation avant qu'il soit dans un bloc. Réessayez à ce moment-là.",
+  "pq.fund.cancelledTitle": "L'alimentation de sa réserve de frais a été annulée",
+  "pq.fund.cancelledAgain": "La réserve pourra être alimentée de nouveau une fois l'annulation définitive.",
+  "pq.fund.cancelledDesc":
+    "Un transfert vers la réserve de frais de ce compte a été annulé. La réserve pourra être alimentée de nouveau une fois l'annulation définitive.",
+  "pq.fund.cancelledNoRelay": "D'ici là, sans service de relais configuré, ce compte ne peut pas envoyer.",
+  "pq.fund.heldTitle": "L'alimentation de sa réserve de frais est bloquée",
+  "pq.fund.heldAgain":
+    "La réserve pourra être alimentée de nouveau une fois ce transfert passé ou abandonné (au plus tard au redémarrage de l'app).",
+  "pq.fund.heldDesc":
+    "Un transfert vers la réserve de frais de ce compte attend dans le nœud de cet ordinateur, derrière une transaction disparue du compte payeur. La réserve pourra être alimentée de nouveau une fois ce transfert passé ou abandonné (au plus tard au redémarrage de l'app).",
+  "pq.quote.loading": "Calcul des frais…",
+  "pq.notMade.expired": "Il a expiré avant de partir vers {to}. Renvoyez-le s'il est toujours dû.",
+  "pq.notMade.replaced":
+    "Une autre version de ce paiement est partie sans celui vers {to}. Renvoyez-le s'il est toujours dû.",
+  "pq.drain.relayed":
+    "Tant que vous ne refaites pas confiance à la réserve, elle n'est ni utilisée ni rechargée, et les paiements passent par des services de relais. Refaites-lui confiance si cette phrase de récupération est sur un autre de vos ordinateurs.",
+  "pq.drain.noRelay":
+    "Tant que vous ne refaites pas confiance à la réserve, elle n'est ni utilisée ni rechargée, et sans service de relais configuré, ce compte ne peut pas envoyer. Refaites-lui confiance si cette phrase de récupération est sur un autre de vos ordinateurs, ou ajoutez un service de relais.",
+  "pq.payments.noRouteNotice":
+    "Les paiements en file ne peuvent pas partir : ni la réserve de frais ni un service de relais ne peut les envoyer. Alimentez la réserve de frais, ou ajoutez un service de relais dans Paramètres › Général › Services de relais.",
+  "pq.payments.drainedNoRoute":
+    "Les paiements en file ne peuvent pas partir : la réserve de frais est mise de côté et aucun service de relais n'est configuré. Refaites confiance à la réserve dans la vue d’ensemble du compte, ou ajoutez un service de relais dans Paramètres › Général › Services de relais.",
+  "pq.payments.stuck.wouldFail": "Échouerait",
+  "pq.payments.stuck.wouldFailDesc":
+    "Ce paiement échouerait maintenant : il attend pendant que les autres partent sans lui. Son destinataire le refuse peut-être. Retirez-le de la file, ou laissez-le être réessayé.",
+  "pq.payments.stuck.noRoute": "Ne peut pas partir",
+  "pq.payments.stuck.noRouteDesc":
+    "Ni la réserve de frais du compte ni un service de relais ne peut envoyer la file. Alimentez la réserve de frais, ou ajoutez un service de relais dans Paramètres › Général › Services de relais.",
+  "pq.send.maxHeld": "{amount} LAX sont réservés aux paiements en attente de départ.",
+  "pq.sent.unsureTitle": "Il est peut-être parti",
+  "pq.sent.unsureDesc":
+    "Rien ne l'a encore confirmé. Il apparaît en attente de son bloc, et le portefeuille le suit : ne l'envoyez pas à nouveau.",
+  "notify.pq.expired": "Paiement non effectué : {amount}",
+  "notify.pq.expired.body":
+    "Le paiement de {account} vers {to} a expiré avant de partir. Renvoyez-le s'il est toujours dû.",
+  "notify.pq.notMade.replaced.body":
+    "Une autre version du paiement de {account} est partie sans celui vers {to}. Renvoyez-le s'il est toujours dû.",
+  "pq.relays.onionNoTor":
+    "Les services de relais onion sont ignorés tant que Tor est désactivé. Activez Utiliser Tor dans Paramètres › Confidentialité pour les utiliser.",
   "pq.err.accountGap":
     "Les 20 derniers comptes résistants au quantique de cette phrase n'ont pas servi. Utilisez-en un d'abord.",
   "pq.err.createRaced": "Un compte a été ajouté depuis cette phrase pendant la vérification. Réessayez.",
   "pq.remove.desc":
-    "Il est retiré de cet ordinateur. Sa phrase de récupération reste et le ramène : Trouver des comptes sur la phrase, ou importer la phrase à nouveau.",
+    "Il est retiré de cet ordinateur seulement. Sa phrase de récupération le ramène : utilisez Rechercher des comptes sur la phrase, ou importez la phrase à nouveau.",
   "pq.remove.feeReserve":
     "Sa réserve de frais contient {amount} LAX. Elle n'est pas perdue : elle revient avec le compte.",
+  "pq.remove.balance":
+    "Ce compte détient {amount} LAX. Ils ne sont pas perdus, mais ne pourront pas être envoyés depuis cet ordinateur tant que le compte n'aura pas été ramené.",
+  "pq.remove.balanceUnknown":
+    "Le nœud n'a pas pu lire ce que détient ce compte. Ce qu'il détient n'est pas perdu, mais ne pourra pas être envoyé depuis cet ordinateur tant que le compte n'aura pas été ramené.",
   "pq.err.removePending":
     "Un paiement de ce compte n'est pas encore dans un bloc. Attendez-le, ou annulez-le, puis retirez le compte.",
+  "pq.err.removeActivating":
+    "L'activation de ce compte n'est pas encore définitive. Attendez-la, puis retirez le compte.",
+  "pq.err.removeHeld":
+    "L'activation ou l'alimentation de la réserve de frais de ce compte attend encore dans le nœud de cet ordinateur, derrière une transaction antérieure du compte payeur, et peut encore passer. Attendez qu'elle soit passée ou ait disparu (au plus tard au redémarrage de l'app), puis retirez le compte.",
+  "pq.err.payerRaced": "Un autre paiement du compte payeur est parti au même moment : rien n'a été envoyé. Réessayez.",
+  "pq.err.payerWaiting":
+    "Une activation ou une alimentation antérieure de la réserve de frais du compte payeur attend d'être renvoyée : rien n'a été envoyé. Réessayez plus tard, ou payez depuis un autre compte.",
+  "pq.err.payerHeld":
+    "Une activation ou une alimentation antérieure de la réserve de frais depuis le compte payeur attend encore dans le nœud de cet ordinateur, derrière une transaction de ce compte qui a disparu. Une nouvelle depuis ce compte la laisserait passer aussi : rien n'a été envoyé. Elle passera si la transaction manquante revient ; sinon, elle sera abandonnée, au plus tard au redémarrage de l'app.",
+  "pq.err.reserveDrained":
+    "La réserve de frais de ce compte est mise de côté. Refaites-lui confiance avant de l'alimenter.",
+  "pq.err.reserveFull":
+    "La réserve de frais de ce compte contient déjà assez, ou un transfert vers elle peut encore arriver : un transfert en route, ou un transfert annulé dont l'annulation n'est pas encore définitive.",
+  "pq.err.activationCheck":
+    "La vérification de l'activation a échoué : rien n'a été envoyé. Le compte est inchangé : réessayez plus tard.",
   "pq.err.notDeployed": "Ce compte résistant au quantique n'est pas encore activé.",
   "pq.err.activation": "Une activation paie au moins 0,01 LAX.",
   "pq.err.alreadyActive": "Ce compte est déjà actif sur la chaîne, donc rien n'a été envoyé. Il a été mis à jour.",
+  "pq.err.alreadyWatch":
+    "Ce compte est déjà actif sur la chaîne, avec des clés changées depuis une autre copie de sa phrase, donc rien n'a été envoyé. Il est ici en lecture seule.",
+  "pq.err.deploying": "L'activation de ce compte est déjà en route. Il sera actif une fois ce paiement définitif.",
+  "pq.err.keyMismatch":
+    "Rien n'a été envoyé : les clés de ce compte ne correspondent pas à ce que sa phrase donne sur cet ordinateur. Redémarrez Parallax Wallet et réessayez ; si cela se reproduit, supprimez le compte et créez-en un nouveau.",
+  "pq.err.deprecated":
+    "Les contrats de ce compte ont été retirés avant son activation, il ne peut donc pas être activé. Ce que détient son adresse reste à vous : gardez le compte tant qu'il détient des fonds. S'il ne contient rien, vous pouvez le supprimer et en créer un nouveau.",
   "pq.err.unknown": "Aucun compte résistant au quantique de ce type dans ce portefeuille.",
   "pq.err.checks":
     "Impossible de confirmer que le nouveau compte fonctionne : rien n'a été créé. Aucun fonds n'a été touché.",
@@ -1014,7 +1192,6 @@ const fr: Dict = {
   "wallet.tx.status.failed": "Échouée",
   "wallet.tx.confirmations.one": "{n} confirmation",
   "wallet.tx.confirmations.other": "{n} confirmations",
-  "wallet.tx.finalizing": "Confirmations · {n} sur {total}",
   "wallet.tx.block": "Bloc",
   "wallet.tx.position": "position {n}",
   "wallet.tx.time": "Date",
@@ -1184,11 +1361,11 @@ const fr: Dict = {
   "wallet.create.next": "Vous noterez ensuite votre phrase de récupération.",
   "wallet.create.cta": "Créer le compte",
   "wallet.derive.cta": "Nouveau compte à partir de cette phrase",
-  "wallet.derive.native": "Compte natif",
+  "wallet.derive.native": "Compte standard",
   "wallet.derive.nativeDesc": "Un compte standard, comme les autres de cette phrase.",
-  "wallet.derive.pq": "Compte Virtual SPHINCS+",
+  "wallet.derive.pq": "Compte résistant au quantique",
   "wallet.derive.pqDesc":
-    "Résistant au quantique, créé à partir de cette phrase et activé par un paiement depuis un autre compte.",
+    "Virtual SPHINCS+, créé à partir de cette phrase et activé par un paiement depuis un autre compte.",
   "wallet.created.later": "Je le ferai plus tard",
   "wallet.created.savedDesc": "Conservez le fichier et le mot de passe en lieu sûr, et séparément.",
   "wallet.create.step.type": "Type",
@@ -1296,7 +1473,7 @@ const fr: Dict = {
     "Ceux qui ont déjà servi sont présélectionnés ; ceux déjà dans le portefeuille sont marqués comme tels.",
   "wallet.err.accountsInWallet": "Les comptes choisis sont déjà dans le portefeuille.",
   "wallet.err.pqLegPath":
-    "Les comptes Ledger Live 98 à 100 sont réservés à la seconde clé des comptes résistants au quantique. Choisissez un autre compte.",
+    "Les comptes Ledger Live 99 à 101 sont réservés aux comptes résistants au quantique. Choisissez un autre compte.",
   "wallet.accounts.show": "Afficher {name}",
   "wallet.accounts.rename": "Renommer",
   "wallet.accounts.noBackup": "Aucune sauvegarde",
@@ -1452,7 +1629,7 @@ const fr: Dict = {
   "wallet.err.ownerSeedLength": "La nouvelle phrase de récupération d'un compte résistant au quantique compte 24 mots.",
   "wallet.err.notices": "Les notifications n'ont pas pu être conservées.",
   "wallet.err.requote":
-    "Le destinataire est désormais un contrat. Vérifiez l'envoi à nouveau : il lui faut de nouveaux frais.",
+    "L'adresse du destinataire contient désormais un contrat, les frais ont donc changé. Vérifiez l'envoi à nouveau.",
   "wallet.err.seedExists": "Cette phrase de récupération est déjà dans le portefeuille.",
   "wallet.err.badMnemonic": "Phrase de récupération non valide. Vérifiez chaque mot et leur ordre.",
   "wallet.err.longPassphrase": "La phrase secrète est trop longue.",
@@ -1994,7 +2171,7 @@ const fr: Dict = {
     "La quantité maximale de gaz que eth_call et eth_estimateGas peuvent utiliser. 0 signifie aucun plafond.",
   "settings.rpc.txFeeCap": "Plafond des frais de transaction",
   "settings.rpc.txFeeCap.desc":
-    "Refuse les transactions envoyées via RPC dont les frais dépassent ce montant. 0 signifie aucun plafond.",
+    "Le nœud refuse les transactions dont les frais dépassent ce montant, y compris celles de ce portefeuille. 0 signifie aucun plafond.",
   "settings.rpc.pvmTimeout": "Délai d’expiration des appels",
   "settings.rpc.pvmTimeout.desc": "Durée maximale d’exécution d’un eth_call. 0 signifie aucune limite.",
   "settings.rpc.logQueryLimit": "Limite des filtres de logs",

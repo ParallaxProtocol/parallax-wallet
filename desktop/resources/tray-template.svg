@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="100 100 1000 1000">
+  <!-- The macOS menu bar's tray icon (trayTemplate.png, @2x): the app's
+       mark alone (icon.svg's), black on nothing, for macOS to tint as a
+       template image. The other systems' tray icon is icon.svg's own,
+       small (tray.png, tray.ico). Rendered with rsvg-convert -->
+  <g transform="translate(100 100) scale(3.7795278)">
+    <path transform="translate(-145.01123,-32.460674)" fill="#000" d="m 171.48919,103.57486 -0.0214,30.61331 108.49225,-62.638032 0.007,-0.004 0.007,0.01164 52.90338,30.543593 -26.45177,15.27194 -26.46448,15.27987 1.8e-4,-7e-4 -108.53587,62.66321 -0.0213,30.51422 0.0429,0.0247 211.66649,-122.2057 -105.70521,-61.127344 z m 26.39475,137.56774 79.35321,45.88867 105.91862,-61.05365 0.0215,-30.71125 -110.18258,63.61394 -0.003,-0.005 -26.45194,-15.27225 26.45847,-15.27581 110.20048,-63.62427 0.0213,-30.56377 z"/>
+  </g>
+</svg>
