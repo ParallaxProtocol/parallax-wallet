@@ -44,7 +44,8 @@ type BackgroundEvent struct {
 	// EventPaymentNotMade: payments signed at a nonce won't be made
 	Kind    string `json:"kind"`
 	Account string `json:"account"` // its id
-	// For EventPaymentNotMade: why (NotMadeExpired, NotMadeReplaced), the
+	// For EventPaymentNotMade: why (NotMadeExpired, NotMadeReplaced,
+	// NotMadeFailed), the
 	// nonce, and what it would have paid (PQIntentView.NotMade), for the
 	// user to send again
 	Reason string       `json:"reason,omitempty"`
@@ -64,6 +65,9 @@ const (
 	// own that pays (a payment a relay service refused, run all the same),
 	// is final without them (N2)
 	NotMadeReplaced = "replaced"
+	// NotMadeFailed: its transaction didn't run and its deadline is past
+	// (intentVariant.Failed): told as it fails, not again as it expires
+	NotMadeFailed = "failed"
 )
 
 // emitBackground tells the app of e, if anything listens.

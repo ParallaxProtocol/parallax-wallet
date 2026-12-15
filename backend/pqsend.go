@@ -160,6 +160,25 @@ func (w *Wallet) pqContext(d time.Duration) (context.Context, context.CancelFunc
 	return ctx, cancel, nil
 }
 
+// pqClock is the computer's clock, for deadlineIn. The tests' chains keep
+// times of their own, near 1970: they set it to the zero time, so a
+// deadline follows the head's time there.
+var pqClock = time.Now
+
+// deadlineIn is the deadline of an intent signed now that may run for d:
+// d from now (spec §8.4), by the later of the computer's clock and the
+// head's time. The head's time alone would put it in the past once the
+// chain has had no block for d (a development chain left idle), and the
+// transaction would revert as it ran: the checks before it's sent run on
+// the head, whose time is still before it.
+func (sc *pqSendContext) deadlineIn(d time.Duration) time.Time {
+	base := time.Unix(int64(sc.headAt), 0)
+	if now := pqClock(); now.After(base) {
+		base = now
+	}
+	return base.Add(d)
+}
+
 // stillOn is nil while ctx runs; once it's over, why: ErrLocked when the
 // wallet locked (pqContext), or its time ran out.
 func stillOn(ctx context.Context) error {
@@ -997,7 +1016,7 @@ func variantIntent(v intentVariant) *pq.SignedIntent {
 // its payee's tail (§8.4, §8.5). With no relay service set up it returns
 // the Route A price and ErrPQFeeReserve.
 func (w *Wallet) priceRoute(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, nonce uint64, calls []pq.Call, gasBal *big.Int) (b *built, relayed bool, err error) {
-	deadline := time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned)
+	deadline := sc.deadlineIn(pq.DeadlinePinned)
 	if b, err = w.build(sc, a, entry, nonce, calls, gasBal, deadline, routeA(a)); err != nil {
 		return nil, false, err
 	}
@@ -1423,7 +1442,7 @@ func (w *Wallet) PQSendAt(id, to, valueWei, maxFeeWei, gasPriceWei, password str
 // simulations as there are calls (R63). Empty when none fails. A failure
 // that isn't the batch's (the node, the operation over) is returned.
 func (w *Wallet) failingCalls(sc *pqSendContext, a *pqAccount, entry *pq.Deployment, nonce uint64, calls []pq.Call, gasBal *big.Int) ([]int, error) {
-	deadline := time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned)
+	deadline := sc.deadlineIn(pq.DeadlinePinned)
 	fails := func(cs []pq.Call) (bool, error) {
 		return w.callsFail(sc, a, entry, nonce, cs, gasBal, deadline)
 	}
@@ -1672,7 +1691,7 @@ func (w *Wallet) sendQueue(sc *pqSendContext, a *pqAccount, entry *pq.Deployment
 			logging.Info("Queued quantum-safe payments wait: the account can't pay them", "index", a.Index, "queued", len(batch))
 			return PQSendResult{}, nil
 		}
-		deadline := time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned)
+		deadline := sc.deadlineIn(pq.DeadlinePinned)
 		bsc.maxFee = reviewedBound(picked)
 		b, err = w.build(&bsc, a, entry, nonce, calls, gasBal, deadline, routeA(a))
 		if errors.Is(err, ErrPQSimulation) {
@@ -1983,7 +2002,7 @@ func (w *Wallet) planCancel(sc *pqSendContext, a *pqAccount, entry *pq.Deploymen
 	if !ok {
 		return nil, ErrPQNotWaiting
 	}
-	b, err := w.build(sc, a, entry, nonce, nil, gasBal, time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned), routeA(a))
+	b, err := w.build(sc, a, entry, nonce, nil, gasBal, sc.deadlineIn(pq.DeadlinePinned), routeA(a))
 	if err != nil {
 		return nil, err
 	}
@@ -2087,7 +2106,7 @@ func (w *Wallet) PQCancelQuote(id string, nonce uint64) (PQCancelQuoteView, erro
 			q.NoRoute = true
 		} else {
 			q.Relayed = true
-			deadline := time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned)
+			deadline := sc.deadlineIn(pq.DeadlinePinned)
 			if b, err = w.priceRelayed(sc, a, &entry, nonce, nil, gasBal, deadline); err != nil {
 				return PQCancelQuoteView{}, err
 			}
@@ -2231,6 +2250,12 @@ func (w *Wallet) PQCancel(id string, nonce uint64, maxFeeWei, password string) (
 	return SentTx{Hash: v.TxHash, Nonce: nonce, Unsure: v.TxHash == ""}, nil
 }
 
+// IntentFailedView is the state PQIntents shows a waiting nonce in whose
+// every variant failed (intentVariant.Failed): its transaction didn't
+// run, and won't go out again. Sent again, the payment is signed at its
+// nonce.
+const IntentFailedView = "failed"
+
 // PQIntentView is one nonce's payment as the frontend shows it.
 type PQIntentView struct {
 	Nonce         uint64       `json:"nonce"`
@@ -2260,7 +2285,8 @@ type PQIntentView struct {
 	// never will be, for the user to send again (unmadeCalls): an expired
 	// record's (State "expired"), unless it was being cancelled; and, once
 	// a variant that pays is final, those only the nonce's other variants
-	// carried. Any back in the queue, or paid from there by a later
+	// carried; and a failed one's (State "failed"), as they'd be listed
+	// should it expire. Any back in the queue, or paid from there by a later
 	// record, aren't listed
 	NotMade []PQCallView `json:"notMade,omitempty"`
 }
@@ -2404,9 +2430,16 @@ func (w *Wallet) PQIntents(id string) ([]PQIntentView, []PQQueuedView, error) {
 				winner = &r.Variants[j]
 			}
 		}
-		// Only what relay services refused, none of it run: nothing was sent
+		// Nothing live and none of it run: what relay services refused alone
+		// wasn't sent, and isn't shown; what failed is, as failed while the
+		// nonce waits, until it expires or what's sent next uses it
+		failedOnly := false
 		if len(live) == 0 && winner == nil {
-			continue
+			failed := failedVariants(r)
+			if len(failed) == 0 {
+				continue
+			}
+			live, failedOnly = failed, true
 		}
 		if len(live) == 0 {
 			live = []intentVariant{*winner}
@@ -2434,6 +2467,9 @@ func (w *Wallet) PQIntents(id string) ([]PQIntentView, []PQQueuedView, error) {
 		}
 		if r.State == IntentPending && haveUsed && r.Nonce < used {
 			iv.State = IntentMined
+		} else if failedOnly && r.State == IntentPending {
+			// Its payments listed as not made, to send again: signed at this nonce
+			iv.State, iv.NotMade = IntentFailedView, failedCalls(r, a.GasKey, elsewhere(r))
 		}
 		iv.Cancelling = iv.State == IntentPending && newest.Cancel
 		for _, c := range show.Calls {
@@ -2448,7 +2484,9 @@ func (w *Wallet) PQIntents(id string) ([]PQIntentView, []PQQueuedView, error) {
 		if si := variantIntent(newest); si != nil {
 			iv.MaxFeeWei = si.Intent.Reserve().String()
 		}
-		iv.NotMade = unmadeCalls(r, a.GasKey, elsewhere(r))
+		if iv.State != IntentFailedView {
+			iv.NotMade = unmadeCalls(r, a.GasKey, elsewhere(r))
+		}
 		if newest.Route == "A" && newest.Raw != nil && newest.GasKeyNonce != nil && iv.State == IntentPending {
 			tx := new(types.Transaction)
 			if si := variantIntent(newest); si != nil && tx.UnmarshalBinary(newest.Raw) == nil {
@@ -2574,7 +2612,10 @@ func (w *Wallet) trackIntents(sc *pqSendContext, a *pqAccount, entry *pq.Deploym
 			if haveDeep && slices.IndexFunc(r.Variants, func(v intentVariant) bool { return v.Deadline >= mtp }) < 0 {
 				r.State = IntentExpired
 				changed[i] = true
-				notMade[r.Nonce] = NotMadeExpired
+				// What failed was told so as it failed
+				if len(failedVariants(*r)) == 0 || len(liveVariants(*r)) > 0 {
+					notMade[r.Nonce] = NotMadeExpired
+				}
 				continue
 			}
 			newest, ok := newestLive(*r)
@@ -2624,9 +2665,13 @@ func (w *Wallet) trackIntents(sc *pqSendContext, a *pqAccount, entry *pq.Deploym
 			logging.Warn("A quantum-safe account's gas key sent a transaction the wallet didn't sign in place of a payment: payments go through relay services until it's trusted again", "index", a.Index, "nonce", d.nonce)
 		}
 		if d.lapsed {
-			// Its deadline is behind the chain: signing it again would make a
-			// payment the user expects to lapse go out anew. It expires
-			logging.Info("A quantum-safe payment whose transaction didn't run is past its deadline: not sent again", "nonce", d.nonce)
+			// Its deadline is behind the chain: it can't run, and signing it
+			// again would make a payment go out anew unasked. Set aside as
+			// failed: the user sends it again, at this same nonce, so only one
+			// of the two can ever run
+			w.failVariant(a.Address, d.nonce, d.v.Digest)
+			logging.Info("A quantum-safe payment's transaction didn't run and its deadline is past: shown as failed", "nonce", d.nonce)
+			w.tellFailed(a, d.nonce)
 			continue
 		}
 		if err := w.resendDead(sc, a, entry, d.nonce, d.v, password); err != nil {
@@ -2691,6 +2736,34 @@ func (w *Wallet) tellNotMade(a *pqAccount, applied, all []intentRecord, why map[
 		logging.Warn("A quantum-safe payment won't be made", "index", a.Index, "nonce", r.Nonce, "reason", reason)
 		w.emitBackground(BackgroundEvent{Kind: EventPaymentNotMade, Reason: reason, Account: pqID(*a), Nonce: r.Nonce, Calls: calls})
 	}
+}
+
+// tellFailed tells the app of nonce's payments that failed (NotMadeFailed),
+// once every live variant there has: what it would have paid, as it will
+// be listed should the nonce expire unused.
+func (w *Wallet) tellFailed(a *pqAccount, nonce uint64) {
+	intents, err := w.intentsOf(a.Address)
+	if err != nil {
+		return
+	}
+	i := openRecord(intents, a.Address, nonce)
+	if i < 0 || len(liveVariants(intents[i])) > 0 {
+		return
+	}
+	calls := failedCalls(intents[i], a.GasKey, sentElsewhere(a, intents)(intents[i]))
+	if len(calls) == 0 {
+		return
+	}
+	logging.Warn("A quantum-safe payment won't be made", "index", a.Index, "nonce", nonce, "reason", NotMadeFailed)
+	w.emitBackground(BackgroundEvent{Kind: EventPaymentNotMade, Reason: NotMadeFailed, Account: pqID(*a), Nonce: nonce, Calls: calls})
+}
+
+// failedCalls are the payments of a waiting record whose variants all
+// failed: listed as they will be should it expire unused (unmadeCalls),
+// under the same IDs, so one put away stays away.
+func failedCalls(r intentRecord, gasKey string, elsewhere map[string]bool) []PQCallView {
+	r.State = IntentExpired
+	return unmadeCalls(r, gasKey, elsewhere)
 }
 
 // sentElsewhere gives, for each of a's records r, the queue entries (by
@@ -2901,7 +2974,7 @@ func (w *Wallet) resendDead(sc *pqSendContext, a *pqAccount, entry *pq.Deploymen
 		return err
 	}
 	calls := userCalls(v)
-	b, err := w.build(sc, a, entry, nonce, calls, gasBal, time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned), routeA(a))
+	b, err := w.build(sc, a, entry, nonce, calls, gasBal, sc.deadlineIn(pq.DeadlinePinned), routeA(a))
 	if err != nil {
 		return err
 	}

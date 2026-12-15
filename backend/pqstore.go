@@ -251,24 +251,46 @@ type intentVariant struct {
 	// chain's Executed event still names a variant the wallet signed, and
 	// what it paid isn't paid again
 	Refused bool `json:"refused,omitempty"`
+	// Failed is set on a Route A variant whose transaction ran and
+	// reverted, or another took its gas-key nonce, with its deadline behind
+	// the chain's time: it won't go out again (failVariant). Like a refused
+	// one it's out of the payment's way, so what's sent next is signed at
+	// this nonce and only one of the two can ever run; unlike one, its
+	// payments count among those not made, and it's shown as failed
+	Failed bool `json:"failed,omitempty"`
 }
 
-// liveVariants are r's variants but those relay services refused, oldest
-// first.
+// setAside reports whether v is out of its payment's way: refused by a
+// relay service, or failed.
+func (v intentVariant) setAside() bool { return v.Refused || v.Failed }
+
+// liveVariants are r's variants but those set aside (refused by a relay
+// service, or failed), oldest first.
 func liveVariants(r intentRecord) []intentVariant {
 	out := make([]intentVariant, 0, len(r.Variants))
 	for _, v := range r.Variants {
-		if !v.Refused {
+		if !v.setAside() {
 			out = append(out, v)
 		}
 	}
 	return out
 }
 
-// newestLive is r's newest variant a relay service didn't refuse.
+// failedVariants are r's failed variants, oldest first.
+func failedVariants(r intentRecord) []intentVariant {
+	var out []intentVariant
+	for _, v := range r.Variants {
+		if v.Failed && !v.Refused {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// newestLive is r's newest variant not set aside.
 func newestLive(r intentRecord) (intentVariant, bool) {
 	for i := len(r.Variants) - 1; i >= 0; i-- {
-		if !r.Variants[i].Refused {
+		if !r.Variants[i].setAside() {
 			return r.Variants[i], true
 		}
 	}
@@ -734,6 +756,29 @@ func queueCheck(id string, ids []string, fresh string) func(*pqStoreFile) error 
 			}
 		}
 		return nil
+	}
+}
+
+// failVariant marks a Route A variant failed (intentVariant.Failed),
+// dropping its Raw: it's never sent again.
+func (w *Wallet) failVariant(account string, nonce uint64, digest util.Hash) {
+	w.pq.mu.Lock()
+	defer w.pq.mu.Unlock()
+	list, err := w.loadIntentsLocked()
+	if err != nil {
+		return
+	}
+	i := openRecord(list, account, nonce)
+	if i < 0 {
+		return
+	}
+	for j := range list[i].Variants {
+		if v := &list[i].Variants[j]; v.Digest == digest {
+			v.Failed, v.Raw = true, nil
+		}
+	}
+	if err := w.saveIntentsLocked(list); err != nil {
+		logging.Warn("Failed to note a quantum-safe payment that failed", "err", err)
 	}
 }
 

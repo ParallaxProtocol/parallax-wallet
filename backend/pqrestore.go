@@ -835,7 +835,7 @@ func (w *Wallet) PQCancelPending(id, password string) (SentTx, error) {
 	if err != nil {
 		return SentTx{}, err
 	}
-	b, err := w.build(sc, a, &entry, nonce, nil, gasBal, time.Unix(int64(sc.headAt), 0).Add(pq.DeadlinePinned), routeA(a))
+	b, err := w.build(sc, a, &entry, nonce, nil, gasBal, sc.deadlineIn(pq.DeadlinePinned), routeA(a))
 	if err != nil {
 		return SentTx{}, err
 	}

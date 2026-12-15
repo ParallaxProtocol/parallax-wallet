@@ -646,7 +646,7 @@ export type PQRemoval = {
 export type BackgroundEvent = {
   kind: "unlockToSend" | "paymentNotMade";
   account: string;
-  reason?: "expired" | "replaced";
+  reason?: "expired" | "replaced" | "failed";
   nonce?: number;
   calls?: PQCall[];
 };
@@ -771,7 +771,8 @@ export type PQCancelQuote = {
 /** One nonce's payment, as sent from a quantum-safe account. */
 export type PQIntent = {
   nonce: number;
-  state: "pending" | "mined" | "final" | "expired";
+  /** failed: its transaction didn't run and its deadline is past; sent again, the payment is signed at its nonce. */
+  state: "pending" | "mined" | "final" | "expired" | "failed";
   calls: PQCall[];
   cancel: boolean;
   cancelling: boolean;
@@ -794,8 +795,9 @@ export type PQIntent = {
   foreign: boolean;
   /**
    * Payments signed at this nonce that weren't made and never will be, for
-   * the user to send again: an expired one's (state "expired"), or, once
-   * final, those only the nonce's other versions carried.
+   * the user to send again: an expired one's (state "expired"), a failed
+   * one's (state "failed"), or, once final, those only the nonce's other
+   * versions carried.
    */
   notMade?: PQCall[];
 };
@@ -1568,10 +1570,10 @@ export const api = {
   walletDismissDamaged: () => call<void>("WalletDismissDamaged"),
   walletSummary: (address: string) => call<AddressView>("WalletSummary", address),
   walletNotices: () => call<KeptNotice[]>("WalletNotices"),
-  pqNewWords: () => call<string[]>("PQNewWords"),
-  pqAvailable: () => call<boolean>("PQAvailable"),
   /** Which of addresses are activated quantum-safe accounts, anyone's, checksummed. */
   quantumSafeAddresses: (addresses: string[]) => call<string[]>("QuantumSafeAddresses", addresses),
+  pqNewWords: () => call<string[]>("PQNewWords"),
+  pqAvailable: () => call<boolean>("PQAvailable"),
   pqCreate: (req: PQCreateRequest) => call<PQAccount>("PQCreate", req),
   pqRestore: (req: PQRestoreRequest) =>
     call<PQRestoreResult>("PQRestore", { seedId: "", words: "", passphrase: "", ...req }),

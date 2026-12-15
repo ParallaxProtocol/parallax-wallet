@@ -307,6 +307,46 @@ test("pays from a quantum-safe account, queues while one waits, and cancels", as
   expect(await balance(page, OTHER.address)).toBe(before + LAX);
 });
 
+test("shows a payment whose transaction failed past its deadline as not made, and sends it again at its nonce", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const acct = await activatedAccount(page);
+  await call(page, "WalletSelect", acct.id);
+  await page.reload();
+  // A payment whose transaction failed past its deadline (the development
+  // chain lets none lapse in a test's time: the dev seam keeps one, as the
+  // engine does, and tells the app so)
+  const nonce = await call<number>(page, "DevPQFailed", acct.id, OTHER.address, LAX.toString());
+  const bell = page.getByRole("button", { name: "Notifications" });
+  await bell.click();
+  await expect(page.getByRole("dialog", { name: "Notifications" }).getByText(/^Payment failed: 1 LAX/)).toBeVisible();
+  await bell.click();
+  // Not waiting for a block: on the card as not made, with Send again
+  await expect(page.getByText("A payment of 1 LAX wasn't made")).toBeVisible();
+  await expect(page.getByText(/ran out of time before a block took it/)).toBeVisible();
+  await expect(page.getByText("Waiting for a block")).toHaveCount(0);
+  await page.getByRole("button", { name: "Send again" }).click();
+  await expect(page.getByLabel("Amount")).toHaveValue(/^1(\.0*)?$/);
+  await page.getByRole("button", { name: "Review" }).click();
+  // Nothing waits: it goes out now, not into the queue
+  await expect(page.getByText(/already waiting for a block/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign and send" }).click();
+  await expect(page.getByRole("heading", { name: "Sent" })).toBeVisible({ timeout: 60_000 });
+  // Signed at the failed one's nonce, so only one of the two can ever run
+  const { intents } = await call<{ intents: { nonce: number; state: string; txHash?: string }[] }>(
+    page,
+    "PQIntents",
+    acct.id,
+  );
+  const at = intents.filter((i) => i.nonce === nonce);
+  expect(at).toHaveLength(1);
+  expect(at[0].state).not.toBe("failed");
+  expect(at[0].txHash).toMatch(/^0x[0-9a-fA-F]{64}$/);
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("A payment of 1 LAX wasn't made")).toHaveCount(0);
+});
+
 test("shows a payment that wasn't made by its own record, tells of it, and puts it away once it's sent again", async ({
   page,
 }) => {

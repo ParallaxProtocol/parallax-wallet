@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
@@ -57,6 +58,22 @@ func (w *Wallet) DevPQCutOffNext() error {
 // payments, which the development chain doesn't let expire in a test's
 // time. It returns the nonce. Development builds only.
 func (w *Wallet) DevPQNotMade(id, to, valueWei string) (uint64, error) {
+	return w.devNotMade(id, to, valueWei, false)
+}
+
+// DevPQFailed keeps, for activated account id, a payment of valueWei to
+// to whose transaction failed past its deadline, at the account's next
+// nonce (intentVariant.Failed), and tells the app so as the engine does:
+// the account's Overview lists it as failed, with Send again, which signs
+// at its nonce. For the tests of failed payments, which the development
+// chain doesn't let lapse in a test's time. It returns the nonce.
+// Development builds only.
+func (w *Wallet) DevPQFailed(id, to, valueWei string) (uint64, error) {
+	return w.devNotMade(id, to, valueWei, true)
+}
+
+// devNotMade is DevPQNotMade, or with failed DevPQFailed.
+func (w *Wallet) devNotMade(id, to, valueWei string, failed bool) (uint64, error) {
 	if !DevBuild() {
 		return 0, errDevOnly
 	}
@@ -89,21 +106,33 @@ func (w *Wallet) DevPQNotMade(id, to, valueWei string) (uint64, error) {
 	account := a.Address
 	list, err := w.loadIntentsLocked()
 	if err == nil {
-		list = append(list, intentRecord{
+		r := intentRecord{
 			Account: account, Nonce: nonce, State: IntentExpired,
 			Variants: []intentVariant{{
 				Digest: digest, Route: "A", Signed: time.Now().Unix(),
 				Calls: []intentCall{{Target: util.HexToAddress(to).Hex(), Value: value.String()}},
 			}},
-		})
+		}
+		if failed {
+			// Waiting at its nonce, failed, its deadline ahead of the
+			// development chain's time so the engine doesn't expire it
+			v := &r.Variants[0]
+			r.State, v.Failed, v.TxHash = IntentPending, true, digest.Hex()
+			v.Deadline = uint64(time.Now().Add(pq.DeadlinePinned).Unix())
+		}
+		list = append(list, r)
 		err = w.saveIntentsLocked(list)
 	}
 	w.pq.mu.Unlock()
 	if err != nil {
 		return 0, err
 	}
+	reason := NotMadeExpired
+	if failed {
+		reason = NotMadeFailed
+	}
 	w.emitBackground(BackgroundEvent{
-		Kind: EventPaymentNotMade, Reason: NotMadeExpired, Account: id, Nonce: nonce,
+		Kind: EventPaymentNotMade, Reason: reason, Account: id, Nonce: nonce,
 		Calls: []PQCallView{{To: util.HexToAddress(to).Hex(), ValueWei: value.String()}},
 	})
 	return nonce, nil

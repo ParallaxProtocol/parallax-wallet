@@ -283,6 +283,8 @@ const de: LocaleDict = {
   "pq.fund.heldDesc":
     "Eine Überweisung an die Gebührenreserve dieses Kontos wartet im Node dieses Computers, hinter einer verschwundenen Transaktion des zahlenden Kontos. Die Reserve kann wieder aufgefüllt werden, sobald sie durchgegangen oder verworfen ist (spätestens beim Neustart der App).",
   "pq.quote.loading": "Gebühr wird berechnet…",
+  "pq.notMade.failed":
+    "Die Transaktion an {to} lief ab, bevor ein Block sie aufnahm, daher wurde nichts gesendet. Senden Sie sie erneut, wenn sie noch fällig ist.",
   "pq.notMade.expired":
     "Sie ist abgelaufen, bevor sie an {to} hinausging. Senden Sie sie erneut, wenn sie noch fällig ist.",
   "pq.notMade.replaced":
@@ -308,6 +310,8 @@ const de: LocaleDict = {
   "notify.pq.expired": "Zahlung nicht ausgeführt: {amount}",
   "notify.pq.expired.body":
     "Die Zahlung von {account} an {to} ist abgelaufen, bevor sie hinausging. Senden Sie sie erneut, wenn sie noch fällig ist.",
+  "notify.pq.notMade.failed.body":
+    "Die Zahlung von {account} an {to} lief ab, bevor ein Block sie aufnahm, daher wurde nichts gesendet. Senden Sie sie erneut, wenn sie noch fällig ist.",
   "notify.pq.notMade.replaced.body":
     "Eine andere Version der Zahlung von {account} ging ohne die an {to} hinaus. Senden Sie sie erneut, wenn sie noch fällig ist.",
   "pq.relays.onionNoTor":

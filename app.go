@@ -1196,6 +1196,17 @@ func (a *App) DevPQNotMade(id, to, valueWei string) (uint64, error) {
 	return w.DevPQNotMade(id, to, valueWei)
 }
 
+// DevPQFailed keeps a payment of account id's whose transaction failed
+// past its deadline, and tells the app so, for the tests of failed
+// payments. It returns its nonce. Development builds only.
+func (a *App) DevPQFailed(id, to, valueWei string) (uint64, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return 0, err
+	}
+	return w.DevPQFailed(id, to, valueWei)
+}
+
 // DevGoroutines is every goroutine's stack, for the end-to-end tests to
 // keep with a failure that may be a hang: a build made for the development
 // features only (backend.DevBuild), a release's refusing it. Each says its

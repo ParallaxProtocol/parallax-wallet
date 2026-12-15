@@ -243,6 +243,7 @@ const zhSG: LocaleDict = {
   "pq.fund.heldDesc":
     "一笔转入此账户手续费储备的转账正在这台电脑的节点中等待，排在付款账户一笔已消失的交易之后。这笔转账通过或被丢弃后（最迟在应用重启时），即可再次为储备注资。",
   "pq.quote.loading": "正在计算手续费…",
+  "pq.notMade.failed": "发往 {to} 的交易在被打包进区块前已超时，因此没有发送任何款项。如仍需支付，请重新发送。",
   "pq.notMade.expired": "付给 {to} 的付款在发出前已过期。如果仍需支付，请重新发送。",
   "pq.notMade.replaced": "这笔付款的另一个版本已发出，但不包括付给 {to} 的付款。如果仍需支付，请重新发送。",
   "pq.drain.relayed":
@@ -264,6 +265,8 @@ const zhSG: LocaleDict = {
   "pq.sent.unsureDesc": "目前尚未得到确认。它显示为等待区块，钱包会持续跟进：请勿重复发送。",
   "notify.pq.expired": "付款未完成：{amount}",
   "notify.pq.expired.body": "{account} 付给 {to} 的付款在发出前已过期。如果仍需支付，请重新发送。",
+  "notify.pq.notMade.failed.body":
+    "从 {account} 发往 {to} 的付款在被打包进区块前已超时，因此没有发送任何款项。如仍需支付，请重新发送。",
   "notify.pq.notMade.replaced.body":
     "{account} 的这笔付款以另一个版本发出，其中不含付给 {to} 的款项。如果仍需支付，请重新发送。",
   "pq.relays.onionNoTor": "Tor 关闭时会跳过 onion 中继服务。如需使用，请在“设置 › 隐私”中开启“使用 Tor”。",

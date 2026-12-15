@@ -281,6 +281,8 @@ const fr: LocaleDict = {
   "pq.fund.heldDesc":
     "Un transfert vers la réserve de frais de ce compte attend dans le nœud de cet ordinateur, derrière une transaction disparue du compte payeur. La réserve pourra être alimentée de nouveau une fois ce transfert passé ou abandonné (au plus tard au redémarrage de l'app).",
   "pq.quote.loading": "Calcul des frais…",
+  "pq.notMade.failed":
+    "Sa transaction vers {to} a expiré avant qu'un bloc ne l'inclue : rien n'a été envoyé. Renvoyez-le s'il est toujours dû.",
   "pq.notMade.expired": "Il a expiré avant de partir vers {to}. Renvoyez-le s'il est toujours dû.",
   "pq.notMade.replaced":
     "Une autre version de ce paiement est partie sans celui vers {to}. Renvoyez-le s'il est toujours dû.",
@@ -305,6 +307,8 @@ const fr: LocaleDict = {
   "notify.pq.expired": "Paiement non effectué : {amount}",
   "notify.pq.expired.body":
     "Le paiement de {account} vers {to} a expiré avant de partir. Renvoyez-le s'il est toujours dû.",
+  "notify.pq.notMade.failed.body":
+    "Le paiement de {account} vers {to} a expiré avant qu'un bloc ne l'inclue : rien n'a été envoyé. Renvoyez-le s'il est toujours dû.",
   "notify.pq.notMade.replaced.body":
     "Une autre version du paiement de {account} est partie sans celui vers {to}. Renvoyez-le s'il est toujours dû.",
   "pq.relays.onionNoTor":

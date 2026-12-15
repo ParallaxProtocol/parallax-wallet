@@ -537,6 +537,123 @@ func TestPQExpiry(t *testing.T) {
 	}
 }
 
+// TestPQDeadlineFromTheLaterClock: a payment's deadline is d from now,
+// by the computer's clock or the head's time, whichever is later: after a
+// chain idle for longer than d, the head's time alone would put it in the
+// past, and its transaction would revert as it ran.
+func TestPQDeadlineFromTheLaterClock(t *testing.T) {
+	defer func(c func() time.Time) { pqClock = c }(pqClock)
+	sc := &pqSendContext{headAt: 1_000_000}
+	now := time.Unix(1_000_000+2*86400, 0)
+	pqClock = func() time.Time { return now }
+	if got := sc.deadlineIn(pq.DeadlinePinned); !got.Equal(now.Add(pq.DeadlinePinned)) {
+		t.Fatalf("an idle chain's deadline %v, want from now %v", got, now.Add(pq.DeadlinePinned))
+	}
+	pqClock = func() time.Time { return time.Unix(1_000_000-600, 0) }
+	if got := sc.deadlineIn(pq.DeadlinePinned); !got.Equal(time.Unix(1_000_000, 0).Add(pq.DeadlinePinned)) {
+		t.Fatalf("a clock behind the head: %v", got)
+	}
+}
+
+// TestPQFailedSentAgainAtItsNonce: a payment whose transaction ran past its
+// deadline and reverted is shown as failed, not as waiting, and isn't sent
+// again by itself; sent again by the user, it's signed at the same nonce,
+// so only one of the two can ever run, and once it's final nothing is
+// shown as not made.
+func TestPQFailedSentAgainAtItsNonce(t *testing.T) {
+	w, n, v, _ := deployedPQ(t)
+	events := notMadeEvents(w)
+	sent := failedPayment(t, w, n, v.ID)
+	in, _ := intentsOf(t, w, v.ID)
+	if len(in) != 1 || in[0].State != IntentFailedView || in[0].Nonce != sent.Nonce || len(in[0].Calls) != 1 ||
+		in[0].Calls[0].To != bob.Hex() || in[0].TxHash == "" || in[0].CanSpeedUp ||
+		len(in[0].NotMade) != 1 || in[0].NotMade[0].ID == "" {
+		t.Fatalf("not shown as failed: %+v", in)
+	}
+	if told := events(); len(told) != 1 || told[0].Reason != NotMadeFailed || told[0].Nonce != sent.Nonce ||
+		len(told[0].Calls) != 1 || told[0].Calls[0].ID != in[0].NotMade[0].ID {
+		t.Fatalf("told %+v", told)
+	}
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if len(poolTxs(n)) != 0 {
+		t.Fatal("a failed payment was sent again by itself")
+	}
+	if q, err := w.PQQuote(v.ID, bob.Hex(), lax(1, 10).String()); err != nil || q.Queued || q.Blocked || q.RefusedMayRun {
+		t.Fatalf("a failed payment holds the next back: %+v, %v", q, err)
+	}
+	again, err := w.PQSend(v.ID, bob.Hex(), lax(1, 10).String(), "", testPassword)
+	if err != nil || again.Queued || again.Nonce != sent.Nonce {
+		t.Fatalf("sent again: %+v, %v (failed at nonce %d)", again, err, sent.Nonce)
+	}
+	if in, _ := intentsOf(t, w, v.ID); len(in) != 1 || in[0].State != IntentPending || in[0].TxHash != again.Hash {
+		t.Fatalf("sent again, shown: %+v", in)
+	}
+	minePool(t, n)
+	n.MineEmpty(11)
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	in, _ = intentsOf(t, w, v.ID)
+	if len(in) != 1 || in[0].State != IntentFinal || !in[0].Success || len(in[0].NotMade) != 0 {
+		t.Fatalf("once final: %+v", in)
+	}
+	if balanceOf(t, n, bob.Hex()).Cmp(lax(1, 10)) != 0 {
+		t.Fatal("bob wasn't paid exactly once")
+	}
+}
+
+// failedPayment sends 0.1 LAX to bob from the account, then mines a block
+// past its deadline and its transaction, which reverts, and lets the
+// engine see it.
+func failedPayment(t *testing.T, w *Wallet, n *berlintest.Node, id string) PQSendResult {
+	t.Helper()
+	sent, err := w.PQSend(id, bob.Hex(), lax(1, 10).String(), "", testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := n.Head().Time() + uint64(pq.DeadlinePinned.Seconds())
+	if _, _, err := n.Build(berlintest.Block{Time: deadline + 600}); err != nil {
+		t.Fatal(err)
+	}
+	if rs := minePool(t, n); len(rs) != 1 || rs[0].Status != types.ReceiptStatusFailed {
+		t.Fatal("its transaction didn't revert")
+	}
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	return sent
+}
+
+// TestPQFailedExpires: a failed payment not sent again expires as any
+// unused nonce does, listed as not made under the same name it was listed
+// by as failed, and isn't told of a second time.
+func TestPQFailedExpires(t *testing.T) {
+	w, n, v, _ := deployedPQ(t)
+	events := notMadeEvents(w)
+	failedPayment(t, w, n, v.ID)
+	in, _ := intentsOf(t, w, v.ID)
+	if len(in) != 1 || len(in[0].NotMade) != 1 {
+		t.Fatalf("failed: %+v", in)
+	}
+	id := in[0].NotMade[0].ID
+	if told := events(); len(told) != 1 {
+		t.Fatalf("told %+v", told)
+	}
+	n.MineEmpty(18)
+	if err := w.PQRefresh(testPassword); err != nil {
+		t.Fatal(err)
+	}
+	in, _ = intentsOf(t, w, v.ID)
+	if len(in) != 1 || in[0].State != IntentExpired || len(in[0].NotMade) != 1 || in[0].NotMade[0].ID != id {
+		t.Fatalf("expired: %+v (failed listed %s)", in, id)
+	}
+	if told := events(); len(told) != 0 {
+		t.Fatalf("told again: %+v", told)
+	}
+}
+
 // TestPQSendAfterExpiry: an expired payment's nonce was never used, so
 // the next payment is signed at it, in a record of its own beside the
 // expired one, which stays as it ended; the new one is followed, sped up,

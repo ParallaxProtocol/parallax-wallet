@@ -160,7 +160,8 @@ function FeeReserveNote({ pq }: { pq: PQAccount }) {
 /**
  * NotMadeRows are the card's rows for payments signed here that weren't
  * made and never will be (PQ-ACCOUNT-SPEC.md §8.7): one an intent not
- * signed here took the place of, in a block; one that expired before it
+ * signed here took the place of, in a block; one whose transaction failed
+ * past its deadline (sent again, at its nonce); one that expired before it
  * went out; and one that another version of the payment at its nonce,
  * the one that went, didn't carry. The wallet doesn't send them again on
  * its own. Each says so, to whom and how much, with Send again
@@ -221,9 +222,11 @@ function NotMadeRows({ account }: { account: WalletAccount }) {
             desc={
               p.foreign
                 ? t("pq.foreign.desc", { to })
-                : p.state === "expired"
-                  ? t("pq.notMade.expired", { to })
-                  : t("pq.notMade.replaced", { to })
+                : p.state === "failed"
+                  ? t("pq.notMade.failed", { to })
+                  : p.state === "expired"
+                    ? t("pq.notMade.expired", { to })
+                    : t("pq.notMade.replaced", { to })
             }
             action={
               <span className="flex shrink-0 flex-wrap justify-end gap-2">

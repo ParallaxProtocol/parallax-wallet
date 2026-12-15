@@ -245,6 +245,7 @@ const zhTW: LocaleDict = {
   "pq.fund.heldDesc":
     "一筆轉入此帳戶手續費儲備的轉帳正在這台電腦的節點中等待，排在付款帳戶一筆已消失的交易之後。這筆轉帳通過或被捨棄後（最遲在應用程式重新啟動時），即可再次為儲備注資。",
   "pq.quote.loading": "正在計算手續費…",
+  "pq.notMade.failed": "傳送至 {to} 的交易在被納入區塊前已逾時，因此沒有傳送任何款項。如仍需支付，請重新傳送。",
   "pq.notMade.expired": "付給 {to} 的付款在送出前已過期。如果仍需支付，請重新傳送。",
   "pq.notMade.replaced": "這筆付款的另一個版本已送出，但不包括付給 {to} 的付款。如果仍需支付，請重新傳送。",
   "pq.drain.relayed":
@@ -266,6 +267,8 @@ const zhTW: LocaleDict = {
   "pq.sent.unsureDesc": "目前尚未獲得確認。它顯示為等待區塊，錢包會持續追蹤：請勿重複傳送。",
   "notify.pq.expired": "付款未完成：{amount}",
   "notify.pq.expired.body": "{account} 付給 {to} 的付款在送出前已過期。如果仍需支付，請重新傳送。",
+  "notify.pq.notMade.failed.body":
+    "從 {account} 傳送至 {to} 的付款在被納入區塊前已逾時，因此沒有傳送任何款項。如仍需支付，請重新傳送。",
   "notify.pq.notMade.replaced.body":
     "{account} 的這筆付款以另一個版本送出，其中不含付給 {to} 的款項。如果仍需支付，請重新傳送。",
   "pq.relays.onionNoTor": "Tor 關閉時會略過 onion 中繼服務。如需使用，請在「設定 › 隱私權」中開啟「使用 Tor」。",

@@ -291,6 +291,8 @@ export const en = {
   "pq.fund.heldDesc":
     "A transfer to this account's fee reserve waits in this computer's node, behind a transaction of the paying account's that's gone. The reserve can be funded again once it has gone through or is gone (at the latest when the app restarts).",
   "pq.quote.loading": "Working out the fee…",
+  "pq.notMade.failed":
+    "Its transaction to {to} ran out of time before a block took it, so nothing was sent. Send it again if it's still due.",
   "pq.notMade.expired": "It expired before it went out to {to}. Send it again if it's still due.",
   "pq.notMade.replaced":
     "Another version of this payment went out without the one to {to}. Send it again if it's still due.",
@@ -315,6 +317,8 @@ export const en = {
   "notify.pq.expired": "Payment not made: {amount}",
   "notify.pq.expired.body":
     "The payment from {account} to {to} expired before it went out. Send it again if it's still due.",
+  "notify.pq.notMade.failed.body":
+    "The payment from {account} to {to} ran out of time before a block took it, so nothing was sent. Send it again if it's still due.",
   "notify.pq.notMade.replaced.body":
     "Another version of the payment from {account} went out without the one to {to}. Send it again if it's still due.",
   "pq.relays.onionNoTor":

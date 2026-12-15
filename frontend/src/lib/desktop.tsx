@@ -143,8 +143,14 @@ export function DesktopBehaviors({
           let to = ownTo ? accountLabel(ownTo, mine, t) : (contactName.current(first)?.name ?? shortHex(first, 8, 6));
           if (calls.length > 1) to += ` ${t("pq.activity.andMore", { n: formatInt(calls.length - 1) })}`;
           const account = own ? accountLabel(own, mine, t) : t("pq.badge");
-          const bodyKey = e.reason === "replaced" ? "notify.pq.notMade.replaced.body" : "notify.pq.expired.body";
-          const [title, body] = [t("notify.pq.expired", { amount }), t(bodyKey, { account, to })];
+          const bodyKey =
+            e.reason === "replaced"
+              ? "notify.pq.notMade.replaced.body"
+              : e.reason === "failed"
+                ? "notify.pq.notMade.failed.body"
+                : "notify.pq.expired.body";
+          const titleKey = e.reason === "failed" ? "notify.pq.failed" : "notify.pq.expired";
+          const [title, body] = [t(titleKey, { amount }), t(bodyKey, { account, to })];
           // To the account's Overview, where it's listed with Send again
           const link = own ? `/?${new URLSearchParams({ account: own.id })}` : "/";
           push("failed", title, body, link);

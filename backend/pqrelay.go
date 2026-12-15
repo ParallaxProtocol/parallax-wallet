@@ -246,7 +246,7 @@ func (w *Wallet) sendRelayed(sc *pqSendContext, a *pqAccount, entry *pq.Deployme
 		return nil, err
 	}
 	total := callsTotal(calls)
-	deadline := time.Unix(int64(sc.headAt), 0)
+	deadline := sc.deadlineIn(0)
 	// What a relayer is asked to quote for: the intent's gas as one would
 	// submit it, paid to an address other than the submitter
 	probe, err := w.build(sc, a, entry, nonce, calls, gasBal, deadline.Add(pq.DeadlinePinned),
@@ -367,7 +367,7 @@ func (w *Wallet) sendOpen(sc *pqSendContext, a *pqAccount, entry *pq.Deployment,
 	if len(due) == 0 {
 		return nil, ErrPQNoRelayer
 	}
-	deadline := time.Unix(int64(sc.headAt), 0).Add(pq.OpenDeadline(len(urls)))
+	deadline := sc.deadlineIn(pq.OpenDeadline(len(urls)))
 	open := route{payee: pq.PayeeOrigin}
 	probe, err := w.build(sc, a, entry, nonce, calls, gasBal, deadline, open)
 	if err != nil {

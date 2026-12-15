@@ -279,6 +279,8 @@ const es: LocaleDict = {
   "pq.fund.heldDesc":
     "Una transferencia a la reserva para comisiones de esta cuenta espera en el nodo de esta computadora, detrás de una transacción de la cuenta que paga que desapareció. La reserva podrá cargarse de nuevo cuando esa transferencia pase o se descarte (a más tardar cuando la app se reinicie).",
   "pq.quote.loading": "Calculando la comisión…",
+  "pq.notMade.failed":
+    "Su transacción a {to} se quedó sin tiempo antes de que un bloque la incluyera, así que no se envió nada. Envíalo de nuevo si aún corresponde.",
   "pq.notMade.expired": "Venció antes de salir hacia {to}. Envíalo de nuevo si aún corresponde.",
   "pq.notMade.replaced": "Otra versión de este pago salió sin el pago a {to}. Envíalo de nuevo si aún corresponde.",
   "pq.drain.relayed":
@@ -301,6 +303,8 @@ const es: LocaleDict = {
     "Nada lo confirmó todavía. Aparece como esperando su bloque y la billetera le da seguimiento: no lo vuelvas a enviar.",
   "notify.pq.expired": "Pago no realizado: {amount}",
   "notify.pq.expired.body": "El pago de {account} a {to} venció antes de salir. Envíalo de nuevo si aún corresponde.",
+  "notify.pq.notMade.failed.body":
+    "El pago de {account} a {to} se quedó sin tiempo antes de que un bloque lo incluyera, así que no se envió nada. Envíalo de nuevo si aún corresponde.",
   "notify.pq.notMade.replaced.body":
     "Otra versión del pago de {account} salió sin el pago a {to}. Envíalo de nuevo si aún corresponde.",
   "pq.relays.onionNoTor":

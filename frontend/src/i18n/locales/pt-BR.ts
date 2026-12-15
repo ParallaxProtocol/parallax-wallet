@@ -277,6 +277,8 @@ const ptBR: LocaleDict = {
   "pq.fund.heldDesc":
     "Uma transferência para a reserva de taxas desta conta espera no nó deste computador, atrás de uma transação da conta pagadora que sumiu. A reserva poderá ser abastecida de novo quando essa transferência passar ou for descartada (no mais tardar quando o app reiniciar).",
   "pq.quote.loading": "Calculando a taxa…",
+  "pq.notMade.failed":
+    "A transação para {to} ficou sem tempo antes de um bloco incluí-la, então nada foi enviado. Envie de novo se ainda for devido.",
   "pq.notMade.expired": "Ele expirou antes de sair para {to}. Envie de novo se ainda for devido.",
   "pq.notMade.replaced":
     "Outra versão deste pagamento saiu sem o pagamento para {to}. Envie de novo se ainda for devido.",
@@ -301,6 +303,8 @@ const ptBR: LocaleDict = {
   "notify.pq.expired": "Pagamento não realizado: {amount}",
   "notify.pq.expired.body":
     "O pagamento de {account} para {to} expirou antes de sair. Envie de novo se ainda for devido.",
+  "notify.pq.notMade.failed.body":
+    "O pagamento de {account} para {to} ficou sem tempo antes de um bloco incluí-lo, então nada foi enviado. Envie de novo se ainda for devido.",
   "notify.pq.notMade.replaced.body":
     "Outra versão do pagamento de {account} saiu sem o pagamento para {to}. Envie de novo se ainda for devido.",
   "pq.relays.onionNoTor":
