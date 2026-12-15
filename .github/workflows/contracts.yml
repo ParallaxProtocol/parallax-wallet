@@ -50,12 +50,16 @@ jobs:
       - name: Format
         run: forge fmt --check
 
-      - name: Tests, opcode gate, worst-case verifier copy, pinned artifacts
+      - name: Tests, opcode gate, verifier test copies, pinned artifacts
         run: make test-ci
 
       - name: Reproducible build
         run: |
+          v=out/SlhDsaSha2_128sVerifier.yul/SlhDsaSha2_128sVerifier.json
           forge inspect PQAccount deployedBytecode > /tmp/a1
+          jq -r .deployedBytecode.object "$v" > /tmp/v1
           forge clean && forge build
           forge inspect PQAccount deployedBytecode > /tmp/a2
+          jq -r .deployedBytecode.object "$v" > /tmp/v2
           cmp /tmp/a1 /tmp/a2
+          cmp /tmp/v1 /tmp/v2

@@ -5,7 +5,6 @@ import {Base} from "./utils/Base.sol";
 import {PQAccount} from "../src/PQAccount.sol";
 import {PQAccountFactory} from "../src/PQAccountFactory.sol";
 import {DryRunHarness} from "../src/DryRunHarness.sol";
-import {SlhDsaSha2_128sVerifier} from "../src/SlhDsaSha2_128sVerifier.sol";
 import {Recorder} from "./utils/Mocks.sol";
 
 /// The account with the real SLH-DSA verifier and real signatures (circl,

@@ -18,7 +18,7 @@ contract DeployTest is Test {
         assertEq(vm.parseJsonBytes32(json, ".factoryCodeHash"), factory.codehash);
         assertEq(vm.parseJsonAddress(json, ".verifier"), verifier);
         assertEq(vm.parseJsonBytes32(json, ".verifierCodeHash"), verifier.codehash);
-        assertEq(vm.parseJsonUint(json, ".verifyGasBound"), 1_570_000);
+        assertEq(vm.parseJsonUint(json, ".verifyGasBound"), 1_030_000);
 
         bytes memory pk = abi.encodePacked(keccak256("k"));
         address signer = makeAddr("signer");

@@ -3,19 +3,32 @@ pragma solidity 0.8.30;
 
 import {Base} from "./utils/Base.sol";
 import {VmSafe} from "forge-std/Vm.sol";
-import {SlhDsaSha2} from "../src/vendor/everleaf/SlhDsaSha2.sol";
+import {SlhDsaSha2} from "./vendor/everleaf/SlhDsaSha2.sol";
+import {VerifierCode} from "../script/VerifierCode.sol";
 
 /// slh_verify_internal (FIPS 205 Algorithm 20) over any M', SLH-DSA-SHA2-128s.
-/// The deployed verifier fixes M' to the account's context and a 32-byte
-/// digest, so NIST's vectors can only reach the code under it through this.
-/// Any implementation of that code (the vendored library now, an optimised
-/// one later) exposes it here and runs the same vectors.
+/// verify fixes M' to the account's context and a 32-byte digest, so NIST's
+/// vectors reach the verification only through this, which the verifier
+/// exposes (ISlhDsaSha2_128sVerifier) and the reference below does too.
 interface ISlhDsaInternal {
     function verifyInternal(bytes32 pk, bytes calldata mPrime, bytes calldata sig) external view returns (bool);
 }
 
-/// The vendored Everleaf library, the code under SlhDsaSha2_128sVerifier.
-contract EverleafInternal is ISlhDsaInternal {
+/// The reference: Everleaf's pq-verifiers library (test/vendor/everleaf,
+/// MIT, ACVP-tested by its authors), behind the verifier's interface as the
+/// wallet's first verifier had it. The optimised verifier must answer as it
+/// does.
+contract EverleafVerifier is ISlhDsaInternal {
+    bytes internal constant CONTEXT = "parallax-pq-account/v1";
+
+    function verify(bytes calldata key, bytes32 hash, bytes calldata signature) external view returns (bytes4) {
+        if (key.length != 32 || signature.length != 7856) return 0xffffffff;
+        bytes memory mPrime = abi.encodePacked(uint8(0), uint8(CONTEXT.length), CONTEXT, hash);
+        return SlhDsaSha2.verifyInternal(SlhDsaSha2.sha2_128s(), bytes32(key), mPrime, signature)
+            ? bytes4(0x024ad318)
+            : bytes4(0xffffffff);
+    }
+
     function verifyInternal(bytes32 pk, bytes calldata mPrime, bytes calldata sig) external view returns (bool) {
         return SlhDsaSha2.verifyInternal(SlhDsaSha2.sha2_128s(), pk, mPrime, sig);
     }
@@ -32,19 +45,14 @@ contract VerifierTest is Base {
         assertEq(slh.keyLength(), 32);
     }
 
-    /// The verifier's build is pinned. SlhDsaSha2's _hypertree reads PK.seed
-    /// and the digest that _indices and _fors left above the free-memory
-    /// pointer, across assembly blocks marked memory-safe. The compiler is free
-    /// to reuse that memory in between, and this build (solc 0.8.30, via-IR,
-    /// 200 runs, Berlin) happens not to. Another compiler or setting may, and
-    /// then every signature would be refused and funds locked. A build whose
-    /// hash differs must not ship until those blocks are rewritten to pass the
-    /// seed and digest explicitly (or reviewed again) and the ACVP vectors run
-    /// on it; then update this hash and the wallet's pinned artifacts together.
+    /// The verifier's build is pinned: the wallet embeds this exact code and
+    /// its gas bound was measured on it. A change must come with the wallet's
+    /// pinned artifacts (make check-artifacts), a new worst case (make
+    /// test-copies) and this hash, together.
     function test_BuildPinned() public view {
         assertEq(
             keccak256(address(slh).code),
-            0x4d8ec36c55c92451966e13ed3fccdb92a56b378d4ad72ef1c457dcbd8dce5def,
+            0x4b2fec22ea5adbce77dd9e8abbcf34567ddf2372bef889106e0914f7a2f5db2a,
             "the verifier's bytecode changed"
         );
     }
@@ -58,7 +66,11 @@ contract VerifierTest is Base {
     /// vector's M' is built here as Algorithm 24 does (0x00 || |ctx| || ctx || M);
     /// an internal one's message is M' itself.
     function test_ACVP() public {
-        _runACVP(new EverleafInternal());
+        _runACVP(ISlhDsaInternal(address(slh)));
+    }
+
+    function test_ACVP_Reference() public {
+        _runACVP(new EverleafVerifier());
     }
 
     function _runACVP(ISlhDsaInternal impl) internal {
@@ -135,6 +147,64 @@ contract VerifierTest is Base {
             bytes memory bad = bytes.concat(sig);
             bad[offs[i]] = bad[offs[i]] ^ 0x01;
             assertEq(slh.verify(pk, d, bad), INVALID, string.concat("flip at ", vm.toString(offs[i])));
+        }
+    }
+
+    /// verify decodes strictly: an argument not wholly inside the calldata is
+    /// refused, never read past the calldata's end (where the EVM reads
+    /// zeros), and never reverts. The key (seed 0x07..07 00000054) was chosen
+    /// so the signature's last byte is 0: cut that byte off and a lax decoder
+    /// would read it back as 0 and accept.
+    function test_MalformedEncoding() public {
+        bytes memory s =
+            hex"070707070707070707070707070707070707070707070707070707070707070707070707070707070707070700000054";
+        bytes memory pk = slhPk(s);
+        bytes32 d = 0x5b4fa3a2fd2ca866c950066dae81154ab850feb39808b722e91caea3d425ac3f;
+        bytes memory sig = slhSign(s, d);
+        assertEq(uint8(sig[7855]), 0, "the signature's last byte");
+        bytes memory data = abi.encodeCall(slh.verify, (pk, d, sig));
+        // selector, key offset, hash, signature offset, key length and data,
+        // signature length, 7,856 bytes and 16 of padding.
+        assertEq(data.length, 4 + 32 * 3 + 64 + 32 + 7856 + 16);
+        assertEq(_answer(address(slh), data), MAGIC, "well formed");
+        assertEq(_answer(address(slh), _cut(data, 16)), MAGIC, "without the padding");
+        assertEq(_answer(address(slh), _cut(data, 17)), INVALID, "signature cut short by its zero byte");
+        assertEq(_answer(address(slh), _cut(data, 7856 + 16)), INVALID, "no signature data");
+        bytes memory bad = bytes.concat(data);
+        _word(bad, 4 + 64, data.length); // signature offset past the end
+        assertEq(_answer(address(slh), bad), INVALID, "signature offset past the end");
+        bad = bytes.concat(data);
+        _word(bad, 4 + 64, type(uint256).max - 31); // offset that wraps around
+        assertEq(_answer(address(slh), bad), INVALID, "signature offset wrapping");
+        bad = bytes.concat(data);
+        _word(bad, 4, type(uint256).max); // key offset
+        assertEq(_answer(address(slh), bad), INVALID, "key offset 2^256 - 1");
+        bad = bytes.concat(data);
+        _word(bad, 4 + 32 * 3 + 64, type(uint256).max); // signature length
+        assertEq(_answer(address(slh), bad), INVALID, "signature length 2^256 - 1");
+        assertEq(_answer(address(slh), abi.encodePacked(slh.verify.selector)), INVALID, "selector alone");
+        // verifyInternal decodes the same way.
+        bytes memory mPrime = abi.encodePacked(uint8(0), uint8(22), "parallax-pq-account/v1", d);
+        bytes memory idata = abi.encodeCall(slh.verifyInternal, (bytes32(pk), mPrime, sig));
+        (bool ok, bytes memory ret) = address(slh).staticcall(idata);
+        assertTrue(ok && abi.decode(ret, (bool)), "verifyInternal, well formed");
+        (ok, ret) = address(slh).staticcall(_cut(idata, 17));
+        assertTrue(ok && !abi.decode(ret, (bool)), "verifyInternal, signature cut short");
+        // Anything else reverts: an unknown selector, or value sent.
+        (ok,) = address(slh).staticcall(abi.encodeWithSignature("verify(bytes32,bytes)", d, sig));
+        assertFalse(ok, "unknown selector");
+        vm.deal(address(this), 1);
+        (ok,) = address(slh).call{value: 1}(data);
+        assertFalse(ok, "value sent");
+    }
+
+    function _cut(bytes memory b, uint256 n) internal pure returns (bytes memory) {
+        return _trunc(b, b.length - n);
+    }
+
+    function _word(bytes memory b, uint256 at, uint256 v) internal pure {
+        assembly ("memory-safe") {
+            mstore(add(add(b, 0x20), at), v)
         }
     }
 
@@ -259,9 +329,10 @@ contract VerifierTest is Base {
         assertEq(slh.verify(pk, d, sig), MAGIC, "signature restored");
     }
 
-    /// Each of the key's 256 bits. A flip in PK.root leaves every hash the
-    /// signature computes unchanged, so only a full comparison with the
-    /// root refuses it.
+    /// Each of the key's 256 bits. PK.root is hashed into H_msg as well as
+    /// compared with the computed root, so a flip changes the whole
+    /// computation: this can't show the comparison covers every bit, which
+    /// test_RootComparedInFull does.
     function test_EveryKeyBit() public {
         bytes memory pk = slhPk(seed);
         bytes32 d = keccak256("every key bit");
@@ -410,6 +481,33 @@ contract VerifierTest is Base {
         assertEq(bytes16(bytes32(sig)), _prfMsg(seed, optRand, d), "R isn't PRF_msg(SK.prf, opt_rand, M')");
     }
 
+    /// The computed root is compared with all 128 bits of PK.root: on the
+    /// verifier's copy that XORs the last calldata word into the computed
+    /// root before comparing (script/gen-test-copies.sh), a valid signature
+    /// passes with nothing XORed and fails with any one bit.
+    function test_RootComparedInFull() public {
+        address copy =
+            VerifierCode.deployCreation(vm.parseJsonBytes(vm.readFile("test/utils/VerifierCopies.json"), ".rootDelta"));
+        bytes memory pk = slhPk(seed);
+        bytes32 d = keccak256("root");
+        bytes memory data = abi.encodeCall(slh.verify, (pk, d, slhSign(seed, d)));
+        assertEq(_answer(copy, bytes.concat(data, bytes32(0))), MAGIC, "valid signature refused");
+        vm.pauseGasMetering();
+        for (uint256 i; i < 128; ++i) {
+            if (_answer(copy, bytes.concat(data, bytes32(uint256(1) << i))) != INVALID) {
+                fail(string.concat("root accepted with bit ", vm.toString(i), " different"));
+            }
+        }
+        vm.resumeGasMetering();
+    }
+
+    function _answer(address v, bytes memory data) internal view returns (bytes4) {
+        (bool ok, bytes memory ret) = v.staticcall(data);
+        assertTrue(ok, "reverted");
+        assertEq(ret.length, 32);
+        return bytes4(ret);
+    }
+
     // ---- Against circl, over random keys ----
 
     /// A random key, digest and randomizer: circl's signature is accepted,
@@ -432,6 +530,33 @@ contract VerifierTest is Base {
         assertEq(slh.verify(pk, d, sig), MAGIC, "circl's signature refused");
         assertEq(slh.verify(slhPk(abi.encodePacked(~s0, s1)), d, sig), INVALID, "another key");
         assertEq(slh.verify(pk, ~d, sig), INVALID, "another digest");
+    }
+
+    /// The verifier answers as the reference (Everleaf's library) does, for
+    /// circl's signature under a random key, digest and randomizer, changed
+    /// or not: one bit of the signature, the key or the digest flipped at
+    /// `at` (unchanged when `at` is past all three).
+    /// forge-config: default.fuzz.runs = 16
+    /// forge-config: ci.fuzz.runs = 256
+    function testFuzz_MatchesReference(bytes32 s0, bytes16 s1, bytes32 d, bytes16 r, uint16 at, uint8 bit) public {
+        EverleafVerifier ref = new EverleafVerifier();
+        bytes memory s = abi.encodePacked(s0, s1);
+        bytes memory pk = slhPk(s);
+        string[] memory cmd = new string[](5);
+        cmd[0] = PQSIGN;
+        cmd[1] = "sign";
+        cmd[2] = vm.toString(s);
+        cmd[3] = vm.toString(abi.encodePacked(d));
+        cmd[4] = vm.toString(abi.encodePacked(r));
+        bytes memory sig = vm.ffi(cmd);
+        bytes1 m = bytes1(uint8(1) << (bit % 8));
+        uint256 p = uint256(at) % 9000;
+        if (p < 7856) sig[p] ^= m;
+        else if (p < 7856 + 32) pk[p - 7856] ^= m;
+        else if (p < 7856 + 64) d ^= bytes32(uint256(uint8(m)) << (8 * (31 - (p - 7856 - 32))));
+        bytes4 got = slh.verify(pk, d, sig);
+        assertEq(got, ref.verify(pk, d, sig), "differs from the reference");
+        assertEq(got, p < 7856 + 64 ? INVALID : MAGIC);
     }
 
     // ---- Stateless ----
@@ -477,17 +602,22 @@ contract VerifierTest is Base {
         }
     }
 
+    /// The verifier's own cost over random signatures: a cold call with the
+    /// calldata already encoded (what the caller spends encoding it isn't the
+    /// verifier's). Every one below VERIFY_GAS_BOUND.
     function test_Gas() public {
         bytes memory pk = slhPk(seed);
         uint256 total;
         uint256 worst;
-        uint256 n = 8;
+        uint256 n = 32;
         for (uint256 i; i < n; ++i) {
             bytes32 d = keccak256(abi.encode("gas", i));
-            bytes memory sig = slhSign(seed, d);
+            bytes memory data = abi.encodeCall(slh.verify, (pk, d, slhSign(seed, d)));
+            vm.cool(address(slh));
             uint256 g = gasleft();
-            slh.verify(pk, d, sig);
+            (bool ok, bytes memory ret) = address(slh).staticcall(data);
             g -= gasleft();
+            assertTrue(ok && bytes4(ret) == MAGIC, "refused");
             total += g;
             if (g > worst) worst = g;
         }

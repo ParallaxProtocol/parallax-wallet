@@ -12,16 +12,21 @@ external audits and the devnet soak in the spec's §25.
 | ------------------------- | -------------------------------------------------------------------------------------------- |
 | `PQAccount`               | One per user. Immutable, no owner. `execute`, `rotate`, refunds its submitter.               |
 | `PQAccountFactory`        | CREATE2 deployment (`predict`, `deploy`, `deployAndFund`). No owner, no state.               |
-| `SlhDsaSha2_128sVerifier` | ERC-7913 verifier, context `"parallax-pq-account/v1"`. Stateless.                            |
+| `SlhDsaSha2_128sVerifier` | ERC-7913 verifier, context `"parallax-pq-account/v1"`. Stateless. Written in Yul.            |
 | `DryRunHarness`           | Never deployed: placed by `eth_call` state override for the wallet's pre-deployment dry run. |
 
 Everything is compiled for **Berlin** (Parallax has no London): CI
 disassembles every contract and fails on PUSH0, BASEFEE, BLOBHASH,
 BLOBBASEFEE, TLOAD, TSTORE and MCOPY.
 
-The verifier's SLH-DSA code is Everleaf's
+The verifier (`src/SlhDsaSha2_128sVerifier.yul`) is written in Yul for gas.
+Its tests compare it with Everleaf's
 [pq-verifiers](https://github.com/Everleafapp/pq-verifiers) (MIT), vendored
-unmodified in `src/vendor/everleaf` (commit in `COMMIT`).
+unmodified in `test/vendor/everleaf` (commit in `COMMIT`) as the reference.
+Forge builds one Yul file per project and can't `new` or `deployCode` it:
+`script/VerifierCode.sol` deploys it from its artifact, and
+`script/gen-test-copies.sh` builds the test copies of it (the forced worst
+case, and one that exposes the root comparison) with the pinned solc.
 
 ## Build and test
 
@@ -30,7 +35,7 @@ NIST vectors).
 
 ```sh
 make test      # builds tools/bin/pqsign, runs forge test
-make test-ci   # CI: more fuzzing, opcode gate, worst-case verifier check
+make test-ci   # CI: more fuzzing, opcode gate, verifier test copies current
 ```
 
 The tests sign with real SLH-DSA through `tools/pqsign` (circl, via
@@ -46,17 +51,16 @@ byte of a signature or any bit of the key or digest, accept circl's
 signatures under random keys, call nothing but the SHA-256 precompile, and
 hold no opcode that reads state or the block (`make check-opcodes`).
 
-## Measured (Berlin, solc 0.8.30, via-IR)
+## Measured (Berlin, solc 0.8.30)
 
-| What                                   | Gas / size                |
-| -------------------------------------- | ------------------------- |
-| `verify`, average of random signatures | ≈ 935k                    |
-| `VERIFY_GAS_BOUND` (forced worst case) | 1,570,000                 |
-| one-call `execute`, used inside        | ≈ 1.01M                   |
-| `PQAccount` runtime code               | 5,572 bytes (budget 8 KB) |
-
-The spec's target for the verifier is ≤ 600k average and ≤ 1.1M worst case,
-to be reached by optimising it in Yul (spec §8).
+| What                                             | Gas / size                |
+| ------------------------------------------------ | ------------------------- |
+| `verify`, average of 32 random signatures (cold) | ≈ 589k                    |
+| `verify`, forced worst case                      | 1,026,147                 |
+| `VERIFY_GAS_BOUND`                               | 1,030,000                 |
+| one-call `execute`, used inside                  | ≈ 680k                    |
+| `PQAccount` runtime code                         | 5,572 bytes (budget 8 KB) |
+| `SlhDsaSha2_128sVerifier` runtime code           | 7,767 bytes               |
 
 ## Deploying (devnets)
 

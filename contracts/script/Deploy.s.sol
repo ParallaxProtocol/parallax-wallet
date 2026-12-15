@@ -4,7 +4,8 @@ pragma solidity 0.8.30;
 import {Script} from "forge-std/Script.sol";
 import {PQAccount} from "../src/PQAccount.sol";
 import {PQAccountFactory} from "../src/PQAccountFactory.sol";
-import {SlhDsaSha2_128sVerifier} from "../src/SlhDsaSha2_128sVerifier.sol";
+import {ISlhDsaSha2_128sVerifier} from "../src/interfaces/ISlhDsaSha2_128sVerifier.sol";
+import {VerifierCode} from "./VerifierCode.sol";
 
 /// Deploys the verifier and the factory, and writes the deployment-list
 /// entry (docs/virtual-sphincsplus-spec.md §17) to deployments/<chainId>.json: what the
@@ -13,8 +14,9 @@ import {SlhDsaSha2_128sVerifier} from "../src/SlhDsaSha2_128sVerifier.sol";
 ///   forge script script/Deploy.s.sol --rpc-url <url> --broadcast --private-key <key>
 contract Deploy is Script {
     function run() external returns (address verifier, address factory) {
+        bytes memory verifierCode = VerifierCode.creationCode(vm);
         vm.startBroadcast();
-        verifier = address(new SlhDsaSha2_128sVerifier());
+        verifier = VerifierCode.deployCreation(verifierCode);
         factory = address(new PQAccountFactory());
         vm.stopBroadcast();
         writeEntry(verifier, factory);
@@ -31,7 +33,7 @@ contract Deploy is Script {
         vm.serializeBytes32(k, "accountCodeHash", keccak256(type(PQAccount).runtimeCode));
         vm.serializeBytes(k, "accountCreationCode", type(PQAccount).creationCode);
         vm.serializeString(k, "keyType", "SLH-DSA-SHA2-128s");
-        vm.serializeUint(k, "verifyGasBound", SlhDsaSha2_128sVerifier(verifier).VERIFY_GAS_BOUND());
+        vm.serializeUint(k, "verifyGasBound", ISlhDsaSha2_128sVerifier(verifier).VERIFY_GAS_BOUND());
         string memory out = vm.serializeString(k, "deprecated", "");
         vm.writeJson(out, string.concat("deployments/", vm.toString(block.chainid), ".json"));
     }

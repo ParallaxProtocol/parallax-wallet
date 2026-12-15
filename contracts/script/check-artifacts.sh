@@ -4,11 +4,12 @@
 # what these sources build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source script/code.sh
 forge build >/dev/null
 status=0
 for c in PQAccount PQAccountFactory SlhDsaSha2_128sVerifier DryRunHarness; do
-  creation=$(forge inspect "$c" bytecode)
-  runtime=$(forge inspect "$c" deployedBytecode)
+  creation=$(code "$c" creation)
+  runtime=$(code "$c" runtime)
   for f in ../backend/pq/artifacts/"$c".json ../backend/pq/testdata/contracts/"$c".json; do
     if [ "$(jq -r .runtime "$f")" != "$runtime" ]; then
       echo "$f: runtime code differs from the build" >&2

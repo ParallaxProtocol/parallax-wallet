@@ -1,4 +1,4 @@
-.PHONY: all tools build test test-ci check-opcodes check-artifacts worst-case clean
+.PHONY: all tools build test test-ci check-opcodes check-artifacts test-copies clean
 
 all: build test
 
@@ -14,11 +14,11 @@ test: tools
 	forge test
 
 # CI: more fuzz and invariant runs, the opcode gate, a check that the
-# worst-case verifier copy matches the vendored library, and one that the
+# verifier's test copies are current, and one that the
 # wallet pins exactly this build.
-test-ci: tools worst-case check-opcodes check-artifacts
+test-ci: tools test-copies check-opcodes check-artifacts
 	FOUNDRY_PROFILE=ci forge test
-	git diff --exit-code test/utils/SlhDsaWorstCase.sol
+	git diff --exit-code test/utils/VerifierCopies.json
 
 # The wallet's pinned copies of the code (backend/pq) equal this build.
 check-artifacts:
@@ -27,8 +27,8 @@ check-artifacts:
 check-opcodes: build
 	./script/check-opcodes.sh
 
-worst-case:
-	./script/gen-worst-case.sh
+test-copies:
+	./script/gen-test-copies.sh
 
 clean:
 	forge clean

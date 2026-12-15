@@ -4,7 +4,8 @@ pragma solidity 0.8.30;
 import {Test} from "forge-std/Test.sol";
 import {PQAccount} from "../../src/PQAccount.sol";
 import {PQAccountFactory} from "../../src/PQAccountFactory.sol";
-import {SlhDsaSha2_128sVerifier} from "../../src/SlhDsaSha2_128sVerifier.sol";
+import {ISlhDsaSha2_128sVerifier} from "../../src/interfaces/ISlhDsaSha2_128sVerifier.sol";
+import {VerifierCode} from "../../script/VerifierCode.sol";
 import {MockVerifier} from "./Mocks.sol";
 
 /// Builds and signs intents. The EIP-712 encoding here is written from the
@@ -27,7 +28,7 @@ abstract contract Base is Test {
 
     PQAccountFactory internal factory;
     MockVerifier internal mock;
-    SlhDsaSha2_128sVerifier internal slh;
+    ISlhDsaSha2_128sVerifier internal slh;
 
     uint256 internal ecdsaKey = 0xA11CE;
     address internal ecdsaAddr;
@@ -36,7 +37,7 @@ abstract contract Base is Test {
     function setUp() public virtual {
         factory = new PQAccountFactory();
         mock = new MockVerifier();
-        slh = new SlhDsaSha2_128sVerifier();
+        slh = ISlhDsaSha2_128sVerifier(VerifierCode.deploy(vm));
         ecdsaAddr = vm.addr(ecdsaKey);
         vm.txGasPrice(1 gwei);
     }

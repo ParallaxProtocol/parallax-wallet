@@ -5,6 +5,7 @@
 #   ./script/export-artifacts.sh [dest dir]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source script/code.sh
 dest=${1:-../backend/pq/testdata/contracts}
 mkdir -p "$dest"
 forge build >/dev/null
@@ -13,6 +14,6 @@ dirty=$(git status --porcelain -- src | wc -l)
 for c in PQAccount PQAccountFactory SlhDsaSha2_128sVerifier DryRunHarness; do
   printf '{"contract":"%s","commit":"%s","dirty":%s,"creation":"%s","runtime":"%s"}\n' \
     "$c" "$commit" "$([ "$dirty" = 0 ] && echo false || echo true)" \
-    "$(forge inspect "$c" bytecode)" "$(forge inspect "$c" deployedBytecode)" > "$dest/$c.json"
+    "$(code "$c" creation)" "$(code "$c" runtime)" > "$dest/$c.json"
 done
 echo "exported $commit to $dest"
