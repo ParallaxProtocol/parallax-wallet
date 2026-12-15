@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Clock, Info, ListPlus, Loader2, OctagonAlert, Send as SendIcon, TriangleAlert } from "lucide-react";
 import { api, BackendError, walletError, type PQQuote, type PQSendResult, type WalletAccount } from "../../lib/api";
-import { formatGwei, formatInt, formatUnits } from "../../lib/format";
+import { formatFeeLax, formatGwei, formatInt, formatUnits } from "../../lib/format";
 import { useT } from "../../i18n";
 import { Property, Rows } from "../../components/ui/Panel";
 import { TechnicalDetails } from "../../components/ui/TechnicalDetails";
@@ -257,14 +257,23 @@ export function PQReviewStep({
           <AddressAvatar address={review.from.address} size={20} />
           <span className="truncate">{label}</span>
         </Property>
-        <Property label={t("wallet.review.fee")}>{lax(quote.feeWei)} LAX</Property>
+        {/* G is a bound: the account pays only for the gas the payment uses, about 60% of it */}
+        <Property label={t("wallet.review.fee")}>
+          {t("pq.review.fee", { max: formatFeeLax(quote.feeWei), typical: formatFeeLax(quote.typicalFeeWei) })}
+        </Property>
+        {/* Its price per gas, as Bitcoin wallets show sat/vB; a relay service picks its own */}
+        {!quote.relayed && (
+          <Property label={t("wallet.send.feeRate")}>
+            {t("wallet.send.feeRateValue", { price: formatGwei(quote.gasPriceWei) })}
+          </Property>
+        )}
         {/* Below its float, the fee reserve is topped up in the same payment: the user's still */}
         {quote.topUpWei && (
           <Property label={t("pq.review.reserve")}>
             {t("pq.review.reserveValue", { amount: lax(quote.topUpWei) })}
           </Property>
         )}
-        <Property label={t("wallet.review.total")}>
+        <Property label={t("pq.review.total")}>
           <span className="font-semibold text-foreground">{lax(total.toString())} LAX</span>
         </Property>
       </Rows>
@@ -275,7 +284,7 @@ export function PQReviewStep({
             <Property label={t("pq.review.route")}>{t("pq.review.relayed")}</Property>
           ) : (
             <Property label={t("wallet.review.feeHow")}>
-              {t("wallet.review.feeDetail", { gas: formatInt(quote.gasLimit), price: formatGwei(quote.gasPriceWei) })}
+              {t("pq.review.feeDetail", { gas: formatInt(quote.gasLimit), price: formatGwei(quote.gasPriceWei) })}
             </Property>
           )}
         </Rows>

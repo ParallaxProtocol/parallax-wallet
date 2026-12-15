@@ -1661,6 +1661,8 @@ export const api = {
   txDetails: (hash: string, block = 0, index = 0) => call<TxDetails>("TxDetails", hash, block, index),
   walletActivitySince: (after: number) =>
     call<{ transactions: WalletTx[]; head: number; pq: WalletPQEvent[] | null }>("WalletActivitySince", after),
+  /** The gas price in wei a send goes out at with its fee left at Suggested: a quantum-safe account's policy price. */
+  walletSuggestedPrice: (quantumSafe: boolean) => call<string>("WalletSuggestedPrice", quantumSafe),
   walletQuote: (from: string, to: string, valueWei: string, gasPriceWei: string) =>
     call<SendQuote>("WalletQuote", from, to, valueWei, gasPriceWei),
   walletSend: (req: SendRequest) => call<SentTx>("WalletSend", req),

@@ -1848,6 +1848,12 @@ function PQDetails({
               </Fact>
             )}
             {pq.nonce !== undefined && <Fact label={t("mempool.nonce")}>{formatInt(pq.nonce)}</Fact>}
+            {/* The whole transaction's, against the bound the intent reserved */}
+            {tx && tx.status !== "pending" && tx.gasLimit > 0 && (
+              <Fact label={t("wallet.tx.gas")}>
+                {`${formatInt(tx.gasUsed)} / ${formatInt(tx.gasLimit)} (${Math.round((tx.gasUsed / tx.gasLimit) * 100)}%)`}
+              </Fact>
+            )}
           </Facts>
         </TechnicalDetails>
       )}

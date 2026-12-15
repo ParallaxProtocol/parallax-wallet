@@ -1140,6 +1140,17 @@ func (a *App) WalletSend(req backend.SendRequest) (backend.SentTx, error) {
 	return tx, err
 }
 
+// WalletSuggestedPrice is the gas price in wei a send goes out at with the
+// Send page's fee left at Suggested: for a quantum-safe account, its policy
+// price.
+func (a *App) WalletSuggestedPrice(quantumSafe bool) (string, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return "", err
+	}
+	return w.SuggestedPrice(quantumSafe)
+}
+
 // WalletQuoteReplace works out what speeding up or cancelling a waiting
 // transaction from one of the wallet's accounts costs; kind is "speedUp"
 // or "cancel".

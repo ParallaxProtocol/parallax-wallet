@@ -1146,6 +1146,29 @@ func (w *Wallet) readyNode() (*client.Client, *big.Int, error) {
 	return client.NewClient(rpcClient), new(big.Int).Set(chainID), nil
 }
 
+// SuggestedPrice is the gas price in wei a send goes out at when the Send
+// page's fee is left at Suggested: the node's suggestion (Quote's), or
+// for a quantum-safe account the policy price (pqPrice, PQQuoteAt's).
+func (w *Wallet) SuggestedPrice(quantumSafe bool) (string, error) {
+	ec, _, err := w.readyNode()
+	if err != nil {
+		return "", err
+	}
+	defer ec.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var price *big.Int
+	if quantumSafe {
+		price, err = w.pqPrice(ctx, ec)
+	} else {
+		price, err = ec.SuggestGasPrice(ctx)
+	}
+	if err != nil {
+		return "", fmt.Errorf("wallet: no fee suggestion: %w", err)
+	}
+	return price.String(), nil
+}
+
 // parseRecipient reads a recipient address. A mixed-case address must carry
 // a valid EIP-55 checksum, which catches most typing mistakes; one all in
 // lower or upper case has none to check.

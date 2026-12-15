@@ -161,7 +161,7 @@ export function isAddress(s: string): boolean {
 /** Seconds per block the protocol aims for. */
 export const TARGET_BLOCK_SECONDS = 600;
 
-/** formatGwei renders a wei amount in gwei: 1.5 gwei, 0.02 gwei, 120 gwei. */
+/** formatGwei renders a wei amount in gwei: 1.5 gwei, 0.02 gwei, 120 gwei; under 0.0001 gwei, in wei: 254 wei. */
 export function formatGwei(weiStr: string): string {
   let wei: bigint;
   try {
@@ -169,7 +169,27 @@ export function formatGwei(weiStr: string): string {
   } catch {
     return "—";
   }
+  // Below 0.0001 gwei, which would round to 0 (a development chain's), in wei
+  if (wei > 0n && wei < 100_000n) return `${formatInt(Number(wei))} wei`;
   const gwei = Number(wei) / 1e9;
   const digits = gwei >= 100 ? 0 : gwei >= 1 ? 2 : 4;
   return `${Number(gwei.toFixed(digits))} gwei`;
+}
+
+/**
+ * formatFeeLax renders a fee in LAX the way Bitcoin Core shows BTC: always
+ * 8 decimals (0.00140508), and "< 0.00000001" for a fee above zero that
+ * rounds below the last one.
+ */
+export function formatFeeLax(weiStr: string): string {
+  let wei: bigint;
+  try {
+    wei = BigInt(weiStr || "0");
+  } catch {
+    return "—";
+  }
+  const unit = 10n ** 10n; // 0.00000001 LAX
+  if (wei > 0n && wei < unit) return "< 0.00000001";
+  const n = (wei + unit / 2n) / unit; // rounded to 8 decimals
+  return `${n / 100_000_000n}.${(n % 100_000_000n).toString().padStart(8, "0")}`;
 }

@@ -11,7 +11,7 @@ import {
   type ReplaceKind,
   type WalletAccount,
 } from "../../lib/api";
-import { formatInt, formatLax } from "../../lib/format";
+import { formatFeeLax, formatInt, formatLax } from "../../lib/format";
 import { useNode } from "../../lib/live";
 import { useStagger } from "../../lib/motion";
 import { useT } from "../../i18n";
@@ -386,8 +386,8 @@ function PQReplaceModal({
               <dl className="space-y-2 rounded-xl bg-muted px-4 py-3 text-sm tabular-nums">
                 <QuoteRow label={t("wallet.review.fee")}>
                   {t("pq.review.fee", {
-                    max: formatLax(quote.maxFeeWei, 8),
-                    typical: formatLax(quote.typicalFeeWei, 8),
+                    max: formatFeeLax(quote.maxFeeWei),
+                    typical: formatFeeLax(quote.typicalFeeWei),
                   })}
                 </QuoteRow>
                 {quote.relayed && <QuoteRow label={t("pq.review.route")}>{t("pq.review.relayed")}</QuoteRow>}

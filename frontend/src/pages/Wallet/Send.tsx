@@ -464,6 +464,25 @@ function SendForm({
   // so a review is never of another account than the one it says
   const current = useRef(account.id);
   current.current = account.id;
+  // The price Suggested sends at, shown beside the switch: asked again each block
+  const node = useNode();
+  const head = node?.currentBlock ?? 0;
+  const notReadyKind = notReady?.kind;
+  const [suggestedWei, setSuggestedWei] = useState<string | null>(null);
+  useEffect(() => {
+    if (notReadyKind) {
+      setSuggestedWei(null);
+      return;
+    }
+    let live = true;
+    api.walletSuggestedPrice(pqFrom).then(
+      (p) => live && setSuggestedWei(p),
+      () => live && setSuggestedWei(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [pqFrom, head, notReadyKind]);
   const [error, setError] = useState<string | null>(null);
   // A quantum-safe account's Max leaves out what its payments waiting or
   // queued may still take: how much, said under it, for the amount set by Max
@@ -618,7 +637,16 @@ function SendForm({
             label={t("wallet.send.fee")}
             hint={feeMode === "suggested" ? t("wallet.send.feeSuggested") : t("wallet.send.feeCustom")}
           >
-            {(id) => <FeeSwitch id={id} mode={feeMode} onMode={set.setFeeMode} gwei={gwei} onGwei={set.setGwei} />}
+            {(id) => (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <FeeSwitch id={id} mode={feeMode} onMode={set.setFeeMode} gwei={gwei} onGwei={set.setGwei} />
+                {feeMode === "suggested" && suggestedWei && (
+                  <span className="text-sm text-muted-foreground tabular-nums">
+                    {t("wallet.send.feeRateValue", { price: formatGwei(suggestedWei) })}
+                  </span>
+                )}
+              </div>
+            )}
           </Field>
         </div>
       </Panel>
