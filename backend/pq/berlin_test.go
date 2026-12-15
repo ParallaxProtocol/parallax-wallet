@@ -38,6 +38,13 @@ type pqFixture struct {
 
 func newPQFixture(t *testing.T) *pqFixture {
 	t.Helper()
+	return newPQFixtureWith(t, loadArtifact(t, "SlhDsaSha2_128sVerifier").Runtime)
+}
+
+// newPQFixtureWith is newPQFixture with verifierCode at the listed
+// verifier's address, the entry's code hash made to match.
+func newPQFixtureWith(t *testing.T, verifierCode []byte) *pqFixture {
+	t.Helper()
 	seed := katSeed(t)
 	okm, err := SLHSeed(seed, MainnetChainID, Own, 0, 0)
 	if err != nil {
@@ -68,11 +75,12 @@ func newPQFixture(t *testing.T) *pqFixture {
 	f.funder, _ = crypto.ToECDSA(crypto.Keccak256([]byte("berlin funder")))
 	f.entry = testEntry(t)
 	f.entry.Factory, f.entry.Verifier = util.Address{0xfa, 0xc7}, util.Address{0x5e, 0x1f}
+	f.entry.VerifierCodeHash = crypto.Keccak256Hash(verifierCode)
 	f.c = berlintest.New(t, MainnetChainID, validation.GenesisAlloc{
 		crypto.PubkeyToAddress(f.funder.PublicKey): {Balance: new(big.Int).Mul(big.NewInt(100), oneLAX)},
 		crypto.PubkeyToAddress(f.gasKey.PublicKey): {Balance: new(big.Int).Div(oneLAX, big.NewInt(100))}, // the float
 		f.entry.Factory:  {Balance: new(big.Int), Code: loadArtifact(t, "PQAccountFactory").Runtime},
-		f.entry.Verifier: {Balance: new(big.Int), Code: loadArtifact(t, "SlhDsaSha2_128sVerifier").Runtime},
+		f.entry.Verifier: {Balance: new(big.Int), Code: verifierCode},
 	})
 	f.signer = types.LatestSignerForChainID(big.NewInt(int64(MainnetChainID)))
 	if err := f.entry.CheckCode(func(a util.Address) ([]byte, error) { return f.state().GetCode(a), nil }); err != nil {
@@ -294,4 +302,78 @@ func TestPQAccountOnBerlin(t *testing.T) {
 	if r, err := f.submit(expiring, expData, lowest); err != nil || r.Status != types.ReceiptStatusFailed {
 		t.Fatalf("expired intent at the earliest allowed time: %v, %v", r, err)
 	}
+}
+
+// boundBurner is a verifier that costs what VERIFY_GAS_BOUND allows: verify
+// burns `burn` gas, counted from its first GAS, then answers ERC-7913's
+// magic value, whatever it is asked, and runs out of gas, never answering,
+// when it was given too little; validKey accepts any key.
+func boundBurner(burn uint64) []byte {
+	return []byte{
+		0x60, 0x00, 0x35, 0x60, 0xe0, 0x1c, // selector
+		0x63, 0xd8, 0xe8, 0x01, 0x0e, 0x14, // == validKey(bytes)
+		0x60, 0x2c, 0x57, // to 0x2c
+		0x5a,             // start := gas
+		0x5b,             // 0x10: loop
+		0x5a, 0x81, 0x03, // burned := start - gas
+		0x62, byte(burn >> 16), byte(burn >> 8), byte(burn), 0x11, // burn > burned
+		0x60, 0x10, 0x57, // to the loop
+		0x63, 0x02, 0x4a, 0xd3, 0x18, 0x60, 0xe0, 0x1b, 0x60, 0x00, 0x52, // mstore(0, magic << 224)
+		0x60, 0x20, 0x60, 0x00, 0xf3, // return(0, 32)
+		0x5b, 0x60, 0x01, 0x60, 0x00, 0x52, 0x60, 0x20, 0x60, 0x00, 0xf3, // 0x2c: return 1
+	}
+}
+
+// TestGCoversTheVerifyBound runs execute against a verifier that needs all
+// of VERIFY_GAS_BOUND forwarded (a real signature needs about 530k of it,
+// the verifier's forced worst case 919,904): with the wallet's G it runs;
+// with less, it reverts and leaves the nonce for the intent to run later.
+// The account forwards gas() to verify, so G must leave the verifier its
+// bound past the 1/64 the call keeps back.
+func TestGCoversTheVerifyBound(t *testing.T) {
+	if testing.Short() {
+		t.Skip("signs SLH-DSA intents")
+	}
+	f := newPQFixtureWith(t, boundBurner(testEntry(t).VerifyGasBound-100))
+	data, err := PackFactory("deployAndFund", f.entry.Verifier, AccountKey(f.slh.Public()), f.legAddr(), big.NewInt(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, rs := f.c.Mine(f.tx(f.funder, f.entry.Factory, oneLAX, 3_000_000, data)); rs[0].Status != types.ReceiptStatusSuccessful {
+		t.Fatal("deployAndFund failed")
+	}
+	nonceSlot := util.BigToHash(big.NewInt(3))
+	in, data := f.intent(0, f.c.Head().Time()+86_400, []Call{{Target: util.Address{0xbe, 0xef}, Value: big.NewInt(1)}})
+	g, err := GasFromIntent(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Short of G by enough that verify can't have its bound: reverts, and
+	// the nonce stays
+	for _, short := range []uint64{60_000, 150_000, 400_000} {
+		_, rs, err := f.c.Build(berlintest.Block{Txs: []*types.Transaction{f.tx(f.gasKey, f.account, new(big.Int), g-short, data)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rs[0].Status != types.ReceiptStatusFailed {
+			t.Fatalf("G - %d: execute succeeded", short)
+		}
+		if n := f.state().GetState(f.account, nonceSlot); n != (util.Hash{}) {
+			t.Fatalf("G - %d: the nonce moved to %x", short, n)
+		}
+	}
+
+	// G itself: runs, within G
+	r, err := f.submit(in, data, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found, ok := f.executed(r); r.Status != types.ReceiptStatusSuccessful || !found || !ok {
+		t.Fatalf("execute at G = %d: status %d, Executed found %v success %v", g, r.Status, found, ok)
+	}
+	if r.GasUsed > g {
+		t.Fatalf("used %d gas, above G = %d", r.GasUsed, g)
+	}
+	t.Logf("G %d, used %d with verify spending its bound (%d left unused)", g, r.GasUsed, g-r.GasUsed)
 }
