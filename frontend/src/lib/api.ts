@@ -573,6 +573,8 @@ export type PQAccount = {
   address: string;
   /** Empty when the node can't tell. */
   balanceWei: string;
+  /** A restore's dry run found it in the wallet already. */
+  inWallet?: boolean;
   /** A restored account: "cancel" until anything pending is cancelled, "waiting" until that's final. */
   restore?: "cancel" | "waiting";
   /** What its fee reserve (a plain ECDSA address, outside its quantum-safe keys) holds; empty when the node can't tell. */
@@ -660,6 +662,8 @@ export type PQRestoreRequest = {
   dryRun?: boolean;
   /** The names the accounts it adds take, in the order the dry run found them. */
   names?: string[];
+  /** The addresses of the new accounts to add, picked from the dry run; the others stay out. Absent, all come in. */
+  pick?: string[];
 };
 
 /** What a restore found: the phrase's ERC-8499 fingerprint, and the accounts added or brought up to date. */

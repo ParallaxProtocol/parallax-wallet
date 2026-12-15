@@ -7,7 +7,7 @@ import { useBusy, usePhraseNames } from "../../Wallet/accountActions";
 import { type Found, pickKey, picksOf } from "../../Wallet/PhraseImport";
 import { useDrillBack } from "./flow";
 import { BATCH, PhrasePicker } from "./Picker";
-import { QuantumSafeFound, type QuantumSafeLook } from "./QuantumSafeFound";
+import { QuantumSafeFound, usePQPicks, type QuantumSafeLook } from "./QuantumSafeFound";
 
 /** usedNotInWallet picks the accounts of a batch that hold something and aren't in the wallet yet. */
 const usedNotInWallet = (batch: SeedCandidate[]) => batch.filter((c) => c.used && !c.inWallet).map(pickKey);
@@ -41,9 +41,8 @@ export function addedToWallet(
 /**
  * FindAccounts brings in more of the accounts a recovery phrase in the
  * wallet holds, picked from a PhrasePicker (which reads the first ones as
- * it opens) and added from its accounts' header; and the quantum-safe
- * accounts it made that the wallet doesn't have yet, which come in with
- * them (QuantumSafeFound).
+ * it opens) and added from its accounts' header, with the quantum-safe
+ * accounts it made, picked below them (QuantumSafeFound).
  */
 export function FindAccounts({ seed, onLeave, onDone }: { seed: SeedInfo; onLeave: () => void; onDone: () => void }) {
   const t = useT();
@@ -52,6 +51,7 @@ export function FindAccounts({ seed, onLeave, onDone }: { seed: SeedInfo; onLeav
   const [found, setFound] = useState<Found>({ standard: [], ledgerlive: [], legacy: [] });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [pqLook, setPQLook] = useState<QuantumSafeLook>({ done: false });
+  const pq = usePQPicks(pqLook);
   const { busy, error, setError, run } = useBusy();
   useDrillBack(onLeave);
 
@@ -117,7 +117,7 @@ export function FindAccounts({ seed, onLeave, onDone }: { seed: SeedInfo; onLeav
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pqRan, seed.id]);
 
-  const pqFresh = pqLook.done && pqLook.fresh > 0;
+  const pqPicks = pq.picks.map((a) => a.address);
   return (
     <>
       <PhrasePicker
@@ -129,22 +129,22 @@ export function FindAccounts({ seed, onLeave, onDone }: { seed: SeedInfo; onLeav
         aside={
           <>
             <span className="text-sm text-muted-foreground tabular-nums">
-              {t("wallet.import.picked", { n: picks.length })}
+              {t("wallet.import.picked", { n: picks.length + pqPicks.length })}
             </span>
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              disabled={busy || (picks.length === 0 && !pqFresh)}
+              disabled={busy || (picks.length === 0 && pqPicks.length === 0)}
               onClick={async () => {
                 const acc = await run(async () => {
-                  const named = phraseNames(picks, pqFresh ? pqLook.fresh : 0);
+                  const named = phraseNames(picks, pqPicks.length);
                   if (picks.length > 0) {
                     await api.walletAddSeedAccounts(seed.id, named.picks);
                     // Added: a retry, should the quantum-safe ones fail, does only those, named after these
                     addedToWallet(found, picked, setFound, setPicked);
                     await wallet.refresh();
                   }
-                  if (pqFresh) await api.pqRestore({ seedId: seed.id, names: named.pq });
+                  if (pqPicks.length > 0) await api.pqRestore({ seedId: seed.id, names: named.pq, pick: pqPicks });
                   return true;
                 });
                 if (acc) {
@@ -158,8 +158,10 @@ export function FindAccounts({ seed, onLeave, onDone }: { seed: SeedInfo; onLeav
             </button>
           </>
         }
+        extra={
+          <QuantumSafeFound req={{ seedId: seed.id }} onLook={setPQLook} picked={pq.picked} onToggle={pq.toggle} />
+        }
       />
-      <QuantumSafeFound req={{ seedId: seed.id }} onLook={setPQLook} />
     </>
   );
 }

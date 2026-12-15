@@ -68,6 +68,12 @@ type PQRestoreRequest struct {
 	// (the dry run's): "Account N" as the app numbers new accounts. One
 	// past them is added unnamed.
 	Names []string `json:"names"`
+	// Pick, when given, is the addresses of the accounts not yet in the
+	// wallet to add, as the user picked them from the dry run; the others
+	// stay out. Names then go to those picked, in the order found. Those
+	// already in the wallet are brought up to date whatever it holds. Nil
+	// adds every account found
+	Pick []string `json:"pick"`
 }
 
 // PQRestoreResult is what a restore found: the phrase's ERC-8499
@@ -242,7 +248,7 @@ func (w *Wallet) PQRestore(req PQRestoreRequest, password string) (PQRestoreResu
 			return PQRestoreResult{}, err
 		}
 	}
-	return w.mergeRestored(seedID, fp, recs, req.Names, checked)
+	return w.mergeRestored(seedID, fp, recs, req.Names, req.Pick, checked)
 }
 
 // restoredKey names an account of a phrase: its chain, branch and index.
@@ -688,7 +694,7 @@ func (s *restoreScan) deployedBlock(f found) uint64 {
 // accounts found deployed whose check passed (postDeployCheck), or found
 // watch-only: only those are adopted by one in the wallet that waits for
 // its activation. One on its way here is left to the engine.
-func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount, names []string, checked map[restoredKey]bool) (PQRestoreResult, error) {
+func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount, names, pick []string, checked map[restoredKey]bool) (PQRestoreResult, error) {
 	w.pq.opMu.Lock()
 	defer w.pq.opMu.Unlock()
 	w.pq.mu.Lock()
@@ -707,6 +713,10 @@ func (w *Wallet) mergeRestored(seedID, fp string, recs []pqAccount, names []stri
 			}
 		}
 		if i < 0 {
+			// Not picked: left out, as an account of the phrase not looked for
+			if pick != nil && !slices.ContainsFunc(pick, func(p string) bool { return strings.EqualFold(p, rec.Address) }) {
+				continue
+			}
 			for _, a := range store.Accounts {
 				if strings.EqualFold(a.Address, rec.Address) {
 					return PQRestoreResult{}, fmt.Errorf("%w: %s", ErrAccountExists, rec.Address)
@@ -783,10 +793,15 @@ func (w *Wallet) restorePreview(s *restoreScan, fp string, recs []pqAccount) (PQ
 		if b, err := s.ec.BalanceAt(s.ctx, util.HexToAddress(rec.Address), nil); err == nil {
 			balances[strings.ToLower(rec.Address)] = b
 		}
-		if slices.ContainsFunc(have, func(a pqAccount) bool { return strings.EqualFold(a.Address, rec.Address) }) {
+		// One in the wallet shows under the name it has there
+		known := slices.IndexFunc(have, func(a pqAccount) bool { return strings.EqualFold(a.Address, rec.Address) })
+		if known >= 0 {
 			res.Known++
+			rec.Name = have[known].Name
 		}
-		res.Accounts = append(res.Accounts, w.pqView(rec, balances, nil))
+		v := w.pqView(rec, balances, nil)
+		v.InWallet = known >= 0
+		res.Accounts = append(res.Accounts, v)
 	}
 	return res, nil
 }

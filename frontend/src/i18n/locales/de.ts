@@ -134,7 +134,8 @@ const de: LocaleDict = {
   "pq.title": "Quantensichere Konten",
   "pq.badge": "Quantensicheres Konto",
   "pq.kind": "Virtual SPHINCS+",
-  "pq.restore.comeIn": "Diese Phrase hat sie erstellt: Sie kommen mit ihr. Fingerabdruck der Phrase: {fingerprint}.",
+  "pq.restore.madeBy":
+    "Diese Phrase hat sie erstellt, egal wo die andere Wallet ihre Konten abgelegt hat. Fingerabdruck der Phrase: {fingerprint}.",
   "settings.group.transactions": "Transaktionen",
   "settings.confirmations": "Benötigte Bestätigungen",
   "settings.confirmations.desc":
@@ -1503,7 +1504,7 @@ const de: LocaleDict = {
   "wallet.find.path": "Erstellt mit",
   "wallet.find.accountsGroup": "Konten",
   "wallet.find.account": "Konto {n}",
-  "wallet.find.accountsDesc": "Bereits genutzte Konten sind ausgewählt, Konten in der Wallet sind abgehakt.",
+  "wallet.find.accountsDesc": "Wähle die Konten aus, die du hinzufügen möchtest.",
   "wallet.err.accountsInWallet": "Die gewählten Konten sind bereits in der Wallet.",
   "wallet.err.pqLegPath":
     "Die Ledger-Live-Konten 99 bis 101 sind für quantensichere Konten reserviert. Wählen Sie ein anderes Konto.",

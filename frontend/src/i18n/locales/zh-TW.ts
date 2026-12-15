@@ -114,7 +114,7 @@ const zhTW: LocaleDict = {
   "pq.title": "抗量子帳戶",
   "pq.badge": "抗量子帳戶",
   "pq.kind": "Virtual SPHINCS+",
-  "pq.restore.comeIn": "這些由此助記詞建立，會隨它一起匯入。助記詞指紋：{fingerprint}。",
+  "pq.restore.madeBy": "這些由此助記詞建立，與其他錢包把帳戶放在哪裡無關。助記詞指紋：{fingerprint}。",
   "settings.group.transactions": "交易",
   "settings.confirmations": "所需確認數",
   "settings.confirmations.desc":
@@ -1329,7 +1329,7 @@ const zhTW: LocaleDict = {
   "wallet.find.path": "建立它的錢包",
   "wallet.find.accountsGroup": "帳戶",
   "wallet.find.account": "帳戶 {n}",
-  "wallet.find.accountsDesc": "使用過的帳戶已預先選取；已在錢包中的帳戶會標示出來。",
+  "wallet.find.accountsDesc": "選取要新增的帳戶。",
   "wallet.err.accountsInWallet": "選取的帳戶已在錢包中。",
   "wallet.err.pqLegPath": "Ledger Live 帳戶 99 至 101 保留給抗量子帳戶使用。請選擇其他帳戶。",
   "wallet.accounts.show": "顯示 {name}",

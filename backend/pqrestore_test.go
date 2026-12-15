@@ -208,6 +208,24 @@ func TestPQRestore(t *testing.T) {
 			t.Fatalf("account %d: dry run %s, restore %s", i, preview.Accounts[i].Address, res.Accounts[i].Address)
 		}
 	}
+	for _, a := range preview.Accounts {
+		if a.InWallet {
+			t.Fatalf("before the restore, the dry run has %s in the wallet", a.Address)
+		}
+	}
+	// Looked at again, they're all in the wallet, under the names they took there
+	again, err := w.PQRestore(PQRestoreRequest{Words: ownerPhrase, DryRun: true}, testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, a := range again.Accounts {
+		if !a.InWallet || a.Name != res.Accounts[i].Name {
+			t.Fatalf("after the restore, the dry run's account %d: %+v", i, a)
+		}
+	}
+	if again.Known != len(again.Accounts) {
+		t.Fatalf("after the restore, %d of %d known", again.Known, len(again.Accounts))
+	}
 	if want, _ := restoreFingerprint(seed); res.Fingerprint != want || len(res.Fingerprint) != 8 {
 		t.Fatalf("fingerprint %q, want %q", res.Fingerprint, want)
 	}
@@ -427,11 +445,11 @@ func TestMergeRestoredKeepsOtherAddress(t *testing.T) {
 	}
 	other := mine
 	other.Address, other.State, other.ECDSASigner = util.Address{0x0b, 0xad}.Hex(), PQWatch, "0xbad"
-	if _, err := w.mergeRestored("seed-1", "", []pqAccount{other}, nil, nil); err != nil {
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{other}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	other.State, other.Generation = PQDeployed, 3
-	if _, err := w.mergeRestored("seed-1", "", []pqAccount{other}, nil, nil); err != nil {
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{other}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := w.pqAccounts()
@@ -441,11 +459,53 @@ func TestMergeRestoredKeepsOtherAddress(t *testing.T) {
 	// The same address found watch-only still is
 	same := mine
 	same.State = PQWatch
-	if _, err := w.mergeRestored("seed-1", "", []pqAccount{same}, nil, nil); err != nil {
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{same}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := w.pqAccounts(); got[0].State != PQWatch {
 		t.Fatalf("the same address found watch-only: %+v", got[0])
+	}
+}
+
+// TestMergeRestoredPick: with a pick, only the new accounts picked come
+// in, named in order; one already in the wallet is brought up to date
+// whether picked or not; an empty pick adds none, a nil one all.
+func TestMergeRestoredPick(t *testing.T) {
+	w, _ := newTestWallet(t)
+	if _, err := w.Create("Savings", testPassword); err != nil {
+		t.Fatal(err)
+	}
+	have := testPQAccount("seed-1", 0)
+	have.State = PQDeployed
+	if err := w.addPQAccount(have); err != nil {
+		t.Fatal(err)
+	}
+	a, b := testPQAccount("seed-1", 1), testPQAccount("seed-1", 2)
+	a.State, b.State = PQDeployed, PQDeployed
+	known := have
+	known.State = PQWatch
+	recs := []pqAccount{known, a, b}
+
+	if _, err := w.mergeRestored("seed-1", "", recs, []string{"x"}, []string{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := w.pqAccounts()
+	if len(got) != 1 || got[0].State != PQWatch {
+		t.Fatalf("empty pick: %+v", got)
+	}
+	res, err := w.mergeRestored("seed-1", "", recs, []string{"Picked"}, []string{strings.ToLower(b.Address)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ = w.pqAccounts()
+	if len(got) != 2 || got[1].Address != b.Address || got[1].Name != "Picked" || res.Known != 1 || len(res.Accounts) != 2 {
+		t.Fatalf("picked b: %+v (result %+v)", got, res)
+	}
+	if _, err := w.mergeRestored("seed-1", "", recs, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = w.pqAccounts(); len(got) != 3 {
+		t.Fatalf("nil pick: %+v", got)
 	}
 }
 
@@ -613,14 +673,14 @@ func TestMergeRestoredAdoptsOnlyChecked(t *testing.T) {
 	}
 	found := mine
 	found.State, found.Generation, found.Restore = PQDeployed, 2, RestoreCancel
-	if _, err := w.mergeRestored("seed-1", "", []pqAccount{found}, nil, nil); err != nil {
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{found}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := w.pqAccounts(); got[0].State != PQCreated || got[0].Generation != mine.Generation {
 		t.Fatalf("adopted unchecked: %+v", got[0])
 	}
 	checked := map[restoredKey]bool{keyOfRestored(found): true}
-	if _, err := w.mergeRestored("seed-1", "", []pqAccount{found}, nil, checked); err != nil {
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{found}, nil, nil, checked); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := w.pqAccounts(); got[0].State != PQDeployed || got[0].Generation != 2 || got[0].Restore != RestoreCancel {
@@ -636,7 +696,7 @@ func TestMergeRestoredAdoptsOnlyChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	found.State = PQWatch
-	if _, err := w.mergeRestored("seed-1", "", []pqAccount{found}, nil, checked); err != nil {
+	if _, err := w.mergeRestored("seed-1", "", []pqAccount{found}, nil, nil, checked); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := w.pqAccounts(); got[0].State != PQDeploying || got[0].DeployTx != (util.Hash{1}).Hex() || got[0].Generation != mine.Generation {

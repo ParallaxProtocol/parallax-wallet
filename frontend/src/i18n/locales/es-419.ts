@@ -130,7 +130,8 @@ const es: LocaleDict = {
   "pq.title": "Cuentas resistentes a la computación cuántica",
   "pq.badge": "Cuenta resistente a la computación cuántica",
   "pq.kind": "Virtual SPHINCS+",
-  "pq.restore.comeIn": "Esta frase las creó: llegan con ella. Huella de la frase: {fingerprint}.",
+  "pq.restore.madeBy":
+    "Esta frase las creó, sin importar dónde la otra billetera guardó sus cuentas. Huella de la frase: {fingerprint}.",
   "settings.group.transactions": "Transacciones",
   "settings.confirmations": "Confirmaciones necesarias",
   "settings.confirmations.desc":
@@ -1463,8 +1464,7 @@ const es: LocaleDict = {
   "wallet.find.path": "Creada con",
   "wallet.find.accountsGroup": "Cuentas",
   "wallet.find.account": "Cuenta {n}",
-  "wallet.find.accountsDesc":
-    "Las que ya se usaron vienen seleccionadas; las que ya están en la billetera aparecen marcadas.",
+  "wallet.find.accountsDesc": "Selecciona las cuentas que quieres agregar.",
   "wallet.err.accountsInWallet": "Las cuentas elegidas ya están en la billetera.",
   "wallet.err.pqLegPath":
     "Las cuentas 99 a 101 de Ledger Live están reservadas para las cuentas resistentes a la computación cuántica. Elige otra cuenta.",

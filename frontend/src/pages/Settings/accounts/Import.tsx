@@ -15,7 +15,7 @@ import { type Found, PHRASE_LENGTHS, pickKey, picksOf } from "../../Wallet/Phras
 import { Group, Reveal } from "../fields";
 import { FieldRow, SettingsFlow, Step, StepFooter, ToggleRow } from "./flow";
 import { BATCH, PhrasePicker } from "./Picker";
-import { QuantumSafeFound, type QuantumSafeLook } from "./QuantumSafeFound";
+import { QuantumSafeFound, usePQPicks, type QuantumSafeLook } from "./QuantumSafeFound";
 import { addedToWallet } from "./Find";
 
 /**
@@ -175,8 +175,8 @@ export function ImportKey({ lead, onBack, onDone }: { lead: string; onBack: () =
  * wallet's companion app does: the words, then the accounts the phrase
  * holds, found along the paths wallets use (MetaMask's standard one,
  * Ledger Live's, the legacy one) with what each holds on chain, for the
- * user to pick, and the quantum-safe accounts it made, which come in with
- * it (QuantumSafeFound). Nothing is stored until the last step.
+ * user to pick, and the quantum-safe accounts it made, picked below them
+ * (QuantumSafeFound). Nothing is stored until the last step.
  */
 export function PhraseImport({ lead, onBack, onDone }: { lead: string; onBack: () => void; onDone: () => void }) {
   const t = useT();
@@ -190,6 +190,7 @@ export function PhraseImport({ lead, onBack, onDone }: { lead: string; onBack: (
   const [found, setFound] = useState<Found>({ standard: [], ledgerlive: [], legacy: [] });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [pqLook, setPQLook] = useState<QuantumSafeLook>({ done: false });
+  const pq = usePQPicks(pqLook);
   const { busy, error, setError, run } = useBusy();
 
   // Nothing typed here outlives the page
@@ -323,9 +324,9 @@ export function PhraseImport({ lead, onBack, onDone }: { lead: string; onBack: (
   }
 
   const picks = picksOf(found, picked);
-  // Quantum-safe accounts come in too, once found: the import doesn't wait
-  // on the search (a phrase's Find accounts finds them later)
-  const pqNew = pqLook.done && pqLook.fresh > 0;
+  // Quantum-safe accounts picked, once found: the import doesn't wait on
+  // the search (a phrase's Find accounts finds them later)
+  const pqPicks = pq.picks.map((a) => a.address);
 
   return (
     <SettingsFlow title={t("wallet.import.chooseTitle")} steps={steps} current={2}>
@@ -350,25 +351,36 @@ export function PhraseImport({ lead, onBack, onDone }: { lead: string; onBack: (
             }
           }}
           error={error}
+          extra={
+            <QuantumSafeFound
+              req={{ words, passphrase: pass }}
+              onLook={setPQLook}
+              picked={pq.picked}
+              onToggle={pq.toggle}
+            />
+          }
         />
-        <QuantumSafeFound req={{ words, passphrase: pass }} onLook={setPQLook} />
-        <StepFooter onBack={() => setStage("phrase")} hint={t("wallet.import.picked", { n: picks.length })}>
+        <StepFooter
+          onBack={() => setStage("phrase")}
+          hint={t("wallet.import.picked", { n: picks.length + pqPicks.length })}
+        >
           <button
             type="button"
             className="btn btn-primary"
-            disabled={busy || (picks.length === 0 && !pqNew)}
+            disabled={busy || (picks.length === 0 && pqPicks.length === 0)}
             onClick={async () => {
               const acc = await run(async () => {
                 // The standard accounts picked, with the phrase; then its quantum-safe
                 // ones, which find the phrase there (or keep it, if none was picked)
-                const named = phraseNames(picks, pqNew ? pqLook.fresh : 0);
+                const named = phraseNames(picks, pqPicks.length);
                 if (picks.length > 0) {
                   await api.walletImportSeed("", words, pass, named.picks);
                   // Imported: a retry, should the quantum-safe ones fail, does only those, named after these
                   addedToWallet(found, picked, setFound, setPicked);
                   await wallet.refresh();
                 }
-                if (pqNew) await api.pqRestore({ words, passphrase: pass, names: named.pq });
+                if (pqPicks.length > 0)
+                  await api.pqRestore({ words, passphrase: pass, names: named.pq, pick: pqPicks });
                 return true;
               });
               if (acc) {

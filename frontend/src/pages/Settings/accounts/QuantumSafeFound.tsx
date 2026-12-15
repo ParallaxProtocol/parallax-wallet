@@ -1,43 +1,92 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { Eye, OctagonAlert, RefreshCw } from "lucide-react";
-import { api, BackendError, walletError, type PQRestoreRequest, type PQRestoreResult } from "../../../lib/api";
-import { formatBalance, formatInt, formatPercent } from "../../../lib/format";
+import {
+  api,
+  BackendError,
+  walletError,
+  type PQAccount,
+  type PQRestoreRequest,
+  type PQRestoreResult,
+} from "../../../lib/api";
+import { formatInt, formatPercent } from "../../../lib/format";
 import { nodeState, syncProgress, useNode } from "../../../lib/live";
 import { STAGGER, useStagger } from "../../../lib/motion";
 import { usePQAvailable } from "../../../lib/wallet";
 import { useT } from "../../../i18n";
 import { ActivitySpinner } from "../../../components/ui/ActivitySpinner";
-import { AddressAvatar } from "../../../components/ui/AddressAvatar";
 import { QuantumSafeBadge } from "../../../components/ui/AccountParts";
 import { Pill } from "../../../components/ui/Pill";
 import { Panel } from "../../../components/ui/Panel";
 import { CardRow } from "../../../components/ui/CardRow";
 import { NodeOffRow } from "../../Wallet/common";
-import { Group } from "../fields";
+import { PickRow } from "./Picker";
 
 /**
  * What a phrase's quantum-safe accounts came to: still being looked for, or
- * how many were found and how many of them come in new; ran, the network
- * was asked (a dry run answered, found any or none), so the phrase's
- * Ledger Live accounts kept for them are known (backend seed.go legsTaken).
+ * the accounts found (each saying whether it's in the wallet already);
+ * ran, the network was asked (a dry run answered, found any or none), so
+ * the phrase's Ledger Live accounts kept for them are known (backend
+ * seed.go legsTaken).
  */
-export type QuantumSafeLook = { done: false } | { done: true; found: number; fresh: number; ran?: boolean };
+export type QuantumSafeLook = { done: false } | { done: true; accounts: PQAccount[]; ran?: boolean };
+
+/**
+ * usePQPicks is which of a phrase's quantum-safe accounts not in the
+ * wallet are picked: as a look finds them, every one, since an account is
+ * found only if it was used (backend restore scan), as the scans pick the
+ * used accounts along a path; then as the user ticks them. picks are
+ * those picked, in the order found, which is the order the restore names
+ * them in.
+ */
+export function usePQPicks(look: QuantumSafeLook) {
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const accounts = useMemo(() => (look.done ? look.accounts : []), [look]);
+  // The new ones found, as a key: picked afresh only when they change
+  const fresh = accounts
+    .filter((a) => !a.inWallet)
+    .map((a) => a.address.toLowerCase())
+    .join();
+  useEffect(() => {
+    setPicked(new Set(fresh ? fresh.split(",") : []));
+  }, [fresh]);
+  const picks = accounts.filter((a) => !a.inWallet && picked.has(a.address.toLowerCase()));
+  const toggle = (address: string) =>
+    setPicked((p) => {
+      const next = new Set(p);
+      const k = address.toLowerCase();
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next;
+    });
+  return { picked, picks, toggle };
+}
 
 /**
  * QuantumSafeFound is the quantum-safe accounts a recovery phrase made
- * (docs/virtual-sphincsplus-spec.md §18), looked for as its standard accounts are
- * picked, in the same flow: nothing to choose, they come in with the
- * phrase. It only looks (a dry run), so nothing is stored until the
- * flow's last step restores them. The phrase's ERC-8499 fingerprint is
- * shown (§6.3), and why an account is watch-only. Nothing shows when the
- * phrase made none, or none can be on this network (none is looked for
- * then, usePQAvailable). While they can't be looked for
- * (the node stopped or syncing, or the look failed) it says so, and that
- * Find accounts on the phrase looks again later; syncing, they're looked
- * for once it's done.
+ * (docs/virtual-sphincsplus-spec.md §18), looked for as its standard
+ * accounts are picked and drawn as they are, to pick from, below them in
+ * the same group: they don't depend on the path looked along. It only
+ * looks (a dry run), so nothing is stored until the flow's last step
+ * restores those picked (usePQPicks). The phrase's ERC-8499 fingerprint
+ * is shown (§6.3), and why an account is watch-only. Nothing shows when
+ * the phrase made none, or none can be on this network (none is looked
+ * for then, usePQAvailable). While they can't be looked for (the node
+ * stopped or syncing, or the look failed) it says so, and that Find
+ * accounts on the phrase looks again later; syncing, they're looked for
+ * once it's done.
  */
-export function QuantumSafeFound({ req, onLook }: { req: PQRestoreRequest; onLook: (l: QuantumSafeLook) => void }) {
+export function QuantumSafeFound({
+  req,
+  onLook,
+  picked,
+  onToggle,
+}: {
+  req: PQRestoreRequest;
+  onLook: (l: QuantumSafeLook) => void;
+  picked: Set<string>;
+  onToggle: (address: string) => void;
+}) {
   const t = useT();
   const stagger = useStagger();
   const node = useNode();
@@ -57,7 +106,7 @@ export function QuantumSafeFound({ req, onLook }: { req: PQRestoreRequest; onLoo
     if (kept.current?.key === key) {
       const r = kept.current.result;
       setSearching(false);
-      onLook({ done: true, found: r?.accounts.length ?? 0, fresh: r ? r.accounts.length - r.known : 0, ran: true });
+      onLook({ done: true, accounts: r?.accounts ?? [], ran: true });
       return;
     }
     setResult(null);
@@ -66,7 +115,7 @@ export function QuantumSafeFound({ req, onLook }: { req: PQRestoreRequest; onLoo
     // goes on without them (saying why, in the second case)
     if (!available || state !== "synced") {
       setSearching(false);
-      onLook({ done: true, found: 0, fresh: 0 });
+      onLook({ done: true, accounts: [] });
       return;
     }
     let alive = true;
@@ -79,7 +128,7 @@ export function QuantumSafeFound({ req, onLook }: { req: PQRestoreRequest; onLoo
           if (!alive) return;
           kept.current = { key, result: r };
           setResult(r);
-          onLook({ done: true, found: r.accounts.length, fresh: r.accounts.length - r.known, ran: true });
+          onLook({ done: true, accounts: r.accounts, ran: true });
         },
         (e: unknown) => {
           if (!alive) return;
@@ -88,7 +137,7 @@ export function QuantumSafeFound({ req, onLook }: { req: PQRestoreRequest; onLoo
           const none = code === "pq.err.nothingFound";
           if (none) kept.current = { key, result: null };
           if (!none && code !== "pq.err.noDeployment") setError(walletError(e, t));
-          onLook({ done: true, found: 0, fresh: 0, ran: none });
+          onLook({ done: true, accounts: [], ran: none });
         },
       )
       .finally(() => alive && setSearching(false));
@@ -103,7 +152,7 @@ export function QuantumSafeFound({ req, onLook }: { req: PQRestoreRequest; onLoo
   const shown = found ? found.result : result;
   if (searching && !found) {
     return (
-      <Group title={t("pq.title")}>
+      <Section>
         <Panel className="flex items-center gap-3.5 px-4 py-3">
           <ActivitySpinner size={18} />
           <span className="flex min-w-0 flex-col">
@@ -111,14 +160,14 @@ export function QuantumSafeFound({ req, onLook }: { req: PQRestoreRequest; onLoo
             <span className="text-sm text-muted-foreground">{t("pq.restore.searchingDesc")}</span>
           </span>
         </Panel>
-      </Group>
+      </Section>
     );
   }
   // Not looked for: why, and that Find accounts on the phrase looks later
   if (!found && (state !== "synced" || error)) {
     const progress = syncProgress(node);
     return (
-      <Group title={t("pq.title")}>
+      <Section>
         <Panel>
           {state === "stopped" ? (
             <NodeOffRow inPanel desc={t("pq.restore.needsNode")} />
@@ -145,16 +194,15 @@ export function QuantumSafeFound({ req, onLook }: { req: PQRestoreRequest; onLoo
             />
           )}
         </Panel>
-      </Group>
+      </Section>
     );
   }
   if (!shown || shown.accounts.length === 0) return null;
   // The phrase's fingerprint in its sentence, wherever the language puts it
-  const [before, after = ""] = t("pq.restore.comeIn").split("{fingerprint}");
-  const watched = shown.accounts.some((a) => a.state === "watch");
+  const [before, after = ""] = t("pq.restore.madeBy").split("{fingerprint}");
+  const watched = shown.accounts.some((a) => a.state === "watch" && !a.inWallet);
   return (
-    <Group
-      title={t("pq.title")}
+    <Section
       desc={
         <>
           {before}
@@ -166,21 +214,27 @@ export function QuantumSafeFound({ req, onLook }: { req: PQRestoreRequest; onLoo
       <Panel className="overflow-hidden">
         <motion.ul {...stagger} className="divide-y divide-border">
           {shown.accounts.map((a) => (
-            <motion.li key={a.id} variants={STAGGER.item} className="flex items-center gap-3.5 px-4 py-3">
-              <AddressAvatar address={a.address} size={32} />
-              <span className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="truncate">{a.name || t("pq.restore.accountN", { n: formatInt(a.index + 1) })}</span>
-                {a.state === "deployed" ? (
-                  <QuantumSafeBadge />
-                ) : (
-                  <Pill tone={a.state === "watch" ? "warn" : "neutral"}>{t(`pq.state.${a.state}`)}</Pill>
-                )}
-              </span>
-              {a.balanceWei !== "" && (
-                <span className="shrink-0 tabular-nums">
-                  {formatBalance(a.balanceWei)} <span className="text-muted-foreground">LAX</span>
-                </span>
-              )}
+            <motion.li key={a.id} variants={STAGGER.item}>
+              <PickRow
+                address={a.address}
+                balanceWei={a.balanceWei}
+                picked={picked.has(a.address.toLowerCase())}
+                onToggle={() => onToggle(a.address)}
+                inWallet={a.inWallet}
+                label={
+                  <span className="truncate">{a.name || t("pq.restore.accountN", { n: formatInt(a.index + 1) })}</span>
+                }
+                pills={
+                  <>
+                    {a.state === "deployed" ? (
+                      <QuantumSafeBadge />
+                    ) : (
+                      <Pill tone={a.state === "watch" ? "warn" : "neutral"}>{t(`pq.state.${a.state}`)}</Pill>
+                    )}
+                    {a.inWallet && <Pill>{t("wallet.import.inWallet")}</Pill>}
+                  </>
+                }
+              />
             </motion.li>
           ))}
         </motion.ul>
@@ -191,6 +245,23 @@ export function QuantumSafeFound({ req, onLook }: { req: PQRestoreRequest; onLoo
           </div>
         )}
       </Panel>
-    </Group>
+    </Section>
+  );
+}
+
+/**
+ * Section is the quantum-safe accounts' part of the Accounts group, below
+ * the path's: a subheading, what it says of them, then what's there.
+ */
+function Section({ desc, children }: { desc?: ReactNode; children: ReactNode }) {
+  const t = useT();
+  return (
+    <div className="mt-3 flex flex-col gap-2.5">
+      <div className="flex flex-col gap-0.5 px-1">
+        <h4 className="text-sm font-semibold">{t("pq.title")}</h4>
+        {desc && <p className="text-sm text-muted-foreground">{desc}</p>}
+      </div>
+      {children}
+    </div>
   );
 }

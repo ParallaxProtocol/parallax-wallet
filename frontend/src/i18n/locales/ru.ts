@@ -129,7 +129,8 @@ const ru: LocaleDict = {
   "pq.title": "Квантово-устойчивые аккаунты",
   "pq.badge": "Квантово-устойчивый аккаунт",
   "pq.kind": "Virtual SPHINCS+",
-  "pq.restore.comeIn": "Их создала эта фраза: они добавятся вместе с ней. Отпечаток фразы: {fingerprint}.",
+  "pq.restore.madeBy":
+    "Их создала эта фраза, где бы другой кошелёк ни хранил свои аккаунты. Отпечаток фразы: {fingerprint}.",
   "settings.group.transactions": "Транзакции",
   "settings.confirmations": "Нужно подтверждений",
   "settings.confirmations.desc":
@@ -1466,7 +1467,7 @@ const ru: LocaleDict = {
   "wallet.find.path": "Создан в",
   "wallet.find.accountsGroup": "Аккаунты",
   "wallet.find.account": "Аккаунт {n}",
-  "wallet.find.accountsDesc": "Использованные аккаунты уже выбраны, а те, что уже есть в кошельке, отмечены.",
+  "wallet.find.accountsDesc": "Выберите аккаунты, которые хотите добавить.",
   "wallet.err.accountsInWallet": "Выбранные аккаунты уже есть в кошельке.",
   "wallet.err.pqLegPath":
     "Аккаунты Ledger Live с 99 по 101 зарезервированы для квантово-устойчивых аккаунтов. Выберите другой аккаунт.",

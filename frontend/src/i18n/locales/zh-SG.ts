@@ -113,7 +113,7 @@ const zhSG: LocaleDict = {
   "pq.title": "抗量子账户",
   "pq.badge": "抗量子账户",
   "pq.kind": "Virtual SPHINCS+",
-  "pq.restore.comeIn": "这些由此助记词创建，会随它一起导入。助记词指纹：{fingerprint}。",
+  "pq.restore.madeBy": "这些由此助记词创建，与其他钱包把账户放在哪里无关。助记词指纹：{fingerprint}。",
   "settings.group.transactions": "交易",
   "settings.confirmations": "所需确认数",
   "settings.confirmations.desc":
@@ -1325,7 +1325,7 @@ const zhSG: LocaleDict = {
   "wallet.find.path": "创建它的钱包",
   "wallet.find.accountsGroup": "账户",
   "wallet.find.account": "账户 {n}",
-  "wallet.find.accountsDesc": "使用过的账户已自动选中；已在钱包中的账户已标记勾选。",
+  "wallet.find.accountsDesc": "选择要添加的账户。",
   "wallet.err.accountsInWallet": "所选账户已在钱包中。",
   "wallet.err.pqLegPath": "Ledger Live 账户 99 至 101 保留给抗量子账户使用。请选择其他账户。",
   "wallet.accounts.show": "显示 {name}",

@@ -666,6 +666,9 @@ type PQAccountView struct {
 	// gone; payments the reserve can't pay go through a relay service
 	// meanwhile
 	ReserveHeld bool `json:"reserveHeld,omitempty"`
+	// InWallet: a restore's dry run found it already in the wallet
+	// (restorePreview), so there's nothing to pick it for
+	InWallet bool `json:"inWallet,omitempty"`
 }
 
 // pqView is a's view, with its balance and its fee reserve's from

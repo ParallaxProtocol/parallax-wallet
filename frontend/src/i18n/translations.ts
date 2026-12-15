@@ -149,7 +149,8 @@ export const en = {
   "pq.title": "Quantum-safe accounts",
   "pq.badge": "Quantum-safe account",
   "pq.kind": "Virtual SPHINCS+",
-  "pq.restore.comeIn": "This phrase made these: they come in with it. Phrase fingerprint: {fingerprint}.",
+  "pq.restore.madeBy":
+    "This phrase made these, wherever the other wallet kept its accounts. Phrase fingerprint: {fingerprint}.",
   "settings.group.transactions": "Transactions",
   "settings.confirmations": "Confirmations needed",
   "settings.confirmations.desc":
@@ -1453,7 +1454,7 @@ export const en = {
   "wallet.find.path": "Made by",
   "wallet.find.accountsGroup": "Accounts",
   "wallet.find.account": "Account {n}",
-  "wallet.find.accountsDesc": "Those that have been used are already selected; those in the wallet are ticked off.",
+  "wallet.find.accountsDesc": "Select the accounts you want to add.",
   "wallet.err.accountsInWallet": "The accounts picked are already in the wallet.",
   "wallet.err.pqLegPath": "Ledger Live accounts 99 to 101 are kept for quantum-safe accounts. Pick another account.",
   "wallet.accounts.show": "Show {name}",

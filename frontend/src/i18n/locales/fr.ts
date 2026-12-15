@@ -132,7 +132,8 @@ const fr: LocaleDict = {
   "pq.title": "Comptes résistants au quantique",
   "pq.badge": "Compte résistant au quantique",
   "pq.kind": "Virtual SPHINCS+",
-  "pq.restore.comeIn": "Cette phrase les a créés : ils arrivent avec elle. Empreinte de la phrase : {fingerprint}.",
+  "pq.restore.madeBy":
+    "Cette phrase les a créés, où que l’autre portefeuille ait rangé ses comptes. Empreinte de la phrase : {fingerprint}.",
   "settings.group.transactions": "Transactions",
   "settings.confirmations": "Confirmations requises",
   "settings.confirmations.desc":
@@ -1476,8 +1477,7 @@ const fr: LocaleDict = {
   "wallet.find.path": "Créé avec",
   "wallet.find.accountsGroup": "Comptes",
   "wallet.find.account": "Compte {n}",
-  "wallet.find.accountsDesc":
-    "Ceux qui ont déjà servi sont présélectionnés ; ceux déjà dans le portefeuille sont marqués comme tels.",
+  "wallet.find.accountsDesc": "Sélectionnez les comptes que vous voulez ajouter.",
   "wallet.err.accountsInWallet": "Les comptes choisis sont déjà dans le portefeuille.",
   "wallet.err.pqLegPath":
     "Les comptes Ledger Live 99 à 101 sont réservés aux comptes résistants au quantique. Choisissez un autre compte.",
