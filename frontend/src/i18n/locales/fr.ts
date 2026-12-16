@@ -670,8 +670,6 @@ const fr: LocaleDict = {
   "strip.pending": "en attente",
   "strip.queued": "{n} en file d’attente",
   "strip.fee": "Frais recommandés",
-  "strip.feeTarget": "Estimation intelligente, sous {n} blocs",
-  "strip.feeWarming": "Prix suggéré, estimation intelligente en rodage",
   "strip.feeSuggested": "Prix du gaz suggéré",
   "details.nodeId": "ID du nœud",
   "details.enode": "URL enode",

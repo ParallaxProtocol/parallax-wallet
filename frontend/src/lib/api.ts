@@ -332,11 +332,6 @@ export type NodeDetails = {
   /** The pool's size: its transactions' encoded bytes. */
   txBytes: number;
   gasPriceWei: string;
-  smartFee: boolean;
-  smartFeeWei: string;
-  smartFeeTarget: number;
-  smartFeeBlocks: number;
-  smartFeeFallback: boolean;
   diskFreeBytes: number;
   diskStopBelowBytes: number;
   syncModeConfigured: string;

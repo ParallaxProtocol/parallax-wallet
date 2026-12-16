@@ -608,8 +608,6 @@ const zhSG: LocaleDict = {
   "strip.pending": "待处理",
   "strip.queued": "{n} 笔排队中",
   "strip.fee": "推荐手续费",
-  "strip.feeTarget": "智能手续费，{n} 个区块内确认",
-  "strip.feeWarming": "建议价格，智能手续费估算预热中",
   "strip.feeSuggested": "建议 Gas 价格",
   "details.nodeId": "节点 ID",
   "details.enode": "Enode URL",

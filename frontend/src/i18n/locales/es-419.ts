@@ -668,8 +668,6 @@ const es: LocaleDict = {
   "strip.pending": "pendientes",
   "strip.queued": "{n} en cola",
   "strip.fee": "Comisión recomendada",
-  "strip.feeTarget": "Comisión inteligente, en {n} bloques",
-  "strip.feeWarming": "Precio sugerido, el estimador inteligente se está calentando",
   "strip.feeSuggested": "Precio del gas sugerido",
   "details.nodeId": "ID del nodo",
   "details.enode": "URL enode",

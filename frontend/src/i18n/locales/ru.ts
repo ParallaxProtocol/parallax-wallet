@@ -667,8 +667,6 @@ const ru: LocaleDict = {
   "strip.pending": "ожидают",
   "strip.queued": "В очереди: {n}",
   "strip.fee": "Рекомендуемая комиссия",
-  "strip.feeTarget": "Умная оценка, целевое число блоков: {n}",
-  "strip.feeWarming": "Предлагаемая цена: умная оценка ещё собирает данные",
   "strip.feeSuggested": "Предлагаемая цена газа",
   "details.nodeId": "ID узла",
   "details.enode": "Enode URL",

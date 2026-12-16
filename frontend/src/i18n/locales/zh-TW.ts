@@ -610,8 +610,6 @@ const zhTW: LocaleDict = {
   "strip.pending": "待處理",
   "strip.queued": "{n} 筆排隊中",
   "strip.fee": "建議手續費",
-  "strip.feeTarget": "智慧手續費，{n} 個區塊內",
-  "strip.feeWarming": "建議價格，智慧手續費暖機中",
   "strip.feeSuggested": "建議 Gas 價格",
   "details.nodeId": "節點 ID",
   "details.enode": "Enode URL",

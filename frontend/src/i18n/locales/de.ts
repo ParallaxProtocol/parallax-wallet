@@ -685,8 +685,6 @@ const de: LocaleDict = {
   "strip.pending": "ausstehend",
   "strip.queued": "{n} in Warteschlange",
   "strip.fee": "Empfohlene Gebühr",
-  "strip.feeTarget": "Smart Fee, innerhalb von {n} Blöcken",
-  "strip.feeWarming": "Vorgeschlagener Preis, Smart Fee lernt noch",
   "strip.feeSuggested": "Vorgeschlagener Gas-Preis",
   "details.nodeId": "Node-ID",
   "details.enode": "Enode-URL",

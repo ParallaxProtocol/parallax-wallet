@@ -668,8 +668,6 @@ const ptBR: LocaleDict = {
   "strip.pending": "pendentes",
   "strip.queued": "{n} na fila",
   "strip.fee": "Taxa recomendada",
-  "strip.feeTarget": "Smart Fee, em até {n} blocos",
-  "strip.feeWarming": "Preço sugerido, Smart Fee aquecendo",
   "strip.feeSuggested": "Preço do gas sugerido",
   "details.nodeId": "ID do nó",
   "details.enode": "URL enode",

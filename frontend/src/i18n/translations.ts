@@ -679,8 +679,6 @@ export const en = {
   "strip.pending": "pending",
   "strip.queued": "{n} queued",
   "strip.fee": "Recommended fee",
-  "strip.feeTarget": "Smart fee, within {n} blocks",
-  "strip.feeWarming": "Suggested price, smart fee warming up",
   "strip.feeSuggested": "Suggested gas price",
   "details.nodeId": "Node ID",
   "details.enode": "Enode URL",

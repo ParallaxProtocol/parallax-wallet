@@ -278,15 +278,10 @@ type NodeDetails struct {
 	BlocksToHalving  uint64 `json:"blocksToHalving"`
 
 	// Mempool and fees
-	TxPending        int    `json:"txPending"`
-	TxQueued         int    `json:"txQueued"`
-	TxBytes          uint64 `json:"txBytes"`          // the pool's size: its transactions' encoded bytes
-	GasPriceWei      string `json:"gasPriceWei"`      // what eth_gasPrice would suggest now
-	SmartFee         bool   `json:"smartFee"`         // the smart fee estimator is on
-	SmartFeeWei      string `json:"smartFeeWei"`      // its estimate for SmartFeeTarget blocks; empty while it has none
-	SmartFeeTarget   int    `json:"smartFeeTarget"`   // the confirmation target asked of it, in blocks
-	SmartFeeBlocks   int    `json:"smartFeeBlocks"`   // blocks of data it has gathered: its warm-up
-	SmartFeeFallback bool   `json:"smartFeeFallback"` // the estimate came from the legacy oracle
+	TxPending   int    `json:"txPending"`
+	TxQueued    int    `json:"txQueued"`
+	TxBytes     uint64 `json:"txBytes"`     // the pool's size: its transactions' encoded bytes
+	GasPriceWei string `json:"gasPriceWei"` // what eth_gasPrice would suggest now: the Send page's suggestion
 
 	// Storage
 	DiskFreeBytes      uint64 `json:"diskFreeBytes"`

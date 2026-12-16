@@ -243,28 +243,12 @@ function Expander({
 }
 
 /**
- * FeeStat is the fee to offer now: the smart fee estimate when the
- * estimator has one, otherwise the suggested gas price, its detail line
- * saying which it is.
+ * FeeStat is the fee to offer now: the gas price the Send page suggests,
+ * for regular and quantum-safe accounts alike.
  */
 function FeeStat({ details: d }: { details: NodeDetails | null }) {
   const t = useT();
   if (!d?.running) return <Stat label={t("strip.fee")} value="—" detail="…" />;
-  const smart = d.smartFee && !!d.smartFeeWei && !d.smartFeeFallback;
-  const wei = smart ? d.smartFeeWei : d.gasPriceWei;
-  const [amount, unit] = wei ? formatGwei(wei).split(" ") : ["—", undefined];
-  return (
-    <Stat
-      label={t("strip.fee")}
-      value={amount}
-      unit={unit}
-      detail={
-        smart
-          ? t("strip.feeTarget", { n: d.smartFeeTarget })
-          : d.smartFee
-            ? t("strip.feeWarming")
-            : t("strip.feeSuggested")
-      }
-    />
-  );
+  const [amount, unit] = d.gasPriceWei ? formatGwei(d.gasPriceWei).split(" ") : ["—", undefined];
+  return <Stat label={t("strip.fee")} value={amount} unit={unit} detail={t("strip.feeSuggested")} />;
 }

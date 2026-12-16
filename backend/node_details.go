@@ -17,10 +17,6 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
-// smartFeeTarget is the confirmation target the Overview asks the smart fee
-// estimator about: six blocks, about an hour at the 10 minute target.
-const smartFeeTarget = 6
-
 // Details returns the Overview's fuller picture of the running node. Every
 // part is read directly from the live node, so a part that fails is left
 // empty rather than failing the whole snapshot.
@@ -38,8 +34,6 @@ func (n *NodeController) Details() NodeDetails {
 		DaemonMeta:         parallaxpkg.VersionMeta,
 		DaemonCommit:       daemonCommit(),
 		SyncModeConfigured: guiCfg.SyncMode,
-		SmartFee:           guiCfg.EnableSmartFee,
-		SmartFeeTarget:     smartFeeTarget,
 		InboundAllowed:     !guiCfg.BlockInbound,
 		MaxPeers:           guiCfg.MaxPeers,
 	}
@@ -85,17 +79,6 @@ func (n *NodeController) Details() NodeDetails {
 	defer cancel()
 	if price, err := parallax.APIBackend.SuggestGasTipCap(ctx); err == nil && price != nil {
 		d.GasPriceWei = price.String()
-	}
-	if guiCfg.EnableSmartFee {
-		if fee, meta, err := parallax.APIBackend.EstimateSmartFee(ctx, smartFeeTarget); err == nil {
-			if fee != nil {
-				d.SmartFeeWei = fee.String()
-			}
-			if meta != nil {
-				d.SmartFeeBlocks = meta.DataBlocks
-				d.SmartFeeFallback = meta.LegacyFallback
-			}
-		}
 	}
 
 	// Storage: free space where the chain lives, and where the node stops
