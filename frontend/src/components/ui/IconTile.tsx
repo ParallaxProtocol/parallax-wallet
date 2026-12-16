@@ -28,12 +28,15 @@ export function IconTile({
   small,
   large,
   className = "",
+  iconClassName = "",
 }: {
   icon: LucideIcon;
   color: string;
   small?: boolean;
   large?: boolean;
   className?: string;
+  /** The symbol's own classes: a spinner's turning. */
+  iconClassName?: string;
 }) {
   return (
     <span
@@ -43,7 +46,10 @@ export function IconTile({
       } ${className}`}
       style={{ background: `linear-gradient(180deg, color-mix(in oklab, ${color}, white 18%), ${color})` }}
     >
-      <Icon className={large ? "size-6" : small ? "size-3" : "size-4"} strokeWidth={small ? 2.25 : 2} />
+      <Icon
+        className={`${large ? "size-6" : small ? "size-3" : "size-4"} ${iconClassName}`}
+        strokeWidth={small ? 2.25 : 2}
+      />
     </span>
   );
 }

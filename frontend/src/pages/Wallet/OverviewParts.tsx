@@ -77,6 +77,7 @@ export function OverviewCards({ account, view }: { account: WalletAccount; view:
         icon={LoaderCircle}
         count={pending + confirming.length}
         counting={!view}
+        moving={pending + confirming.length > 0}
         label={t("wallet.month.moving")}
         line={
           confirming.length > 0

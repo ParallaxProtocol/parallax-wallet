@@ -9,7 +9,8 @@ import { IconTile } from "./IconTile";
  * SummaryCard is one of a page's lists (the Payments page's, the
  * Overview's glance at the month), as a smart list atop Reminders: its tile, how many it holds, gliding as that changes, its
  * name and what it comes to. It's the list's tab: chosen, it's ringed in
- * its colour.
+ * its colour. What it counts under way (moving), its symbol turns and its
+ * tile pulses.
  */
 export function SummaryCard({
   active,
@@ -22,6 +23,7 @@ export function SummaryCard({
   dot,
   counting,
   figure,
+  moving,
 }: {
   /** Whether it's the list shown, when it's one of a page's tabs; unset for a card that takes somewhere. */
   active?: boolean;
@@ -37,6 +39,8 @@ export function SummaryCard({
   counting?: boolean;
   /** What it shows large in its count's place: an amount. */
   figure?: string;
+  /** What it counts is under way: its symbol turns and its tile pulses, as a waiting row's StatusTile. */
+  moving?: boolean;
 }) {
   return (
     <motion.button
@@ -58,7 +62,19 @@ export function SummaryCard({
     >
       <span className="flex items-center justify-between">
         <span className="relative">
-          <IconTile icon={icon} color={color} />
+          {moving && (
+            <span
+              aria-hidden
+              className="status-pulse absolute inset-0 rounded-[8px] border-2"
+              style={{ borderColor: color }}
+            />
+          )}
+          <IconTile
+            icon={icon}
+            color={color}
+            className="relative"
+            iconClassName={moving ? "animate-spin [animation-duration:1.4s]" : ""}
+          />
           <AnimatePresence>
             {dot && (
               <motion.span
