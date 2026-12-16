@@ -40,6 +40,17 @@ chain=$(cast chain-id --rpc-url "$rpc")
 say "Unlocking $account to read its address:"
 deployer=$(cast wallet address --account "$account")
 nonce=$(cast nonce "$deployer" --rpc-url "$rpc")
+# A transaction an earlier run sent may still wait to be mined: sending
+# again would put a second one at its nonce. Wait for it instead.
+pending=$(cast nonce "$deployer" --block pending --rpc-url "$rpc")
+if [ "$pending" -gt "$nonce" ]; then
+  say "$deployer has $((pending - nonce)) transaction(s) waiting to be mined (nonce $nonce, pending $pending)."
+  [ "$broadcast" = --broadcast ] || die "run again once they are mined, or with --broadcast to wait for them"
+  say "Waiting for them (blocks come about every 10 minutes)..."
+  until [ "$(cast nonce "$deployer" --rpc-url "$rpc")" -ge "$pending" ]; do sleep 30; done
+  nonce=$(cast nonce "$deployer" --rpc-url "$rpc")
+  say "Mined: nonce $nonce."
+fi
 price=$(cast gas-price --rpc-url "$rpc")
 balance=$(cast balance "$deployer" --rpc-url "$rpc")
 
@@ -106,9 +117,13 @@ txs="deployments/$chain-transactions.json"
 # Sends one creation, then waits until it is mined and checks it
 send() { # name creation gas expected-address
   say "Sending the $1 (unlock $account):"
-  local tx
-  tx=$(cast send --rpc-url "$rpc" --account "$account" --from "$deployer" --legacy \
-    --gas-price "$price" --gas-limit "$3" --async --create "$2")
+  local out tx
+  # cast logs on stdout too (a Parallax block it fails to decode, for one):
+  # the hash is the last 32-byte hex it prints
+  out=$(cast send --rpc-url "$rpc" --account "$account" --from "$deployer" --legacy \
+    --gas-price "$price" --gas-limit "$3" --async --create "$2" 2>&1) || die "sending the $1 failed: $out"
+  tx=$(grep -oE '0x[0-9a-fA-F]{64}' <<<"$out" | tail -1)
+  [ -n "$tx" ] || die "cast send gave no transaction hash for the $1: $out"
   jq --arg k "$1" --arg tx "$tx" '.[$k] = $tx' "$txs" >"$txs.tmp" && mv "$txs.tmp" "$txs"
   say "$1: $tx, waiting for it to be mined (blocks come about every 10 minutes)"
   local r
