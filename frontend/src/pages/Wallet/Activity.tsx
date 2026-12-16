@@ -1,17 +1,17 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
-  ArrowDownLeft,
+  ArrowDown,
   ArrowUp,
-  ArrowUpRight,
   Ban,
   CalendarDays,
   ChevronRight,
-  Clock,
+  ExternalLink,
   History,
+  List,
   Pickaxe,
   Search,
   Upload,
@@ -26,6 +26,7 @@ import {
   type AddressView,
   type HistoryPage,
   type HistoryQuery,
+  type HistoryStats,
   type HistoryToken,
   type HistoryTx,
   type PQStuck,
@@ -42,16 +43,19 @@ import { useNodeSwitch } from "../../lib/nodeSwitch";
 import { ToolbarAccessory } from "../../lib/toolbar";
 import { useAgo, useLang, useT, useTn } from "../../i18n";
 import { Facts, Fact, Panel, Section } from "../../components/ui/Panel";
-import { IconBadge } from "../../components/ui/IconBadge";
 import { Pill } from "../../components/ui/Pill";
-import { EmptySymbol, Notice } from "../../components/ui/bits";
+import { CopyButton, EmptySymbol, Notice } from "../../components/ui/bits";
+import { Drawer } from "../../components/ui/Drawer";
+import { StatusTile, StatusWord, type Status } from "../../components/ui/StatusTile";
+import { IconTile, TILE } from "../../components/ui/IconTile";
+import { Counter } from "../../components/ui/Counter";
+import { useExplorer } from "../../lib/explorer";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { ActivitySpinner } from "../../components/ui/ActivitySpinner";
-import { Segmented } from "../../components/ui/Segmented";
 import { SearchField } from "../../components/ui/SearchField";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
 import { usePopup } from "../../components/ui/popup";
-import { Hex, Party, Unfold } from "../Overview/parts";
+import { Hex, Party } from "../Overview/parts";
 import { NODE_ICON } from "../../components/shell/NodeBar";
 import { ReplaceModal } from "./Replace";
 import { TechnicalDetails } from "../../components/ui/TechnicalDetails";
@@ -541,14 +545,12 @@ function HistoryList({
   head,
   now,
   opened,
-  details,
   onToggle,
 }: {
   rows: Activity[];
   head: number;
   now: number;
   opened: string | null;
-  details: Record<string, TxDetails | string>;
   onToggle: (a: Activity) => void;
 }) {
   const stagger = useStagger();
@@ -654,19 +656,16 @@ function HistoryList({
                 a={it.a}
                 opened={opened === it.a.key}
                 onToggle={onToggle}
-                details={details[it.a.hash]}
                 // What a row shows of the head: a reward's maturity until it's
-                // spendable, an opened one's confirmations, an activation's way
-                // to final. Past those it stops moving, so a new block doesn't
-                // draw every row again
+                // spendable, a transaction's way to final (its tile's ring).
+                // Past those it stops moving, so a new block doesn't draw
+                // every row again
                 head={
-                  opened === it.a.key
-                    ? head
-                    : it.a.mined
-                      ? Math.min(head, it.a.mined.maturesAt ?? 0)
-                      : it.a.pq?.activated && it.a.block > 0
-                        ? Math.min(head, it.a.block + depth - 1)
-                        : 0
+                  it.a.mined
+                    ? Math.min(head, it.a.mined.maturesAt ?? 0)
+                    : it.a.block > 0
+                      ? Math.min(head, it.a.block + depth - 1)
+                      : 0
                 }
                 now={nowFor(it.a.time, now)}
                 arrive={intro}
@@ -727,6 +726,7 @@ export function ActivitySection({
   );
 
   const h = useHistory(query, address);
+  const stats = useHistoryStats(address, !!node?.running);
 
   // Each item's row made once: a page loaded keeps the items before it, and
   // so their rows, which a memoized row then needn't draw again
@@ -741,6 +741,7 @@ export function ActivitySection({
     [h.items, address, made],
   );
   const tx = useTxDetails(rows);
+  const openedRow = rows.find((r) => r.key === tx.opened) ?? null;
   const sentinel = useNearEnd(!!h.next && !h.loading && !h.err, h.loadMore);
 
   const running = !!node?.running;
@@ -858,12 +859,8 @@ export function ActivitySection({
         onHash={(hash) => set({ filter: "all", with: "", jump: { kind: "tx", hash } })}
         onNoMatch={() => setMessage({ tone: "info", text: t("wallet.history.noSuggestion") })}
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented<HistoryFilter>
-          value={view.filter}
-          onChange={(filter) => set({ filter })}
-          options={FILTERS.map((v) => ({ value: v, label: t(`wallet.history.filter.${v}`) }))}
-        />
+      <FilterCards value={view.filter} onChange={(filter) => set({ filter })} stats={stats} hidden={!!view.with} />
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
         {view.with && <Chip label={t("wallet.history.with", { name: withName })} onClear={() => set({ with: "" })} />}
         {view.jump && <Chip label={jumpLabel} onClear={() => set({ jump: null })} />}
       </div>
@@ -952,7 +949,6 @@ export function ActivitySection({
               head={head}
               now={now}
               opened={tx.opened}
-              details={tx.details}
               onToggle={tx.toggle}
             />
           </div>
@@ -975,6 +971,12 @@ export function ActivitySection({
           )}
         </>
       )}
+      <ActivityInspector
+        a={openedRow}
+        details={openedRow ? tx.details[openedRow.hash] : undefined}
+        head={head}
+        onClose={() => tx.setOpened(null)}
+      />
     </Section>
   );
 }
@@ -1023,7 +1025,6 @@ export function PendingSection({
                   a={a}
                   opened={opened === a.key}
                   onToggle={toggle}
-                  details={details[a.hash]}
                   head={view?.headBlock ?? 0}
                   now={now}
                   // A hot account's own waiting send can be replaced at its nonce
@@ -1038,6 +1039,36 @@ export function PendingSection({
           </Panel>
         </Section>
       )}
+      <ActivityInspector
+        a={waiting.find((a) => a.key === opened) ?? null}
+        details={opened ? details[opened] : undefined}
+        head={view?.headBlock ?? 0}
+        onClose={() => setOpened(null)}
+        actions={(() => {
+          const a = waiting.find((x) => x.key === opened);
+          if (!a || a.kind === "in" || account.watchOnly) return undefined;
+          return (
+            <>
+              <button
+                type="button"
+                className="btn btn-flat"
+                onClick={() => setReplace({ from: account.address, hash: a.hash, kind: "speedUp" })}
+              >
+                <Zap className="size-3.5" />
+                {t("wallet.replace.speedUp")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-flat hover:text-critical-ink"
+                onClick={() => setReplace({ from: account.address, hash: a.hash, kind: "cancel" })}
+              >
+                <Ban className="size-3.5" />
+                {t("wallet.replace.cancel")}
+              </button>
+            </>
+          );
+        })()}
+      />
       <ReplaceModal
         target={replace}
         onClose={() => setReplace(null)}
@@ -1066,8 +1097,9 @@ export function RecentActivity({ view, running, now }: { view: AddressView | nul
     () => (view ? view.transactions.slice(0, RECENT).map((tx) => toActivity(tx, view.address, false)) : []),
     [view],
   );
-  const { opened, details, toggle } = useTxDetails(rows);
+  const { opened, setOpened, details, toggle } = useTxDetails(rows);
   const head = view?.headBlock ?? 0;
+  const openedRow = rows.find((a) => a.key === opened) ?? null;
   return (
     <Section
       title={t("wallet.recent")}
@@ -1109,20 +1141,139 @@ export function RecentActivity({ view, running, now }: { view: AddressView | nul
         ) : (
           <motion.ul {...stagger} className="flex flex-col divide-y divide-border">
             {rows.map((a) => (
-              <ActivityRow
-                key={a.key}
-                a={a}
-                opened={opened === a.key}
-                onToggle={toggle}
-                details={details[a.hash]}
-                head={head}
-                now={now}
-              />
+              <ActivityRow key={a.key} a={a} opened={opened === a.key} onToggle={toggle} head={head} now={now} />
             ))}
           </motion.ul>
         )}
       </Panel>
+      <ActivityInspector
+        a={openedRow}
+        details={openedRow ? details[openedRow.hash] : undefined}
+        head={head}
+        onClose={() => setOpened(null)}
+      />
     </Section>
+  );
+}
+
+/** Each kind of item's card: its tile's colour and symbol. */
+const FILTER_LOOK: Record<HistoryFilter, { color: string; icon: typeof List }> = {
+  all: { color: TILE.graphite, icon: List },
+  in: { color: TILE.green, icon: ArrowDown },
+  out: { color: TILE.blue, icon: ArrowUp },
+  mined: { color: TILE.purple, icon: Pickaxe },
+  failed: { color: TILE.red, icon: X },
+};
+
+/**
+ * useHistoryStats counts the account's history by filter (walletHistoryStats):
+ * again as blocks come, and every moment while a long one is still being
+ * counted, a part each call.
+ */
+function useHistoryStats(address: string, running: boolean) {
+  const node = useNode();
+  // While syncing the head moves on every poll: count again only every few hundred blocks then
+  const head = node?.syncing ? Math.floor(node.currentBlock / 500) : (node?.currentBlock ?? 0);
+  const [stats, setStats] = useState<{ address: string; s: HistoryStats } | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    let alive = true;
+    api.walletHistoryStats(address).then(
+      (s) => alive && setStats({ address, s }),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [address, running, head, tick]);
+  const shown = stats?.address === address ? stats.s : null;
+  const counting = !!shown && !shown.complete;
+  useEffect(() => {
+    if (!counting) return;
+    const id = setTimeout(() => setTick((n) => n + 1), 1200);
+    return () => clearTimeout(id);
+  }, [counting, shown]);
+  return shown;
+}
+
+/**
+ * FilterCards are the kinds of item the history shows, as the Payments
+ * page's cards and Reminders' smart lists: each its tile, name and how many
+ * it holds (gliding as that changes), with the LAX they moved under those
+ * that move it; the one shown ringed in its colour. They're the list's
+ * tabs. Until the history is counted, a spinner stands for each number;
+ * counts of the whole history aren't shown beside a view of one
+ * counterparty's (hidden).
+ */
+function FilterCards({
+  value,
+  onChange,
+  stats,
+  hidden,
+}: {
+  value: HistoryFilter;
+  onChange: (f: HistoryFilter) => void;
+  stats: HistoryStats | null;
+  hidden: boolean;
+}) {
+  const t = useT();
+  const count = (f: HistoryFilter) => (stats ? (f === "all" ? stats.all : stats[f]) : 0);
+  const moved: Partial<Record<HistoryFilter, string>> = stats
+    ? {
+        in: `+${formatLax(stats.inWei, 2)} LAX`,
+        out: `−${formatLax(stats.outWei, 2)} LAX`,
+        mined: `+${formatLax(stats.minedWei, 2)} LAX`,
+      }
+    : {};
+  const numbers = !hidden;
+  const ready = !!stats?.complete;
+  return (
+    <div role="tablist" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+      {FILTERS.map((f) => {
+        const look = FILTER_LOOK[f];
+        const active = f === value;
+        return (
+          <motion.button
+            key={f}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(f)}
+            whileTap={{ scale: 0.97 }}
+            className="flex items-center gap-2.5 rounded-2xl border bg-surface p-2.5 text-left shadow-[var(--shadow-panel)] transition-[border-color,box-shadow,background-color] duration-200 hover:bg-hover"
+            style={
+              active
+                ? {
+                    borderColor: `color-mix(in oklab, ${look.color}, transparent 45%)`,
+                    boxShadow: `0 0 0 3px color-mix(in oklab, ${look.color}, transparent 82%), var(--shadow-panel)`,
+                  }
+                : undefined
+            }
+          >
+            <IconTile icon={look.icon} color={look.color} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex items-center justify-between gap-2">
+                <span className="truncate font-medium">{t(`wallet.history.filter.${f}`)}</span>
+                {numbers &&
+                  (ready ? (
+                    <Counter
+                      value={count(f)}
+                      format={(v) => formatInt(Math.round(v))}
+                      className="text-base font-bold"
+                    />
+                  ) : (
+                    <ActivitySpinner size={12} />
+                  ))}
+              </span>
+              {numbers && ready && moved[f] && (
+                <span className="truncate text-xs text-muted-foreground tabular-nums">{moved[f]}</span>
+              )}
+            </span>
+          </motion.button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -1423,15 +1574,62 @@ function HistorySearch({
 }
 
 /**
- * ActivityRow is one transaction of the account's: what it was, with whom,
- * and for how much, opening to its details. One of the account's own still
- * waiting has the ways to speed it up or cancel it beside them.
+ * activityLook is what a row's tile and its state's word show: received,
+ * sent, mined, failed, cancelled or waiting, the tile's ring filling as a
+ * transaction in a block nears final (or a reward nears spendable).
+ */
+export function activityLook(
+  a: Activity,
+  head: number,
+  depth: number,
+  t: (k: string, v?: Record<string, string | number>) => string,
+): { status: Status; ring?: number; word: string } {
+  if (a.pending || a.pq?.queued) {
+    return {
+      status: "pending",
+      word:
+        a.cancel || a.pq?.cancelling
+          ? t("wallet.kind.cancelling")
+          : a.pq?.queued
+            ? t("pq.payments.queued")
+            : t("wallet.unconfirmed"),
+    };
+  }
+  if (a.failed) return { status: "failed", word: t("wallet.tx.status.failed") };
+  if (a.cancel) return { status: "cancelled", word: t("wallet.kind.cancelled") };
+  if (a.mined) {
+    const at = a.mined.maturesAt ?? a.block;
+    const span = Math.max(1, at - a.block);
+    return { status: "mined", ring: head < at ? (head - a.block) / span : undefined, word: t("wallet.kind.mined") };
+  }
+  const confirmations = confirmationsOf(a.block, head);
+  const ring = head > 0 && confirmations < depth ? confirmations / depth : undefined;
+  if (a.pq?.activated)
+    return {
+      status: "received",
+      ring,
+      word: t(confirmations >= depth ? "pq.activity.activated" : "pq.state.deploying"),
+    };
+  return {
+    status: a.kind === "in" ? "received" : a.kind === "out" ? "sent" : "self",
+    ring,
+    word: t(`wallet.kind.${a.kind}`),
+  };
+}
+
+/**
+ * ActivityRow is one transaction of the account's, as Payments' rows are:
+ * led by its status tile, then with whom (or what it was), the state's
+ * word in its colour and when; the amount at its end. The whole row opens
+ * it in the inspector; hovered (or a control in it focused), the amount
+ * gives way to what's done with it there: copy its hash, and for one of
+ * the account's own still waiting, speed it up or cancel it, or take a
+ * queued payment off.
  */
 export const ActivityRow = memo(function ActivityRow({
   a,
   opened,
   onToggle,
-  details,
   head,
   now,
   onReplace,
@@ -1445,7 +1643,6 @@ export const ActivityRow = memo(function ActivityRow({
   a: Activity;
   opened: boolean;
   onToggle: (a: Activity) => void;
-  details: TxDetails | string | undefined;
   head: number;
   now: number;
   onReplace?: (kind: ReplaceKind) => void;
@@ -1464,106 +1661,119 @@ export const ActivityRow = memo(function ActivityRow({
   const ago = useAgo();
   const label = useId();
   const depth = useFinalDepth();
+  const explorer = useExplorer();
   const Row = as === "div" ? motion.div : motion.li;
+  const look = activityLook(a, head, depth, t);
+  const actions = (
+    <>
+      {onRemove && (
+        <button
+          type="button"
+          className="btn btn-flat btn-sm"
+          onClick={onRemove}
+          disabled={removing}
+          aria-busy={removing}
+        >
+          {removing ? <ActivitySpinner size={14} /> : <X className="size-3.5" />}
+          {t("pq.payments.unqueue")}
+        </button>
+      )}
+      {onReplace && (
+        <>
+          <button type="button" className="btn btn-flat btn-sm" onClick={() => onReplace("speedUp")}>
+            <Zap className="size-3.5" />
+            {t("wallet.replace.speedUp")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-flat btn-sm hover:text-critical-ink"
+            onClick={() => onReplace("cancel")}
+          >
+            <Ban className="size-3.5" />
+            {t("wallet.replace.cancel")}
+          </button>
+        </>
+      )}
+      {!onRemove && !onReplace && a.hash && (
+        <Tooltip content={t("wallet.tx.copyHash")}>
+          <span className="flex">
+            <CopyButton value={a.hash} />
+          </span>
+        </Tooltip>
+      )}
+      {!onRemove && !onReplace && explorer && (a.hash || a.mined) && (
+        <button
+          type="button"
+          className="btn btn-flat btn-sm"
+          onClick={() => (a.hash ? explorer.tx(a.hash) : explorer.block(a.block))}
+        >
+          <ExternalLink className="size-3.5" />
+          {t("wallet.explorer")}
+        </button>
+      )}
+    </>
+  );
+  const hasActions = !!onRemove || !!onReplace || !!a.hash || (!!explorer && !!a.mined);
   return (
     <Row id={id} variants={STAGGER.item} initial={arrive ? undefined : false} className={className}>
-      {/* The whole row opens it: a button beneath the row's contents, so
-          the buttons to speed up or cancel can sit in the row beside them.
-          It lights up wherever on the row the pointer is, those included */}
+      {/* The whole row opens it: a button beneath the row's contents, so its
+          actions can sit in the row above it. It lights up wherever on the
+          row the pointer is, those included */}
       <div className="group relative flex h-16 items-center gap-3.5 px-4">
         <button
           type="button"
           onClick={() => onToggle(a)}
+          aria-haspopup="dialog"
           aria-expanded={opened}
           aria-labelledby={label}
-          className={`absolute inset-0 transition-colors group-hover:bg-hover ${opened ? "bg-hover" : ""}`}
+          className={`absolute inset-0 transition-colors group-hover:bg-hover focus-visible:-outline-offset-2 ${opened ? "bg-hover" : ""}`}
         />
         <span className="pointer-events-none relative">
-          <ActivityIcon kind={a.kind} pending={a.pending} cancel={a.cancel} failed={a.failed} />
+          <StatusTile status={look.status} ring={look.ring} />
         </span>
         <div id={label} className="pointer-events-none relative min-w-0 flex-1">
           <div className="flex items-center gap-2 font-medium">
-            {a.cancel || a.pq?.cancelling
-              ? t(a.pending ? "wallet.kind.cancelling" : "wallet.kind.cancelled")
-              : a.pq?.activated
-                ? // As the account's card says: activating until it's final
-                  t(
-                    !a.pending && confirmationsOf(a.block, head) >= depth
-                      ? "pq.activity.activated"
-                      : "pq.state.deploying",
-                  )
-                : t(`wallet.kind.${a.kind}`)}
-            {a.failed && <Pill tone="critical">{t("wallet.tx.status.failed")}</Pill>}
-            {a.pq?.queued && <Pill>{t("pq.payments.queued")}</Pill>}
+            <span className="truncate">
+              {a.kind === "mined" ? (
+                t("wallet.inBlock", { block: formatInt(a.block) })
+              ) : a.kind === "self" ? (
+                t("wallet.kind.self")
+              ) : (
+                <>
+                  <Counterparty address={a.other} />
+                  {/* Several payments sent together */}
+                  {(a.pq?.calls.length ?? 0) > 1 &&
+                    ` ${t("pq.activity.andMore", { n: formatInt(a.pq!.calls.length - 1) })}`}
+                </>
+              )}
+            </span>
             {a.pq?.stuck && <Pill tone="warn">{t(`pq.payments.stuck.${a.pq.stuck}`)}</Pill>}
             {a.tokenWarn && <Pill tone="warn">{t("wallet.token.unverified")}</Pill>}
             {a.pq?.refused && <Pill tone="warn">{t("pq.activity.refused")}</Pill>}
           </div>
           <div className="truncate text-sm text-muted-foreground tabular-nums">
-            {a.pending ? t("wallet.inPool") : t("wallet.inBlock", { block: formatInt(a.block) })}
+            <StatusWord status={look.status}>{look.word}</StatusWord>
+            {!a.pending && a.time > 0 && <> · {ago(a.time, now)}</>}
             {/* A reward not yet spendable says from when it is */}
-            {a.mined && (a.mined.maturesAt ?? 0) > head && (
-              <>
-                {" · "}
-                {t("wallet.mined.maturesAt", { block: formatInt(a.mined.maturesAt ?? 0) })}
-              </>
-            )}
-            {a.kind !== "self" && a.kind !== "mined" && (
-              <>
-                {" · "}
-                {a.kind === "out" ? t("wallet.row.to") : t("wallet.row.from")} <Counterparty address={a.other} />
-                {/* Several payments sent together */}
-                {(a.pq?.calls.length ?? 0) > 1 &&
-                  ` ${t("pq.activity.andMore", { n: formatInt(a.pq!.calls.length - 1) })}`}
-              </>
+            {a.mined && (a.mined.maturesAt ?? 0) > head ? (
+              <> · {t("wallet.mined.maturesAt", { block: formatInt(a.mined.maturesAt ?? 0) })}</>
+            ) : (
+              a.kind !== "mined" &&
+              !a.pending &&
+              a.block > 0 && <> · {t("wallet.inBlock", { block: formatInt(a.block) })}</>
             )}
           </div>
         </div>
-        {onRemove && (
-          <span className="relative flex shrink-0">
-            <Tooltip content={t("pq.payments.unqueue")}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm btn-icon"
-                aria-label={t("pq.payments.unqueue")}
-                onClick={onRemove}
-                disabled={removing}
-                aria-busy={removing}
-              >
-                {removing ? <ActivitySpinner size={14} /> : <X className="size-3.5" />}
-              </button>
-            </Tooltip>
-          </span>
-        )}
-        {onReplace && (
-          <span className="relative flex shrink-0 gap-2">
-            <Tooltip content={t("wallet.replace.speedUp")}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm btn-icon"
-                aria-label={t("wallet.replace.speedUp")}
-                onClick={() => onReplace("speedUp")}
-              >
-                <Zap className="size-3.5" />
-              </button>
-            </Tooltip>
-            <Tooltip content={t("wallet.replace.cancel")}>
-              <button
-                type="button"
-                className="btn btn-danger btn-sm btn-icon"
-                aria-label={t("wallet.replace.cancel")}
-                onClick={() => onReplace("cancel")}
-              >
-                <Ban className="size-3.5" />
-              </button>
-            </Tooltip>
-          </span>
-        )}
-        <div className="pointer-events-none relative text-right tabular-nums">
-          {/* A failed one moved nothing: its amount is struck through */}
+        {/* The amount, and in its place on hover what's done with it there */}
+        <div className="grid shrink-0 items-center justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
           <div
-            className={`font-semibold ${a.failed ? "text-muted-foreground line-through" : a.kind === "in" || a.kind === "mined" ? "text-good-ink" : ""}`}
+            className={`pointer-events-none relative font-semibold tabular-nums transition-[opacity,translate] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
+              hasActions
+                ? "group-focus-within:-translate-y-1 group-focus-within:opacity-0 group-hover:-translate-y-1 group-hover:opacity-0"
+                : ""
+            } ${a.failed ? "text-muted-foreground line-through" : a.kind === "in" || a.kind === "mined" ? "text-good-ink" : ""}`}
           >
+            {/* A failed one moved nothing: its amount is struck through */}
             {a.failed ? "" : a.kind === "in" || a.kind === "mined" ? "+" : a.kind === "out" ? "−" : ""}
             {a.token ?? (
               <>
@@ -1571,28 +1781,101 @@ export const ActivityRow = memo(function ActivityRow({
               </>
             )}
           </div>
-          <div className="text-sm text-muted-foreground">{a.pending ? t("wallet.unconfirmed") : ago(a.time, now)}</div>
+          {hasActions && (
+            <div className="pointer-events-none relative flex translate-y-1 items-center gap-1.5 opacity-0 transition-[opacity,translate] duration-250 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-focus-within:delay-50 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 group-hover:delay-50">
+              {actions}
+            </div>
+          )}
         </div>
-        <ChevronRight
-          className={`pointer-events-none relative size-4 shrink-0 text-muted-foreground transition-transform duration-200 ${opened ? "rotate-90" : ""}`}
-        />
       </div>
-      <AnimatePresence initial={false}>
-        {opened && (
-          <Unfold>
-            {a.mined ? (
-              <MinedDetails m={a.mined} head={head} />
-            ) : a.pq ? (
-              <PQDetails a={a} pq={a.pq} d={details} head={head} />
-            ) : (
-              <ActivityDetails d={details} head={head} cancel={a.cancel} tokenWarn={a.tokenWarn} />
-            )}
-          </Unfold>
-        )}
-      </AnimatePresence>
     </Row>
   );
 });
+
+/**
+ * ActivityInspector is an opened row, in the inspector over its list: the
+ * row's tile and amount large, with whom and when, then everything known
+ * of it (the transaction, a quantum-safe account's intent, or a mined
+ * block), and what's done with it (actions). The list goes on updating
+ * behind it.
+ */
+export function ActivityInspector({
+  a,
+  details,
+  head,
+  onClose,
+  actions,
+}: {
+  a: Activity | null;
+  details: TxDetails | string | undefined;
+  head: number;
+  onClose: () => void;
+  actions?: ReactNode;
+}) {
+  const t = useT();
+  const { lang } = useLang();
+  const depth = useFinalDepth();
+  const explorer = useExplorer();
+  const look = a ? activityLook(a, head, depth, t) : null;
+  return (
+    <Drawer
+      open={!!a}
+      onClose={onClose}
+      width="max-w-md"
+      title={look?.word ?? ""}
+      meta={
+        a &&
+        (a.pending
+          ? t("wallet.inPool")
+          : a.time > 0
+            ? new Date(a.time * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" })
+            : undefined)
+      }
+    >
+      {a && look && (
+        <div className="flex flex-col gap-5 px-5 pt-2 pb-5">
+          <div className="flex flex-col items-center gap-2.5 text-center">
+            <StatusTile status={look.status} ring={look.ring} />
+            <span className={`flex items-baseline gap-2 ${a.failed ? "text-muted-foreground line-through" : ""}`}>
+              <span className="text-4xl font-semibold tracking-tight tabular-nums">
+                {a.failed ? "" : a.kind === "in" || a.kind === "mined" ? "+" : a.kind === "out" ? "−" : ""}
+                {a.token ?? formatUnits(a.amountWei, 18)}
+              </span>
+              {!a.token && <span className="text-xl font-medium text-muted-foreground">LAX</span>}
+            </span>
+            {a.kind !== "mined" && a.kind !== "self" && (
+              <span className="text-muted-foreground">
+                {a.kind === "out" ? t("wallet.row.to") : t("wallet.row.from")} <Counterparty address={a.other} />
+              </span>
+            )}
+          </div>
+          {a.mined ? (
+            <MinedDetails m={a.mined} head={head} />
+          ) : a.pq ? (
+            <PQDetails a={a} pq={a.pq} d={details} head={head} />
+          ) : (
+            <ActivityDetails d={details} head={head} cancel={a.cancel} tokenWarn={a.tokenWarn} />
+          )}
+          {(actions || (explorer && (a.hash || a.mined))) && (
+            <div className="flex flex-wrap justify-center gap-2">
+              {actions}
+              {explorer && (a.hash || a.mined) && (
+                <button
+                  type="button"
+                  className="btn btn-flat"
+                  onClick={() => (a.hash ? explorer.tx(a.hash) : explorer.block(a.block))}
+                >
+                  <ExternalLink className="size-3.5" />
+                  {t("wallet.explorerLong")}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </Drawer>
+  );
+}
 
 /**
  * ActivityDetails is an opened activity row: everything the node knows of
@@ -1617,8 +1900,6 @@ function ActivityDetails({
   const tn = useTn();
   const { lang } = useLang();
 
-  // Indented to the row's text: its padding, the badge and the gap after it
-  const inset = "bg-hover pr-4 pb-4 pl-[70px]";
   const warn = tokenWarn && (
     <div className="flex flex-col gap-3">
       <p className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-warn-ink">
@@ -1633,7 +1914,7 @@ function ActivityDetails({
   );
   if (!d || typeof d === "string") {
     return (
-      <div className={`flex flex-col gap-3 ${inset}`}>
+      <div className="flex flex-col gap-3">
         {warn}
         <p className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-critical-ink">{d}</p>
       </div>
@@ -1644,7 +1925,7 @@ function ActivityDetails({
   const confirmations = pending ? 0 : confirmationsOf(d.block, head);
   const used = d.gasLimit > 0 ? Math.round((d.gasUsed / d.gasLimit) * 100) : 0;
   return (
-    <div className={`flex flex-col gap-3 ${inset}`}>
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {/* Confirmed, the pill counts its confirmations */}
         <Pill
@@ -1660,10 +1941,8 @@ function ActivityDetails({
         )}
       </div>
       {warn}
-      {/* Two columns where there's room, each its boxes stacked, about as
-          tall as the other: who and the chain's record of it on the left,
-          what it cost and what it carried on the right */}
-      <div className="grid items-start gap-3 lg:grid-cols-2">
+      {/* Who and the chain's record of it, then what it cost and what it carried */}
+      <div className="grid items-start gap-3">
         <div className="flex flex-col gap-3">
           <Facts>
             <Fact label={t("mempool.from")}>
@@ -1686,8 +1965,6 @@ function ActivityDetails({
             </Fact>
             <Fact label={t("wallet.tx.blockHash")}>{pending ? "—" : <Hex value={d.blockHash} />}</Fact>
             <Fact label={t("mempool.nonce")}>{formatInt(d.nonce)}</Fact>
-            {/* A blank line, so this column ends level with the other */}
-            <div aria-hidden className="min-h-10" />
           </Facts>
         </div>
         <div className="flex flex-col gap-3">
@@ -1734,7 +2011,7 @@ function PQDetails({
   const confirmations = a.pending ? 0 : confirmationsOf(a.block, head);
   const tx = typeof d === "object" ? d : null;
   return (
-    <div className="flex flex-col gap-3 bg-hover pr-4 pb-4 pl-[70px]">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {a.pending ? (
           <Pill tone="info">
@@ -1757,7 +2034,7 @@ function PQDetails({
           </span>
         )}
       </div>
-      <div className="grid items-start gap-3 lg:grid-cols-2">
+      <div className="grid items-start gap-3">
         <Facts>
           {a.kind === "in" ? (
             <Fact label={t("mempool.from")}>
@@ -1858,7 +2135,7 @@ function MinedDetails({ m, head }: { m: HistoryTx; head: number }) {
   const maturesAt = m.maturesAt ?? m.block;
   const left = maturesAt - head;
   return (
-    <div className="flex flex-col gap-3 bg-hover pr-4 pb-4 pl-[70px]">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Pill tone={left > 0 ? "info" : "good"} className="tabular-nums">
           {left <= 0
@@ -1871,7 +2148,7 @@ function MinedDetails({ m, head }: { m: HistoryTx; head: number }) {
           {new Date(m.timestamp * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "medium" })}
         </span>
       </div>
-      <div className="grid items-start gap-3 lg:grid-cols-2">
+      <div className="grid items-start gap-3">
         <Facts>
           <Fact label={t("wallet.tx.block")}>{formatInt(m.block)}</Fact>
           <Fact label={t("wallet.tx.blockHash")}>
@@ -1936,35 +2213,4 @@ export function Counterparty({ address }: { address: string }) {
   const contact = byAddress(address);
   if (contact) return <span className="text-foreground/80">{contact.name}</span>;
   return <span className="font-mono">{shortHex(address, 8, 6)}</span>;
-}
-
-function ActivityIcon({
-  kind,
-  pending,
-  cancel,
-  failed,
-}: {
-  kind: Activity["kind"];
-  pending: boolean;
-  cancel: boolean;
-  failed: boolean;
-}) {
-  return (
-    <IconBadge
-      icon={
-        pending
-          ? Clock
-          : failed
-            ? X
-            : cancel
-              ? Ban
-              : kind === "mined"
-                ? Pickaxe
-                : kind === "in"
-                  ? ArrowDownLeft
-                  : ArrowUpRight
-      }
-      tone={pending ? "info" : failed ? "critical" : kind === "in" || kind === "mined" ? "good" : "neutral"}
-    />
-  );
 }

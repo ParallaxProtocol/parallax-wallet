@@ -227,6 +227,8 @@ type Wallet struct {
 	// quantum-safe account's reconciliation, and tokens' names
 	pqRecon pqReconcileCache
 	tokens  tokenMetaCache
+	// histStats keeps how far each account's history has been counted (historystats.go)
+	histStats historyStatsCache
 	// pqFinal is how far PQActivity has told of final payments
 	pqFinal pqFinalMark
 	// bg runs the quantum-safe accounts' engine (pqbackground.go): while

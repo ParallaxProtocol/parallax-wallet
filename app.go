@@ -1092,6 +1092,17 @@ func (a *App) WalletHistory(q backend.HistoryQuery) (backend.HistoryPage, error)
 	return w.History(q)
 }
 
+// WalletHistoryStats counts an account's history by the History page's
+// filters, and the LAX received, sent and mined: a long one over several
+// calls, Complete unset until it's all counted.
+func (a *App) WalletHistoryStats(address string) (backend.HistoryStats, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.HistoryStats{}, err
+	}
+	return w.HistoryStats(address)
+}
+
 // WalletFindTx finds a transaction, by hash, in an account's history.
 func (a *App) WalletFindTx(address, hash string) (backend.HistoryFind, error) {
 	w, err := a.walletOrErr()

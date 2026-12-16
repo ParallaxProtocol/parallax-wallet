@@ -231,7 +231,7 @@ type GUIConfig struct {
 	// notify of every request unless asked); PayOnlyContacts drops the
 	// others unread
 	PayNotifyContactsOnly bool `json:"payNotifyContactsOnly"`
-	PayOnlyContacts    bool `json:"payOnlyContacts"`
+	PayOnlyContacts       bool `json:"payOnlyContacts"`
 	// KeepRunning keeps the app running in the tray when its window
 	// closes, so the node stays in sync and quantum-safe payments waiting
 	// for a block keep going out (the desktop shell honours it only where

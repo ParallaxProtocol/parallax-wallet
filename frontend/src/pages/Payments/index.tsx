@@ -633,7 +633,7 @@ function PaymentRow({
     lead = (
       <StatusTile
         status={i.status}
-        remaining={i.status === "open" ? timeLeft(r.created, r.exp, now) : undefined}
+        ring={i.status === "open" ? timeLeft(r.created, r.exp, now) : undefined}
         dot={fresh}
       />
     );

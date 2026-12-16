@@ -99,6 +99,11 @@ func (n *NodeController) AddressSummary(addr string) (AddressView, error) {
 
 // AccountHistory reads a page of an account's history, as q asks.
 func (n *NodeController) AccountHistory(q HistoryQuery) (HistoryPage, error) {
+	return n.accountHistoryN(q, historyPageSize)
+}
+
+// accountHistoryN reads up to limit items of an account's history, as q asks.
+func (n *NodeController) accountHistoryN(q HistoryQuery, limit int) (HistoryPage, error) {
 	hq, err := parseHistQuery(q)
 	if err != nil {
 		return HistoryPage{}, err
@@ -108,7 +113,7 @@ func (n *NodeController) AccountHistory(q HistoryQuery) (HistoryPage, error) {
 		return HistoryPage{}, fmt.Errorf("node is not running")
 	}
 	hq.codes = n.accountCodes(parallax.BlockChain())
-	return readHistory(parallax.BlockChain(), n.historyIndex(), hq, historyPageSize)
+	return readHistory(parallax.BlockChain(), n.historyIndex(), hq, limit)
 }
 
 // FindHistoryTx finds transaction hash among addr's.

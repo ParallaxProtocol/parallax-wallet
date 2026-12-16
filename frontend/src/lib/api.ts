@@ -852,6 +852,24 @@ export type HistoryPage = {
   indexedTo: number;
 };
 
+/**
+ * How many items of an account's history each of the History page's
+ * filters shows, and the LAX received, sent (its fees left out) and mined
+ * (backend HistoryStats). Complete is unset while a long history is still
+ * being counted, over several calls, or while the index is being built.
+ */
+export type HistoryStats = {
+  all: number;
+  in: number;
+  out: number;
+  mined: number;
+  failed: number;
+  inWei: string;
+  outWei: string;
+  minedWei: string;
+  complete: boolean;
+};
+
 /** What a page of history is read for (backend HistoryQuery): from a cursor or a block down, filtered, or with one counterparty. */
 export type HistoryQuery = {
   address: string;
@@ -1760,6 +1778,7 @@ export const api = {
   pqTrustFeeReserve: (id: string) => call<void>("PQTrustFeeReserve", id),
   walletSaveNotices: (list: KeptNotice[]) => call<void>("WalletSaveNotices", list),
   walletHistory: (q: HistoryQuery) => call<HistoryPage>("WalletHistory", q),
+  walletHistoryStats: (address: string) => call<HistoryStats>("WalletHistoryStats", address),
   walletFindTx: (address: string, hash: string) => call<HistoryFind>("WalletFindTx", address, hash),
   /** The newest block mined at or before t (Unix seconds). */
   historyBlockAt: (t: number) => call<number>("HistoryBlockAt", t),

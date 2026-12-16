@@ -227,7 +227,7 @@ export function RequestShare({ request }: { request: PayRequest }) {
       <motion.div variants={STAGGER.item} className="flex flex-col items-center gap-2.5">
         <StatusTile
           status={request.state}
-          remaining={request.state === "open" ? timeLeft(request.created, request.exp, now) : undefined}
+          ring={request.state === "open" ? timeLeft(request.created, request.exp, now) : undefined}
         />
         <span className="flex items-baseline gap-2">
           <span className="text-4xl font-semibold tracking-tight tabular-nums">

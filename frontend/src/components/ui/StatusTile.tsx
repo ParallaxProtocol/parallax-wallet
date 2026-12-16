@@ -1,10 +1,41 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { BadgeCheck, Ban, Clock, Hourglass, LoaderCircle, X, type LucideIcon } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeftRight,
+  ArrowUp,
+  BadgeCheck,
+  Ban,
+  Clock,
+  Hourglass,
+  LoaderCircle,
+  Pickaxe,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { TILE } from "./IconTile";
 
-/** What a request came to, as its tile shows it. */
-export type Status = "open" | "paying" | "paid" | "settled" | "cancelled" | "expired" | "declined" | "dismissed";
+/**
+ * What a request came to, or a transaction is, as its tile shows it: the
+ * same colours and motion for both, so a payment reads the same wherever
+ * it's shown.
+ */
+export type Status =
+  | "open"
+  | "paying"
+  | "paid"
+  | "settled"
+  | "cancelled"
+  | "expired"
+  | "declined"
+  | "dismissed"
+  // A transaction's
+  | "received"
+  | "sent"
+  | "self"
+  | "mined"
+  | "failed"
+  | "pending";
 
 const LOOK: Record<Status, { color: string; icon: LucideIcon | null; ink: string }> = {
   open: { color: TILE.blue, icon: Clock, ink: "text-info-ink" },
@@ -16,7 +47,18 @@ const LOOK: Record<Status, { color: string; icon: LucideIcon | null; ink: string
   expired: { color: TILE.orange, icon: Hourglass, ink: "text-warn-ink" },
   declined: { color: TILE.red, icon: X, ink: "text-critical-ink" },
   dismissed: { color: TILE.gray, icon: Ban, ink: "text-muted-foreground" },
+  received: { color: TILE.green, icon: ArrowDown, ink: "text-good-ink" },
+  sent: { color: TILE.blue, icon: ArrowUp, ink: "text-info-ink" },
+  self: { color: TILE.graphite, icon: ArrowLeftRight, ink: "text-muted-foreground" },
+  mined: { color: TILE.purple, icon: Pickaxe, ink: "text-[#8b5cf6]" },
+  failed: { color: TILE.red, icon: X, ink: "text-critical-ink" },
+  pending: { color: TILE.indigo, icon: LoaderCircle, ink: "text-info-ink" },
 };
+
+/** Those whose tile spins and pulses: on their way. */
+const MOVING = new Set<Status>(["paying", "pending"]);
+/** Those that pop in when they become so while shown: done, and it went through. */
+const LANDED = new Set<Status>(["paid", "settled", "received", "sent", "mined"]);
 
 // A rounded square starting at the top's middle and running clockwise, so
 // the ring drains toward twelve o'clock as a watch's does
@@ -33,18 +75,19 @@ const SPRING = { type: "spring", stiffness: 420, damping: 26 } as const;
  * check, a completed one catches the light now and then. A change of state
  * is animated in place, its colour and icon crossing over, so a request
  * watched fills in; when first shown it's drawn as it is, without the
- * flourish. `remaining` (0–1) is the open request's time left; `dot` marks
- * a request not seen yet; `small` is the mark on an avatar's corner.
+ * flourish. `ring` (0–1) is drawn around it: an open request's time left,
+ * a transaction's way to final; `dot` marks one not seen yet; `small` is
+ * the mark on an avatar's corner.
  */
 export function StatusTile({
   status,
-  remaining,
+  ring: fill,
   dot,
   small,
   className = "",
 }: {
   status: Status;
-  remaining?: number;
+  ring?: number;
   dot?: boolean;
   small?: boolean;
   className?: string;
@@ -56,8 +99,8 @@ export function StatusTile({
   useEffect(() => {
     prev.current = status;
   }, [status]);
-  const ring = !small && status === "open" && remaining !== undefined;
-  const left = Math.min(1, Math.max(0, remaining ?? 0));
+  const ring = !small && fill !== undefined;
+  const left = Math.min(1, Math.max(0, fill ?? 0));
 
   const glyph = (
     <AnimatePresence initial={false} mode="popLayout">
@@ -71,7 +114,7 @@ export function StatusTile({
       >
         {look.icon ? (
           <look.icon
-            className={`${small ? "size-2.5" : "size-[18px]"} ${status === "paying" ? "animate-spin [animation-duration:1.4s]" : ""}`}
+            className={`${small ? "size-2.5" : "size-[18px]"} ${MOVING.has(status) ? "animate-spin [animation-duration:1.4s]" : ""}`}
             strokeWidth={small ? 3 : 2.25}
           />
         ) : (
@@ -122,7 +165,7 @@ export function StatusTile({
           </motion.svg>
         )}
       </AnimatePresence>
-      {status === "paying" && (
+      {MOVING.has(status) && (
         <span
           className="status-pulse absolute inset-[3px] rounded-[10px] border-2"
           style={{ borderColor: look.color }}
@@ -138,7 +181,7 @@ export function StatusTile({
         initial={false}
         animate={{
           backgroundColor: look.color,
-          scale: ring ? 0.86 : arrived && (status === "paid" || status === "settled") ? [0.6, 1.08, 1] : 1,
+          scale: ring ? 0.86 : arrived && LANDED.has(status) ? [0.6, 1.08, 1] : 1,
         }}
         transition={{ backgroundColor: { duration: 0.35 }, scale: SPRING }}
       >

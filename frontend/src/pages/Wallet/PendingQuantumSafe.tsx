@@ -24,7 +24,7 @@ import { useSettingsSheet } from "../../lib/settingsSheet";
 import { useRelaysSet } from "../../lib/relays";
 import { FundReserveModal } from "./FundReserve";
 import { usePQAccount } from "../../lib/pqAccount";
-import { ActivityRow, useTxDetails, type Activity } from "./Activity";
+import { ActivityInspector, ActivityRow, useTxDetails, type Activity } from "./Activity";
 import { useFinality } from "../../lib/finality";
 
 /** intentRow is a payment waiting for its block, as a row of the account's. */
@@ -132,7 +132,8 @@ export function PQPendingSection({ account, now }: { account: WalletAccount; now
   }, [load, head]);
 
   const rows = useMemo(() => [...intents.map(intentRow), ...queue.map(queuedRow)], [intents, queue]);
-  const { opened, details, toggle } = useTxDetails(rows);
+  const { opened, setOpened, details, toggle } = useTxDetails(rows);
+  const openedRow = rows.find((a) => a.key === opened) ?? null;
   // Nothing can send the queue: no relay service, and a fee reserve that can't pay it
   const noRoute = queue.some((q) => q.stuck === "noRoute");
   const relays = useRelaysSet();
@@ -194,7 +195,6 @@ export function PQPendingSection({ account, now }: { account: WalletAccount; now
                   a={a}
                   opened={opened === a.key}
                   onToggle={toggle}
-                  details={details[a.hash]}
                   head={head}
                   now={now}
                   // A cancel on its way leaves nothing more to do
@@ -210,7 +210,6 @@ export function PQPendingSection({ account, now }: { account: WalletAccount; now
                   a={a}
                   opened={opened === a.key}
                   onToggle={toggle}
-                  details={undefined}
                   head={head}
                   now={now}
                   onRemove={() => unqueue(q.id)}
@@ -221,6 +220,12 @@ export function PQPendingSection({ account, now }: { account: WalletAccount; now
           </motion.ul>
         </Panel>
       </Section>
+      <ActivityInspector
+        a={openedRow}
+        details={openedRow?.hash ? details[openedRow.hash] : undefined}
+        head={head}
+        onClose={() => setOpened(null)}
+      />
       <FundReserveModal
         id={account.id}
         open={funding}
