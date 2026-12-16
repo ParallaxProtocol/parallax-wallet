@@ -445,7 +445,7 @@ wallets rely on this to recognise genuine accounts (§19.1).
 | Slot | Field                   | Notes                                                                                              |
 | ---- | ----------------------- | -------------------------------------------------------------------------------------------------- |
 | 0    | `address verifier`      | ERC-7913 verifier for the post-quantum leg                                                         |
-| 1    | `bytes pqKey`           | `PK.seed ‖ PK.root ‖ ctx` (51 bytes) for 128s (§5.1); `bytes` so any verifier's key fits          |
+| 1    | `bytes pqKey`           | `PK.seed ‖ PK.root ‖ ctx` (51 bytes) for 128s (§5.1); `bytes` so any verifier's key fits           |
 | 2    | `address ecdsaSigner`   | `address(0)` means the ECDSA leg is off                                                            |
 | 3    | `uint256 nonce`         | Sequential, starts at 0                                                                            |
 | 4    | `uint256 lock`          | Reentrancy lock: 1 unlocked, 2 locked                                                              |
@@ -1660,9 +1660,19 @@ in `PQAccount` itself can't be patched in place.
 - **No pause.** The account has no pause or freeze: nobody could hold that
   power safely. If an exploitable bug in `execute` were found, moving would
   be a race against attackers, and offline users could lose it. This is an
-  accepted risk. The project monitors deployed accounts for rotations to
-  unlisted verifiers, correlated outflows, unexpected `execute` calls, and
-  `Executed` digests that don't match the decoded intent.
+  accepted risk. Monitoring of deployed accounts (rotations to unlisted
+  verifiers, correlated outflows, unexpected `execute` calls, `Executed`
+  digests that don't match the decoded intent) is planned.
+- **What version 1 ships (accepted).** Of the above, only deprecation in a
+  wallet release exists: there is no advisory feed (its signing keys are
+  undecided), no monitoring, and Parallax Wallet has no flow for `rotate`
+  or for moving to a new account version. A deprecated entry stops new
+  accounts and activations under it; funds in existing accounts are moved
+  out with ordinary payments, each signed by the account's own keys. A
+  verifier bug that needs a rotation therefore waits for the wallet release
+  that adds the rotation flow, and an incident is answered only as fast as
+  a wallet release reaches users. This is an accepted compromise for
+  version 1.
 - **Protocol forks.** The account's constants assume Berlin's gas schedule
   (`POST_GAS`, the 50,000-gas payout call, `receive` within the 2,300
   stipend, pre-London refunds, calldata pricing in `baseGas`). Every Parallax

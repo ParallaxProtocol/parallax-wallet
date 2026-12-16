@@ -59,16 +59,43 @@ code to hold no opcode that reads state or the block.
 | `VERIFY_GAS_BOUND`                               | 950,000                   |
 | one-call `execute`, used inside                  | ≈ 615k                    |
 | `PQAccount` runtime code                         | 5,572 bytes (budget 8 KB) |
-| `SlhDsaSha2_128sVerifier` runtime code           | 17,901 bytes              |
+| `SlhDsaSha2_128sVerifier` runtime code           | 17,970 bytes              |
 
-## Deploying (devnets)
+## Deploying
+
+From a fresh key held in Foundry's encrypted keystore (`cast wallet import
+<name> --interactive`), so the addresses are the deployer's nonces 0 and 1
+and no key is typed on a command line. Parallax has no EIP-1559, hence
+`--legacy`; blocks come every 10 minutes, hence the long `--timeout` (if it
+still runs out, rerun with `--resume`). Both deployments take about 7.3M
+gas, about 0.0073 LAX at 1 gwei.
 
 ```sh
-forge script script/Deploy.s.sol --rpc-url <url> --broadcast --private-key <key>
+# dry run: prints the addresses and writes nothing
+forge script script/Deploy.s.sol --rpc-url <url> --account <name> --sender <address> --legacy
+# deploy
+forge script script/Deploy.s.sol --rpc-url <url> --account <name> --sender <address> \
+  --legacy --slow --broadcast --timeout 3600
 ```
 
-writes `deployments/<chainId>.json`, the deployment-list entry the wallet
-and relayers pin (spec §17).
+The broadcast writes `deployments/<chainId>.json`, that chain's deployment
+list (spec §17) in the format the wallet reads. The wallet ships every
+chain's entries in one list, `../backend/pq/deployments.json`:
+
+```sh
+jq -s '{version: 1, entries: (map(.entries) | add)}' ../backend/pq/deployments.json deployments/<chainId>.json \
+  > /tmp/list.json && mv /tmp/list.json ../backend/pq/deployments.json
+```
+
+Then publish the sources on the block explorer:
+
+```sh
+./script/verify-explorer.sh <chainId>
+```
+
+The factory goes through `forge verify-contract`; the Yul verifier through
+Blockscout's standard-JSON endpoint (language `Yul`), whose input rebuilds
+the deployed code byte for byte.
 
 ## The wallet's copy of the code
 
