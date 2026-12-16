@@ -340,7 +340,8 @@ func TestPQActivationRefusals(t *testing.T) {
 
 // TestPQAvailableBeforeTheNodeStarts: with the node stopped, quantum-safe
 // accounts are offered by the network it will start on, as its saved config
-// says: the development chain has them, mainnet (its list empty) doesn't.
+// says: the development chain has them in its genesis, mainnet in the
+// shipped list.
 func TestPQAvailableBeforeTheNodeStarts(t *testing.T) {
 	t.Setenv("PARALLAX_DEV", "1")
 	dir := t.TempDir()
@@ -355,8 +356,8 @@ func TestPQAvailableBeforeTheNodeStarts(t *testing.T) {
 	if err := w.SetupPassword(testPassword); err != nil {
 		t.Fatal(err)
 	}
-	if w.PQAvailable() {
-		t.Fatal("available on mainnet, whose list ships empty")
+	if !w.PQAvailable() || w.pqChainID() != pq.MainnetChainID {
+		t.Fatalf("not available on mainnet, whose entry ships: chain %d", w.pqChainID())
 	}
 	cfg := store.Get()
 	cfg.DevChain = true

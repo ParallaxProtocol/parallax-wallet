@@ -79,9 +79,20 @@ func TestEmbeddedDeploymentsParse(t *testing.T) {
 			t.Errorf("entry %d: the verifier isn't the pinned build", i)
 		}
 	}
-	// Nothing is deployed until the audits and the soak are done (§25).
-	if _, err := l.Newest(MainnetChainID); !errors.Is(err, ErrNoDeployment) {
-		t.Fatalf("mainnet entry before launch: %v", err)
+	// Mainnet's one entry is the contracts deployed there
+	// (contracts/deployments/2110.json); testnet has none
+	main, err := l.Newest(MainnetChainID)
+	if err != nil {
+		t.Fatalf("no mainnet entry: %v", err)
+	}
+	if len(l.ForChain(MainnetChainID)) != 1 ||
+		main.Verifier != util.HexToAddress("0x6061c1E1ed0a1e5D6385a93059E8900EC46B7c82") ||
+		main.Factory != util.HexToAddress("0x36Ef0b5AE6fe9BaaeEab41f95b5028119991dfc4") ||
+		main.VerifyGasBound != 950_000 || main.Deprecated != DeprecatedNone {
+		t.Fatalf("the mainnet entry isn't the deployment: %+v", main)
+	}
+	if _, err := l.Newest(TestnetChainID); !errors.Is(err, ErrNoDeployment) {
+		t.Fatalf("testnet entry: %v", err)
 	}
 }
 

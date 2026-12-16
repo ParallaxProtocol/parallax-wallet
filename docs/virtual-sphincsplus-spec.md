@@ -1,14 +1,14 @@
 # Virtual SPHINCS+ accounts: specification
 
-|           |                                                                                                        |
-| --------- | ------------------------------------------------------------------------------------------------------ |
-| Version   | 1 (draft)                                                                                              |
-| Date      | 2026-12-15                                                                                             |
-| Status    | **Not audited.** Contracts are deployed on development chains only. Do not hold mainnet funds in them. |
-| Layer     | Application only: smart contracts and wallet. No consensus or protocol change.                         |
-| Networks  | Parallax mainnet (chain ID 2110) and testnet (2111) have no deployment yet (§17.4).                    |
-| Contracts | [`contracts/`](../contracts) in this repository                                                        |
-| Relayer   | Reference implementation: the `parallax-pq-relayer` repository                                         |
+|           |                                                                                                          |
+| --------- | -------------------------------------------------------------------------------------------------------- |
+| Version   | 1 (draft)                                                                                                |
+| Date      | 2026-12-16                                                                                               |
+| Status    | **Not audited.** Deployed on Parallax mainnet on 2026-12-16 without the external audits and soak of §25. |
+| Layer     | Application only: smart contracts and wallet. No consensus or protocol change.                           |
+| Networks  | Parallax mainnet (chain ID 2110); testnet (2111) has no deployment (§17.4).                              |
+| Contracts | [`contracts/`](../contracts) in this repository                                                          |
+| Relayer   | Reference implementation: the `parallax-pq-relayer` repository                                           |
 
 The key words **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT** and **MAY**
 are to be read as described in RFC 2119. Sections and paragraphs marked
@@ -1538,11 +1538,20 @@ is reached by `rotate`; a new account code by moving funds (§20).
 
 ### 17.4 Availability
 
-The published list currently has **no entry for mainnet or testnet**. The
-contracts are deployed only on development chains (Parallax Wallet's dev
+The published list has one entry, for **Parallax mainnet** (chain ID
+2110), deployed on 2026-12-16
+([`contracts/deployments/2110.json`](../contracts/deployments/2110.json)):
+
+| Contract  | Address                                      | Runtime code hash                                                    | Deployed in                                                                        |
+| --------- | -------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Verifier  | `0x6061c1E1ed0a1e5D6385a93059E8900EC46B7c82` | `0xdd5833af7ae42b0a91c722d7f566c84f48cf295d68c70a3ee440567e72f59b15` | block 68,700, `0xcf95dc37acd18b826fcd27861a72dfdaaa30a2385d01252d252e8c28749b10ba` |
+| Factory   | `0x36Ef0b5AE6fe9BaaeEab41f95b5028119991dfc4` | `0xada431318db3b85fb25c30890d8790c2b5b8fdb033fd36b7c7d826e554e85405` | block 68,701, `0x9ab4042ffeeb230c8b339b068e55b5e98f7b1b3ccf8dea5ae97cb18893257a85` |
+| PQAccount | (one per user, by the factory)               | `0x76aa982b7c1f16240aefabe60a8b80e570edf4efc41cd5d015e25ea4e18face6` |                                                                                    |
+
+Its `verifyGasBound` is 950,000 and it has no helpers. Testnet has no
+entry. Development chains have the contracts too (Parallax Wallet's dev
 chain places them in its genesis). Where the node's network has no
-non-deprecated entry, Parallax Wallet offers no Virtual SPHINCS+ flow. A
-mainnet entry will be published only after the audits and soak in §25.
+non-deprecated entry, Parallax Wallet offers no Virtual SPHINCS+ flow.
 
 ## 18. Restore
 
@@ -1809,6 +1818,9 @@ from signatures made by the test signer during the contract tests.
 ## 25. Verification and release requirements
 
 Each of these is required before a mainnet deployment entry is published.
+The mainnet entry of 2026-12-16 (§17.4) was published with items 1 to 5
+and 8 met and **without** items 6 (external audits) and 7 (soak and bug
+bounty).
 
 1. **Verifier correctness:** NIST ACVP SLH-DSA sigVer vectors for SHA2-128s;
    vectors with this context from two independent implementations;

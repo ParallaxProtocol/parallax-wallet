@@ -5,8 +5,11 @@ Contracts for Parallax Wallet's quantum-safe accounts
 move only with **both** an SLH-DSA-SHA2-128s (FIPS 205) signature and a
 secp256k1 ECDSA signature over the same EIP-712 intent.
 
-**Status: not audited. Do not deploy to mainnet.** Mainnet needs the
-external audits and the devnet soak in the spec's §25.
+**Status: not audited.** Deployed on Parallax mainnet (chain ID 2110) on
+2026-12-16, without the external audits and the devnet soak of the spec's
+§25: the verifier at `0x6061c1E1ed0a1e5D6385a93059E8900EC46B7c82`, the
+factory at `0x36Ef0b5AE6fe9BaaeEab41f95b5028119991dfc4`
+([`deployments/2110.json`](deployments/2110.json)).
 
 | Contract                  | Role                                                                                         |
 | ------------------------- | -------------------------------------------------------------------------------------------- |
