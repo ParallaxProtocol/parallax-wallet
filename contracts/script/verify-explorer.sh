@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes the deployed contracts' sources on the block explorer (Blockscout),
-# from the deployment list Deploy.s.sol wrote:
+# from the deployment list deploy.sh (or Deploy.s.sol) wrote:
 #   ./script/verify-explorer.sh <chainId> [explorer URL]
 # The factory goes through forge verify-contract. The verifier is a Yul
 # object, which forge can't verify: it goes to Blockscout's standard-JSON

@@ -63,23 +63,30 @@ code to hold no opcode that reads state or the block.
 
 ## Deploying
 
-From a fresh key held in Foundry's encrypted keystore (`cast wallet import
-<name> --interactive`), so the addresses are the deployer's nonces 0 and 1
-and no key is typed on a command line. Parallax has no EIP-1559, hence
-`--legacy`; blocks come every 10 minutes, hence the long `--timeout` (if it
-still runs out, rerun with `--resume`). Both deployments take about 7.3M
-gas, about 0.0073 LAX at 1 gwei.
+To a Parallax network, with `script/deploy.sh`. `forge script` can't run
+against a Parallax node: Foundry forks the chain to simulate, and Parallax
+blocks have no `sha3Uncles` field, which its block decoder requires. The
+script sends plain transactions with `cast` instead. It deploys the code the
+wallet embeds (`../backend/pq/artifacts`, checked against this build first),
+at the deployer's nonces 0 (verifier) and 1 (factory), so use a fresh key
+held in Foundry's encrypted keystore (`cast wallet import <name>
+--interactive`). Both deployments take about 5.6M gas, at most about 0.0067
+LAX at 1 gwei with the script's 20% margin.
 
 ```sh
-# dry run: prints the addresses and writes nothing
-forge script script/Deploy.s.sol --rpc-url <url> --account <name> --sender <address> --legacy
-# deploy
-forge script script/Deploy.s.sol --rpc-url <url> --account <name> --sender <address> \
-  --legacy --slow --broadcast --timeout 3600
+./script/deploy.sh <rpc url> <name>              # dry run: addresses, gas, cost; sends nothing
+./script/deploy.sh <rpc url> <name> --broadcast  # deploy
 ```
 
-The broadcast writes `deployments/<chainId>.json`, that chain's deployment
-list (spec §17) in the format the wallet reads. The wallet ships every
+It waits for each transaction to be mined (blocks come every 10 minutes),
+checks the code on chain against the artifacts and reads the verifier's
+`VERIFY_GAS_BOUND`. A run cut short can be run again and goes on where it
+stopped. On local chains and in the tests, `script/Deploy.s.sol` does the
+same through `forge script`.
+
+It writes `deployments/<chainId>.json`, that chain's deployment
+list (spec §17) in the format the wallet reads, and records the two transactions in
+`deployments/<chainId>-transactions.json`. The wallet ships every
 chain's entries in one list, `../backend/pq/deployments.json`:
 
 ```sh
