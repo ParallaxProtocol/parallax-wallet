@@ -683,7 +683,7 @@ function PaymentRow({
       <span className="truncate">{contact.name}</span>
     ) : (
       <span className="flex min-w-0 items-center gap-2">
-        <span className="@container min-w-0 flex-1">
+        <span className="min-w-0 truncate">
           <GroupedAddress address={r.to} className="hidden @md:inline" />
           <GroupedAddress address={r.to} ends={2} className="@md:hidden" />
         </span>
@@ -742,7 +742,7 @@ function PaymentRow({
       />
       <span className="pointer-events-none">{lead}</span>
       <div className="pointer-events-none min-w-0 flex-1">
-        <div className="font-medium">{title}</div>
+        <div className="@container font-medium">{title}</div>
         <div className="truncate text-sm text-muted-foreground tabular-nums">
           {word}
           {fresh && <span className="sr-only"> · {t("payreq.list.new")}</span>}
