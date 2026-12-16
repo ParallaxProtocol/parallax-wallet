@@ -291,3 +291,44 @@ func BenchmarkSign(b *testing.B) {
 		Sign(priv, msg, nil, make([]byte, N))
 	}
 }
+
+// TestHashesDontAllocate checks that F, H and PRF and WOTS+'s chains run
+// in the ctx's own buffers: under runtime/secret every allocation is
+// tracked and wiped as it's freed, and one per hash made the Linux
+// build's signing twelve times slower. A signature allocates only per
+// tree node and per signature part.
+func TestHashesDontAllocate(t *testing.T) {
+	seed := bytes.Repeat([]byte{7}, N)
+	c := newCtx(seed, seed, Fault{})
+	var ad adrs
+	x, y := make([]byte, N), make([]byte, N)
+	buf := make([]byte, 0, wlen*N)
+	for name, f := range map[string]func(){
+		"F":     func() { c.thash(x[:0], &ad, x, nil) },
+		"H":     func() { c.thash(x[:0], &ad, x, y) },
+		"PRF":   func() { c.prf(&ad) },
+		"chain": func() { c.chain(buf[:0], x, 0, w-1, &ad) },
+	} {
+		if n := testing.AllocsPerRun(100, f); n != 0 {
+			t.Errorf("%s allocates %v times a call", name, n)
+		}
+	}
+}
+
+// TestWipe checks that a ctx done with keeps no value it hashed.
+func TestWipe(t *testing.T) {
+	seed := bytes.Repeat([]byte{7}, N)
+	c := newCtx(seed, bytes.Repeat([]byte{9}, N), Fault{})
+	var ad adrs
+	ad.setLayer(3)
+	c.prf(&ad)
+	c.wipe()
+	if c.adc != [22]byte{} || c.sum != [32]byte{} || c.sk != [N]byte{} {
+		t.Fatal("scratch left after wipe")
+	}
+	// The hash is back at the midstate: what it hashes next is as a fresh one's
+	fresh := newCtx(seed, nil, Fault{})
+	if !bytes.Equal(c.thash(nil, &ad, seed, nil), fresh.thash(nil, &ad, seed, nil)) {
+		t.Fatal("hash not set back to the midstate")
+	}
+}

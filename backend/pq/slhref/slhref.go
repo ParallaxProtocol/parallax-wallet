@@ -17,6 +17,7 @@ package slhref
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding"
 	"encoding/binary"
 	"errors"
 	"hash"
@@ -106,49 +107,81 @@ func (ad *adrs) setHash(i uint32)         { binary.BigEndian.PutUint32(ad[28:32]
 func (ad *adrs) setTreeIndex(i uint32)    { binary.BigEndian.PutUint32(ad[28:32], i) }
 func (ad *adrs) treeIndex() uint32        { return binary.BigEndian.Uint32(ad[28:32]) }
 
-// compressed is ADRSc: layer (1 byte) ‖ tree (8) ‖ type (1) ‖ the last 12.
-func (ad *adrs) compressed() []byte {
-	c := make([]byte, 0, 22)
-	c = append(c, ad[3])
-	c = append(c, ad[8:16]...)
-	c = append(c, ad[19])
-	return append(c, ad[20:32]...)
+// compress writes ADRSc: layer (1 byte) ‖ tree (8) ‖ type (1) ‖ the last 12.
+func (ad *adrs) compress(c *[22]byte) {
+	c[0] = ad[3]
+	copy(c[1:9], ad[8:16])
+	c[9] = ad[19]
+	copy(c[10:22], ad[20:32])
 }
 
 // ctx is one signing or verification's state: the public seed's SHA-256
 // midstate (PK.seed padded to a 64-byte block, which every F, H, T and PRF
 // call starts with), and the fault to inject, if any.
+//
+// The hash each call runs in and its scratch are the ctx's own, reused
+// call after call rather than allocated for each: under runtime/secret
+// (the Linux build's erasing) every allocation is tracked and wiped as it
+// is freed, and one per hash made a signature twelve times slower. They
+// belong to this one signing alone, made under the caller's erasing, and
+// wipe clears them when it's done; never shared between calls, which
+// would keep one signature's secret values past its erasing.
 type ctx struct {
 	pkSeed []byte
 	skSeed []byte
-	mid    hash.Hash
+	hh     hash.Hash         // the hash every call runs in, set back to mid first
+	mid    []byte            // hh's state after PK.seed ‖ 0^(64−n)
+	adc    [22]byte          // the call's ADRSc
+	sum    [sha256.Size]byte // the call's digest, before truncation
+	sk     [N]byte           // a WOTS+ or FORS secret value, as it's used
 	fault  Fault
 }
 
 func newCtx(pkSeed, skSeed []byte, f Fault) *ctx {
-	mid := sha256.New()
-	mid.Write(pkSeed)
-	mid.Write(make([]byte, 64-N))
-	return &ctx{pkSeed: pkSeed, skSeed: skSeed, mid: mid, fault: f}
+	hh := sha256.New()
+	hh.Write(pkSeed)
+	hh.Write(make([]byte, 64-N))
+	mid, err := hh.(encoding.BinaryMarshaler).MarshalBinary()
+	if err != nil {
+		panic(err) // sha256 always marshals
+	}
+	return &ctx{pkSeed: pkSeed, skSeed: skSeed, hh: hh, mid: mid, fault: f}
+}
+
+// reset sets the hash back to the midstate.
+func (c *ctx) reset() {
+	if err := c.hh.(encoding.BinaryUnmarshaler).UnmarshalBinary(c.mid); err != nil {
+		panic(err) // its own MarshalBinary's
+	}
+}
+
+// wipe clears what the calls left in the ctx: the last values hashed,
+// their digest and the last secret value.
+func (c *ctx) wipe() {
+	c.reset()
+	clear(c.adc[:])
+	clear(c.sum[:])
+	clear(c.sk[:])
 }
 
 // thash is F, H and T_l for SHA2 at category 1 (FIPS 205 §11.2.1):
-// Trunc_n(SHA-256(PK.seed ‖ 0^(64−n) ‖ ADRSc ‖ M)).
-func (c *ctx) thash(ad *adrs, msgs ...[]byte) []byte {
-	s := c.mid.(hash.Cloner)
-	hh, err := s.Clone()
-	if err != nil {
-		panic(err) // sha256 always clones
+// Trunc_n(SHA-256(PK.seed ‖ 0^(64−n) ‖ ADRSc ‖ M)), with M = x ‖ y (y
+// nil for F and T_l), appended to dst. x or y may overlap dst's end: both
+// are hashed before anything is appended.
+func (c *ctx) thash(dst []byte, ad *adrs, x, y []byte) []byte {
+	c.reset()
+	ad.compress(&c.adc)
+	c.hh.Write(c.adc[:])
+	c.hh.Write(x)
+	if y != nil {
+		c.hh.Write(y)
 	}
-	hh.Write(ad.compressed())
-	for _, msg := range msgs {
-		hh.Write(msg)
-	}
-	return hh.Sum(nil)[:N]
+	return append(dst, c.hh.Sum(c.sum[:0])[:N]...)
 }
 
-// prf is PRF(PK.seed, SK.seed, ADRS), the same construction over SK.seed.
-func (c *ctx) prf(ad *adrs) []byte { return c.thash(ad, c.skSeed) }
+// prf is PRF(PK.seed, SK.seed, ADRS), the same construction over SK.seed,
+// into the ctx's secret value.
+func (c *ctx) prf(ad *adrs) []byte { return c.thash(c.sk[:0], ad, c.skSeed, nil) }
 
 func (c *ctx) flip(b []byte) { b[0] ^= 1 }
 
@@ -178,14 +211,16 @@ func toInt(x []byte) uint64 {
 	return v
 }
 
-// chain is WOTS+'s chaining function (Algorithm 5).
-func (c *ctx) chain(x []byte, i, s uint32, ad *adrs) []byte {
-	tmp := append([]byte(nil), x...)
+// chain is WOTS+'s chaining function (Algorithm 5), its result appended
+// to dst, which it's worked out in.
+func (c *ctx) chain(dst, x []byte, i, s uint32, ad *adrs) []byte {
+	at := len(dst)
+	dst = append(dst, x...)
 	for j := i; j < i+s; j++ {
 		ad.setHash(j)
-		tmp = c.thash(ad, tmp)
+		dst = c.thash(dst[:at], ad, dst[at:at+N], nil)
 	}
-	return tmp
+	return dst
 }
 
 // wotsMsg is the message's base-w digits followed by its checksum's
@@ -212,7 +247,7 @@ func (c *ctx) wotsPKCompress(ad *adrs, chains []byte) []byte {
 	pk := *ad
 	pk.setTypeAndClear(wotsPK)
 	pk.setKeyPair(ad.keyPair())
-	return c.thash(&pk, chains)
+	return c.thash(nil, &pk, chains, nil)
 }
 
 // wotsPKGen is Algorithm 6.
@@ -223,7 +258,7 @@ func (c *ctx) wotsPKGen(ad *adrs) []byte {
 		skAd.setChain(i)
 		sk := c.prf(&skAd)
 		ad.setChain(i)
-		tmp = append(tmp, c.chain(sk, 0, w-1, ad)...)
+		tmp = c.chain(tmp, sk, 0, w-1, ad)
 	}
 	return c.wotsPKCompress(ad, tmp)
 }
@@ -237,7 +272,7 @@ func (c *ctx) wotsSign(msg []byte, ad *adrs) []byte {
 		skAd.setChain(i)
 		sk := c.prf(&skAd)
 		ad.setChain(i)
-		sig = append(sig, c.chain(sk, 0, digits[i], ad)...)
+		sig = c.chain(sig, sk, 0, digits[i], ad)
 	}
 	return sig
 }
@@ -248,7 +283,7 @@ func (c *ctx) wotsPKFromSig(sig, msg []byte, ad *adrs) []byte {
 	tmp := make([]byte, 0, wlen*N)
 	for i := uint32(0); i < wlen; i++ {
 		ad.setChain(i)
-		tmp = append(tmp, c.chain(sig[i*N:(i+1)*N], digits[i], w-1-digits[i], ad)...)
+		tmp = c.chain(tmp, sig[i*N:(i+1)*N], digits[i], w-1-digits[i], ad)
 	}
 	return c.wotsPKCompress(ad, tmp)
 }
@@ -265,7 +300,7 @@ func (c *ctx) xmssNode(i, z uint32, ad *adrs) []byte {
 	ad.setTypeAndClear(tree)
 	ad.setTreeHeight(z)
 	ad.setTreeIndex(i)
-	return c.thash(ad, l, r)
+	return c.thash(l[:0], ad, l, r)
 }
 
 // xmssSign is Algorithm 10; layer only says where a fault goes.
@@ -296,10 +331,10 @@ func (c *ctx) xmssPKFromSig(idx uint32, sig, msg []byte, ad *adrs) []byte {
 		a := auth[j*N : (j+1)*N]
 		if (idx>>j)&1 == 0 {
 			ad.setTreeIndex(ad.treeIndex() / 2)
-			node = c.thash(ad, node, a)
+			node = c.thash(node[:0], ad, node, a)
 		} else {
 			ad.setTreeIndex((ad.treeIndex() - 1) / 2)
-			node = c.thash(ad, a, node)
+			node = c.thash(node[:0], ad, a, node)
 		}
 	}
 	return node
@@ -344,7 +379,7 @@ func (c *ctx) htVerify(msg, sig []byte, idxTree uint64, idxLeaf uint32, pkRoot [
 	return hmac.Equal(node, pkRoot)
 }
 
-// forsSK is Algorithm 14.
+// forsSK is Algorithm 14, into the ctx's secret value.
 func (c *ctx) forsSK(ad *adrs, idx uint32) []byte {
 	sk := *ad
 	sk.setTypeAndClear(forsPRF)
@@ -359,13 +394,13 @@ func (c *ctx) forsNode(i, z uint32, ad *adrs) []byte {
 		sk := c.forsSK(ad, i)
 		ad.setTreeHeight(0)
 		ad.setTreeIndex(i)
-		return c.thash(ad, sk)
+		return c.thash(nil, ad, sk, nil)
 	}
 	l := c.forsNode(2*i, z-1, ad)
 	r := c.forsNode(2*i+1, z-1, ad)
 	ad.setTreeHeight(z)
 	ad.setTreeIndex(i)
-	return c.thash(ad, l, r)
+	return c.thash(l[:0], ad, l, r)
 }
 
 // forsSign is Algorithm 16.
@@ -394,17 +429,17 @@ func (c *ctx) forsPKFromSig(sig, md []byte, ad *adrs) []byte {
 		part := sig[i*(a+1)*N : (i+1)*(a+1)*N]
 		ad.setTreeHeight(0)
 		ad.setTreeIndex(i<<a + indices[i])
-		node := c.thash(ad, part[:N])
+		node := c.thash(nil, ad, part[:N], nil)
 		auth := part[N:]
 		for j := uint32(0); j < a; j++ {
 			ad.setTreeHeight(j + 1)
 			an := auth[j*N : (j+1)*N]
 			if (indices[i]>>j)&1 == 0 {
 				ad.setTreeIndex(ad.treeIndex() / 2)
-				node = c.thash(ad, node, an)
+				node = c.thash(node[:0], ad, node, an)
 			} else {
 				ad.setTreeIndex((ad.treeIndex() - 1) / 2)
-				node = c.thash(ad, an, node)
+				node = c.thash(node[:0], ad, an, node)
 			}
 		}
 		roots = append(roots, node...)
@@ -412,7 +447,7 @@ func (c *ctx) forsPKFromSig(sig, md []byte, ad *adrs) []byte {
 	pk := *ad
 	pk.setTypeAndClear(forsRoots)
 	pk.setKeyPair(ad.keyPair())
-	return c.thash(&pk, roots)
+	return c.thash(nil, &pk, roots, nil)
 }
 
 // hMsg is H_msg for SHA2 at category 1:
@@ -459,6 +494,7 @@ func KeyGen(skSeed, skPrf, pkSeed []byte) (priv, pub []byte, err error) {
 		return nil, nil, ErrKeyLen
 	}
 	c := newCtx(pkSeed, skSeed, Fault{})
+	defer c.wipe()
 	var ad adrs
 	ad.setLayer(d - 1)
 	root := c.xmssNode(0, hp, &ad)
@@ -484,6 +520,7 @@ func signInternal(priv, msg, addRand []byte, f Fault) ([]byte, error) {
 	}
 	skSeed, skPrf, pkSeed, pkRoot := priv[:N], priv[N:2*N], priv[2*N:3*N], priv[3*N:]
 	c := newCtx(pkSeed, skSeed, f)
+	defer c.wipe()
 	r := prfMsg(skPrf, addRand, msg)
 	md, idxTree, idxLeaf := splitDigest(hMsg(r, pkSeed, pkRoot, msg))
 	var ad adrs
