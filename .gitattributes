@@ -1,0 +1,5 @@
+# Checked out as committed, never with CRLF on Windows: test fixtures are
+# compared byte for byte (backend/pq/vectors_test.go), and CI runs the
+# scripts under bash there (scripts/pq-tests.sh)
+**/testdata/** -text
+*.sh text eol=lf
