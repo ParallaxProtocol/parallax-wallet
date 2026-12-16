@@ -1088,7 +1088,8 @@ const RECENT = 5;
 
 /**
  * RecentActivity is the Overview's glance at the history: its newest few
- * items, from the summary, opening in place; the History page has the rest.
+ * items, from the summary, by day, opening in the inspector; the History
+ * page has the rest.
  */
 export function RecentActivity({ view, running, now }: { view: AddressView | null; running: boolean; now: number }) {
   const t = useT();
@@ -1100,6 +1101,14 @@ export function RecentActivity({ view, running, now }: { view: AddressView | nul
   const { opened, setOpened, details, toggle } = useTxDetails(rows);
   const head = view?.headBlock ?? 0;
   const openedRow = rows.find((a) => a.key === opened) ?? null;
+  const dayLabel = useDayLabel();
+  const days: { key: string; time: number; rows: Activity[] }[] = [];
+  for (const a of rows) {
+    const key = dayKey(a.time);
+    const last = days[days.length - 1];
+    if (last?.key === key) last.rows.push(a);
+    else days.push({ key, time: a.time, rows: [a] });
+  }
   return (
     <Section
       title={t("wallet.recent")}
@@ -1119,8 +1128,8 @@ export function RecentActivity({ view, running, now }: { view: AddressView | nul
         </>
       }
     >
-      <Panel className="overflow-hidden">
-        {rows.length === 0 ? (
+      {rows.length === 0 ? (
+        <Panel className="overflow-hidden">
           <div className="flex flex-col items-center gap-3 py-12 text-center text-muted-foreground">
             {/* The node's tower when it's off, the reason; an account's history otherwise, only empty */}
             {running && !view ? (
@@ -1138,14 +1147,22 @@ export function RecentActivity({ view, running, now }: { view: AddressView | nul
               </>
             )}
           </div>
-        ) : (
-          <motion.ul {...stagger} className="flex flex-col divide-y divide-border">
-            {rows.map((a) => (
-              <ActivityRow key={a.key} a={a} opened={opened === a.key} onToggle={toggle} head={head} now={now} />
-            ))}
-          </motion.ul>
-        )}
-      </Panel>
+        </Panel>
+      ) : (
+        // By day, as the History's: a heading over each day's panel
+        days.map((d) => (
+          <div key={d.key} className="flex flex-col gap-2">
+            <h3 className="px-1 text-sm font-medium text-muted-foreground">{dayLabel(d.time, now)}</h3>
+            <Panel className="overflow-hidden">
+              <motion.ul {...stagger} className="flex flex-col divide-y divide-border">
+                {d.rows.map((a) => (
+                  <ActivityRow key={a.key} a={a} opened={opened === a.key} onToggle={toggle} head={head} now={now} />
+                ))}
+              </motion.ul>
+            </Panel>
+          </div>
+        ))
+      )}
       <ActivityInspector
         a={openedRow}
         details={openedRow ? details[openedRow.hash] : undefined}
@@ -1166,11 +1183,12 @@ const FILTER_LOOK: Record<HistoryFilter, { color: string; icon: typeof List }> =
 };
 
 /**
- * useHistoryStats counts the account's history by filter (walletHistoryStats):
+ * useHistoryStats counts the account's history by filter, and from since
+ * (Unix seconds) on apart (walletHistoryStats):
  * again as blocks come, and every moment while a long one is still being
  * counted, a part each call.
  */
-function useHistoryStats(address: string, running: boolean) {
+export function useHistoryStats(address: string, running: boolean, since = 0) {
   const node = useNode();
   // While syncing the head moves on every poll: count again only every few hundred blocks then
   const head = node?.syncing ? Math.floor(node.currentBlock / 500) : (node?.currentBlock ?? 0);
@@ -1179,14 +1197,14 @@ function useHistoryStats(address: string, running: boolean) {
   useEffect(() => {
     if (!running) return;
     let alive = true;
-    api.walletHistoryStats(address).then(
+    api.walletHistoryStats(address, since).then(
       (s) => alive && setStats({ address, s }),
       () => {},
     );
     return () => {
       alive = false;
     };
-  }, [address, running, head, tick]);
+  }, [address, running, head, tick, since]);
   const shown = stats?.address === address ? stats.s : null;
   const counting = !!shown && !shown.complete;
   useEffect(() => {

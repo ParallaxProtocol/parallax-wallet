@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
-import { ArrowDownLeft, ArrowUpRight, Landmark, TriangleAlert } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, HandCoins, Landmark, TriangleAlert } from "lucide-react";
 import { api, type WalletAccount } from "../../lib/api";
 import { formatBalanceAmount, formatLax, shortHex } from "../../lib/format";
 import { STAGGER } from "../../lib/motion";
@@ -115,7 +115,7 @@ export function BalanceFigure({
     <motion.div variants={STAGGER.item} className="flex flex-col gap-1">
       <span className="text-sm font-medium text-muted-foreground">{t("wallet.balance")}</span>
       <span className="flex items-baseline gap-2.5">
-        <span className="bg-gradient-to-br from-foreground via-foreground to-[var(--app-brand)] bg-clip-text text-6xl font-semibold tracking-tight text-transparent tabular-nums">
+        <span className="bg-gradient-to-br from-foreground via-foreground to-[var(--app-brand)] bg-clip-text text-5xl font-semibold tracking-tight text-transparent tabular-nums">
           {balanceWei ? <Counter value={Number(formatLax(balanceWei, 4))} format={formatBalanceAmount} /> : "—"}
         </span>
         <span className="text-2xl font-medium text-muted-foreground">LAX</span>
@@ -127,14 +127,15 @@ export function BalanceFigure({
 }
 
 /**
- * CardActions are the card's two things to do with the account: Send and
- * Receive. What the account can't do yet (a quantum-safe one before its
+ * CardActions are the card's things to do with the account: Send,
+ * Receive, and Request (an amount, on the Payments page's sheet). What the account can't do yet (a quantum-safe one before its
  * activation) is shown, greyed out, but not offered.
  */
 export function CardActions({ account }: { account: WalletAccount }) {
   const t = useT();
   const action = (to: string, can: boolean, primary: boolean, Icon: typeof ArrowUpRight, label: string) => {
-    const className = `btn ${primary ? "btn-primary" : "btn-flat"} btn-lg min-w-40`;
+    // Capsules, as the toolbar's and the sheets' main actions
+    const className = `btn ${primary ? "btn-primary" : "btn-flat"} btn-lg rounded-full px-5`;
     const body = (
       <>
         <Icon className="size-4" />
@@ -155,6 +156,7 @@ export function CardActions({ account }: { account: WalletAccount }) {
     <motion.div variants={STAGGER.item} className="flex flex-wrap gap-3">
       {action("/send", canSend(account), true, ArrowUpRight, t("wallet.send"))}
       {action("/receive", canReceive(account), false, ArrowDownLeft, t("wallet.receive"))}
+      {action("/payments?new=1", canReceive(account), false, HandCoins, t("wallet.request"))}
     </motion.div>
   );
 }

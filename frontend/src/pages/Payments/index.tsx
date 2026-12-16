@@ -19,7 +19,6 @@ import {
   TimerOff,
   Trash2,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import { api, onEvent, walletError, type IncomingRequest, type InboxStatus, type PayRequest } from "../../lib/api";
 import { formatLax, formatUnits, sameAddress, shortHex } from "../../lib/format";
@@ -35,8 +34,8 @@ import { useAgo, useT } from "../../i18n";
 import { CardRow } from "../../components/ui/CardRow";
 import { Panel } from "../../components/ui/Panel";
 import { StatusTile, StatusWord, timeLeft, type Status } from "../../components/ui/StatusTile";
+import { SummaryCard } from "../../components/ui/SummaryCard";
 import { IconTile, TILE } from "../../components/ui/IconTile";
-import { Counter } from "../../components/ui/Counter";
 import { Drawer } from "../../components/ui/Drawer";
 import { Modal } from "../../components/ui/Modal";
 import { SearchField } from "../../components/ui/SearchField";
@@ -352,73 +351,6 @@ function NewRequestButton({ onClick }: { onClick: () => void }) {
     >
       <Plus className="size-4" strokeWidth={2.5} />
       {t("payreq.new")}
-    </motion.button>
-  );
-}
-
-/**
- * SummaryCard is one of the page's three lists, as a smart list atop
- * Reminders: its tile, how many it holds, gliding as that changes, its
- * name and what it comes to. It's the list's tab: chosen, it's ringed in
- * its colour.
- */
-function SummaryCard({
-  active,
-  onClick,
-  color,
-  icon,
-  count,
-  label,
-  line,
-  dot,
-}: {
-  active: boolean;
-  onClick: () => void;
-  color: string;
-  icon: LucideIcon;
-  count: number;
-  label: string;
-  line: string;
-  /** Something in it not seen yet: a request paid since the page was last open. */
-  dot?: boolean;
-}) {
-  return (
-    <motion.button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      whileTap={{ scale: 0.98 }}
-      className="flex flex-col gap-2.5 rounded-2xl border bg-surface p-3.5 text-left shadow-[var(--shadow-panel)] transition-[border-color,box-shadow] duration-200 hover:bg-hover"
-      style={
-        active
-          ? {
-              borderColor: `color-mix(in oklab, ${color}, transparent 45%)`,
-              boxShadow: `0 0 0 3px color-mix(in oklab, ${color}, transparent 82%), var(--shadow-panel)`,
-            }
-          : undefined
-      }
-    >
-      <span className="flex items-center justify-between">
-        <span className="relative">
-          <IconTile icon={icon} color={color} />
-          <AnimatePresence>
-            {dot && (
-              <motion.span
-                className="absolute -top-1 -right-1 size-2.5 rounded-full bg-info ring-2 ring-surface"
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                exit={{ scale: 0 }}
-              />
-            )}
-          </AnimatePresence>
-        </span>
-        <Counter value={count} format={(v) => String(Math.round(v))} className="text-2xl font-bold" />
-      </span>
-      <span className="flex flex-col">
-        <span className="text-sm font-medium text-muted-foreground">{label}</span>
-        <span className="truncate text-sm text-muted-foreground tabular-nums">{line}</span>
-      </span>
     </motion.button>
   );
 }

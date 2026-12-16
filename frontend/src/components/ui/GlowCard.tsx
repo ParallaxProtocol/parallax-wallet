@@ -6,18 +6,25 @@ import { motion, type HTMLMotionProps } from "motion/react";
  * a soft glow from a top corner (the right, or the left), the brand's
  * violet, or amber when what it shows needs attention. Dormant, for what
  * isn't in use yet (a quantum-safe account not activated), it's unlit:
- * a faint neutral glow inside a dashed outline.
+ * a faint neutral glow inside a dashed outline. `wash` lights it instead
+ * from two corners across its whole face, in the Parallax logo's own
+ * colours as its gradient runs (assets/logo.svg): green from the top left,
+ * blue from the bottom right. The Overview's account card.
  */
 export function GlowCard({
   tone,
   glowAt = "right",
+  wash = false,
   className = "",
   children,
   ...rest
-}: { tone?: "warn" | "dormant" | null; glowAt?: "left" | "right"; className?: string; children: ReactNode } & Omit<
-  HTMLMotionProps<"section">,
-  "children" | "className"
->) {
+}: {
+  tone?: "warn" | "dormant" | null;
+  glowAt?: "left" | "right";
+  wash?: boolean;
+  className?: string;
+  children: ReactNode;
+} & Omit<HTMLMotionProps<"section">, "children" | "className">) {
   const glow =
     tone === "warn"
       ? "radial-gradient(closest-side, color-mix(in oklab, var(--warn) 20%, transparent), transparent)"
@@ -30,11 +37,22 @@ export function GlowCard({
       style={{ borderRadius: 24 }}
       {...rest}
     >
-      <div
-        aria-hidden
-        className={`pointer-events-none absolute -top-48 size-[34rem] ${glowAt === "left" ? "-left-32" : "-right-32"}`}
-        style={{ background: glow }}
-      />
+      {wash && !tone ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(120% 80% at 0% 0%, color-mix(in oklab, #00ff80 11%, transparent), transparent 60%), radial-gradient(90% 70% at 100% 100%, color-mix(in oklab, #0080ff 14%, transparent), transparent 60%)",
+          }}
+        />
+      ) : (
+        <div
+          aria-hidden
+          className={`pointer-events-none absolute -top-48 size-[34rem] ${glowAt === "left" ? "-left-32" : "-right-32"}`}
+          style={{ background: glow }}
+        />
+      )}
       <div className="relative">{children}</div>
     </motion.section>
   );

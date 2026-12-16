@@ -9,7 +9,7 @@ import { accountLabel, canReceive, usePQAvailable, useWallet } from "../../lib/w
 import { useSettingsSheet } from "../../lib/settingsSheet";
 import { useT } from "../../i18n";
 import { Pill } from "../../components/ui/Pill";
-import { CardRow, CardRows } from "../../components/ui/CardRow";
+import { Banners, CardRow } from "../../components/ui/CardRow";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { BackupModal } from "./AccountForms";
 import { NodeOffRow, useSummary } from "./common";
@@ -19,8 +19,9 @@ import { RevealPhraseModal } from "./Phrase";
 import { PendingRequests } from "../Offline/Requests";
 import { PendingSection, RecentActivity } from "./Activity";
 import { QuantumSafeOverview } from "./QuantumSafeOverview";
-import { AccountHead, BalanceFigure, CardActions, DamagedRow } from "./AccountCard";
+import { AccountHead, CardActions, DamagedRow } from "./AccountCard";
 import { notActivated, useOpenActivation } from "./Activation";
+import { OverviewCards, PayRequestsBanner, TrendedBalance } from "./OverviewParts";
 
 /**
  * WalletPage is the app's home: the selected account's balance, the way
@@ -180,7 +181,7 @@ function StandardOverview() {
   return (
     <div className={`flex flex-col gap-6 p-5 ${PAGE_WIDE}`}>
       {/* The account's card: who it is, what it holds, and the two things to do with it */}
-      <GlowCard {...stagger} aria-label={label}>
+      <GlowCard {...stagger} aria-label={label} wash>
         <div className="relative flex flex-col gap-6">
           <AccountHead
             account={account}
@@ -198,7 +199,9 @@ function StandardOverview() {
             }
           />
 
-          <BalanceFigure
+          <TrendedBalance
+            address={account.address}
+            head={view?.headBlock ?? 0}
             balanceWei={balanceKnown ? view!.balanceWei : undefined}
             status={
               !running
@@ -212,51 +215,54 @@ function StandardOverview() {
           />
 
           <CardActions account={account} />
-
-          {/* What needs attention, the wallet first, then the node and the balance read from it, then the account: rows across the card's foot, under a hairline each */}
-          <CardRows>
-            {damaged.length > 0 && <DamagedRow damaged={damaged} />}
-            {!running && <NodeOffRow />}
-            {err && (
-              <CardRow
-                tone="critical"
-                icon={OctagonAlert}
-                title={t("wallet.balanceErr.title")}
-                desc={t("wallet.balanceErr.desc")}
-                detail={err}
-              />
-            )}
-            <QuantumRow
-              // Its "No rush" put away is the account's own, read again for each
-              key={account.id}
-              account={account}
-              balanceWei={view?.balanceWei ?? ""}
-              sent={(view?.nonce ?? 0) > 0 || outgoing > 0}
-              signed={!!account.signedMessage}
-            />
-            {!account.backedUp &&
-              (account.fromSeed ? (
-                <CardRow
-                  tone="warn"
-                  icon={TriangleAlert}
-                  title={t("wallet.phrase.missingTitle")}
-                  desc={t("wallet.phrase.missingDesc")}
-                  label={`${t("wallet.phrase.missingTitle")}. ${t("wallet.phrase.showConfirm")}`}
-                  onClick={() => setReveal(true)}
-                />
-              ) : (
-                <CardRow
-                  tone="warn"
-                  icon={TriangleAlert}
-                  title={t("wallet.backup.missingTitle")}
-                  desc={t("wallet.backup.missingDesc")}
-                  label={`${t("wallet.backup.missingTitle")}. ${t("wallet.backup.cta")}`}
-                  onClick={() => setBackup(true)}
-                />
-              ))}
-          </CardRows>
         </div>
       </GlowCard>
+
+      {/* What needs attention, the wallet first, then the node and the balance read from it, then what's asked of it, then the account: a banner each, under the card */}
+      <Banners>
+        {damaged.length > 0 && <DamagedRow damaged={damaged} />}
+        {!running && <NodeOffRow />}
+        {err && (
+          <CardRow
+            tone="critical"
+            icon={OctagonAlert}
+            title={t("wallet.balanceErr.title")}
+            desc={t("wallet.balanceErr.desc")}
+            detail={err}
+          />
+        )}
+        <PayRequestsBanner />
+        <QuantumRow
+          // Its "No rush" put away is the account's own, read again for each
+          key={account.id}
+          account={account}
+          balanceWei={view?.balanceWei ?? ""}
+          sent={(view?.nonce ?? 0) > 0 || outgoing > 0}
+          signed={!!account.signedMessage}
+        />
+        {!account.backedUp &&
+          (account.fromSeed ? (
+            <CardRow
+              tone="warn"
+              icon={TriangleAlert}
+              title={t("wallet.phrase.missingTitle")}
+              desc={t("wallet.phrase.missingDesc")}
+              label={`${t("wallet.phrase.missingTitle")}. ${t("wallet.phrase.showConfirm")}`}
+              onClick={() => setReveal(true)}
+            />
+          ) : (
+            <CardRow
+              tone="warn"
+              icon={TriangleAlert}
+              title={t("wallet.backup.missingTitle")}
+              desc={t("wallet.backup.missingDesc")}
+              label={`${t("wallet.backup.missingTitle")}. ${t("wallet.backup.cta")}`}
+              onClick={() => setBackup(true)}
+            />
+          ))}
+      </Banners>
+
+      <OverviewCards account={account} view={view} />
 
       <PendingRequests />
 

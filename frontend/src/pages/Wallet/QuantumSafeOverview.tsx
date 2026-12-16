@@ -18,15 +18,16 @@ import { accountLabel, useWallet } from "../../lib/wallet";
 import { useT } from "../../i18n";
 import { useSettingsSheet } from "../../lib/settingsSheet";
 import { ActivitySpinner } from "../../components/ui/ActivitySpinner";
-import { CardRow, CardRows } from "../../components/ui/CardRow";
+import { Banners, CardRow } from "../../components/ui/CardRow";
 import { GlowCard } from "../../components/ui/GlowCard";
 import { NodeOffRow } from "./common";
 import { RevealPhraseModal } from "./Phrase";
 import { useNow } from "../../lib/useNow";
 import { useSummary } from "./common";
 import { RecentActivity } from "./Activity";
+import { OverviewCards, PayRequestsBanner, TrendedBalance } from "./OverviewParts";
 import { PQPendingSection } from "./PendingQuantumSafe";
-import { AccountHead, BalanceFigure, CardActions, DamagedRow, FixedGasRow } from "./AccountCard";
+import { AccountHead, CardActions, DamagedRow, FixedGasRow } from "./AccountCard";
 import { ActivationHero, notActivated } from "./Activation";
 import { useFinality } from "../../lib/finality";
 import { useRelaysSet } from "../../lib/relays";
@@ -60,7 +61,7 @@ export function QuantumSafeOverview({ account }: { account: WalletAccount }) {
 
   return (
     <div className={`flex flex-col gap-6 p-5 ${PAGE_WIDE}`}>
-      <GlowCard {...stagger} aria-label={label} tone={dormant ? "dormant" : null}>
+      <GlowCard {...stagger} aria-label={label} tone={dormant ? "dormant" : null} wash>
         <div className="relative flex flex-col gap-6">
           <AccountHead account={account} label={label} />
 
@@ -76,7 +77,9 @@ export function QuantumSafeOverview({ account }: { account: WalletAccount }) {
             />
           ) : (
             <>
-              <BalanceFigure
+              <TrendedBalance
+                address={account.address}
+                head={node?.currentBlock ?? 0}
                 balanceWei={total || undefined}
                 status={
                   !running
@@ -93,45 +96,49 @@ export function QuantumSafeOverview({ account }: { account: WalletAccount }) {
               <CardActions account={account} />
             </>
           )}
-
-          <CardRows>
-            {damaged.length > 0 && <DamagedRow damaged={damaged} />}
-            {!running && <NodeOffRow />}
-            {error && (
-              <CardRow
-                tone="critical"
-                icon={OctagonAlert}
-                title={t("wallet.balanceErr.title")}
-                desc={t("wallet.balanceErr.desc")}
-                detail={error}
-              />
-            )}
-            {/* The account list too: whether it can send follows its restore's cancel */}
-            {pq && (
-              <StateRows
-                pq={pq}
-                onChanged={() => {
-                  reload();
-                  refresh();
-                }}
-              />
-            )}
-            {pq?.state === "deployed" && <NotMadeRows account={account} />}
-            {/* Its address shows from the start: who can't pay it, before it's given out */}
-            {dormant && <FixedGasRow />}
-            {!account.backedUp && (
-              <CardRow
-                tone="warn"
-                icon={TriangleAlert}
-                title={t("wallet.phrase.missingTitle")}
-                desc={t("wallet.phrase.missingDesc")}
-                label={`${t("wallet.phrase.missingTitle")}. ${t("wallet.phrase.showConfirm")}`}
-                onClick={() => setReveal(true)}
-              />
-            )}
-          </CardRows>
         </div>
       </GlowCard>
+
+      {/* What needs attention: a banner each, under the card */}
+      <Banners>
+        {damaged.length > 0 && <DamagedRow damaged={damaged} />}
+        {!running && <NodeOffRow />}
+        {error && (
+          <CardRow
+            tone="critical"
+            icon={OctagonAlert}
+            title={t("wallet.balanceErr.title")}
+            desc={t("wallet.balanceErr.desc")}
+            detail={error}
+          />
+        )}
+        {/* The account list too: whether it can send follows its restore's cancel */}
+        {pq && (
+          <StateRows
+            pq={pq}
+            onChanged={() => {
+              reload();
+              refresh();
+            }}
+          />
+        )}
+        {pq?.state === "deployed" && <NotMadeRows account={account} />}
+        {/* Its address shows from the start: who can't pay it, before it's given out */}
+        {dormant && <FixedGasRow />}
+        {!account.backedUp && (
+          <CardRow
+            tone="warn"
+            icon={TriangleAlert}
+            title={t("wallet.phrase.missingTitle")}
+            desc={t("wallet.phrase.missingDesc")}
+            label={`${t("wallet.phrase.missingTitle")}. ${t("wallet.phrase.showConfirm")}`}
+            onClick={() => setReveal(true)}
+          />
+        )}
+        {!dormant && <PayRequestsBanner />}
+      </Banners>
+
+      {!dormant && <OverviewCards account={account} view={view} />}
 
       {/* What waits, then its newest activity, as a standard account's */}
       <PQPendingSection account={account} now={now} />

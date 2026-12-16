@@ -5,6 +5,7 @@ package backend
 
 import (
 	"math/big"
+	"reflect"
 	"testing"
 
 	"github.com/ParallaxProtocol/parallax/v2/util"
@@ -31,6 +32,8 @@ func TestHistoryStats(t *testing.T) {
 			return readHistory(c.bc, idx, q, 4)
 		}
 	}
+	// The window's start, for each count and its want
+	since := int64(0)
 	// What the lists say, and the LAX they moved, read plainly (no
 	// quantum-safe accounts here): to it, from it, mined
 	want := func(addr util.Address) HistoryStats {
@@ -49,7 +52,19 @@ func TestHistoryStats(t *testing.T) {
 			return n.String()
 		}
 		in, out, mined := list("in"), list("out"), list("mined")
+		from := func(items []HistoryTx) []HistoryTx {
+			return filtered(items, func(it HistoryTx) bool { return it.Timestamp >= since })
+		}
+		inW, outW, minedW := from(in), from(out), from(mined)
 		return HistoryStats{
+			Since: HistoryWindow{
+				In:       len(inW),
+				Out:      len(outW),
+				Mined:    len(minedW),
+				InWei:    sum(inW, func(it HistoryTx) bool { return !it.Failed && me(it.To) }),
+				OutWei:   sum(outW, func(it HistoryTx) bool { return !it.Failed && me(it.From) && !me(it.To) }),
+				MinedWei: sum(minedW, func(HistoryTx) bool { return true }),
+			},
 			All:      len(list("")),
 			In:       len(in),
 			Out:      len(out),
@@ -65,7 +80,7 @@ func TestHistoryStats(t *testing.T) {
 	count := func(addr util.Address, pages int) (HistoryStats, int) {
 		t.Helper()
 		for calls := 1; calls < 1000; calls++ {
-			tl, stats, err := tallyHistory(tallies[addr], addr, reader(addr), pages)
+			tl, stats, err := tallyHistory(tallies[addr], addr, reader(addr), pages, since)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -82,7 +97,8 @@ func TestHistoryStats(t *testing.T) {
 		t.Helper()
 		for _, addr := range addrs {
 			got, _ := count(addr, 40)
-			if w := want(addr); got != w {
+			got.Moves = nil
+			if w := want(addr); !reflect.DeepEqual(got, w) {
 				t.Errorf("%s, %s: %+v, want %+v", when, addr.Hex(), got, w)
 			}
 		}
@@ -90,10 +106,11 @@ func TestHistoryStats(t *testing.T) {
 
 	// Two pages a call: a long history takes several
 	stats, calls := count(c.a, 2)
+	stats.Moves = nil
 	if calls < 2 {
 		t.Fatalf("A counted in %d call, want several", calls)
 	}
-	if stats != want(c.a) {
+	if !reflect.DeepEqual(stats, want(c.a)) {
 		t.Fatalf("A: %+v, want %+v", stats, want(c.a))
 	}
 	if stats.In == 0 || stats.Out == 0 || stats.Mined == 0 || stats.Failed == 0 || stats.InWei == "0" || stats.OutWei == "0" {
@@ -110,8 +127,40 @@ func TestHistoryStats(t *testing.T) {
 	}
 	check("grown")
 
-	// A heavier fork takes the newest items counted off
+	// What each item changed the balance by adds up to the balance, less
+	// what the genesis gave: a reward from when it can be spent
+	state, err := c.bc.State()
+	if err != nil {
+		t.Fatal(err)
+	}
 	head := c.bc.CurrentBlock().NumberU64()
+	for _, addr := range []util.Address{c.a, c.b, c.miner} {
+		got, _ := count(addr, 40)
+		sum := new(big.Int)
+		for _, m := range got.Moves {
+			if m.MaturesAt == 0 || m.MaturesAt <= head {
+				sum.Add(sum, decimalWei(m.NetWei))
+			}
+		}
+		want := new(big.Int).Set(state.GetBalance(addr))
+		if g, ok := c.genesis.Alloc[addr]; ok {
+			want.Sub(want, g.Balance)
+		}
+		if sum.Cmp(want) != 0 {
+			t.Errorf("%s: its items add up to %s, its balance moved by %s", addr.Hex(), sum, want)
+		}
+	}
+
+	// From a time on: the items from the middle block's on
+	since = int64(c.bc.GetBlockByNumber(c.bc.CurrentBlock().NumberU64() / 2).Time())
+	check("since")
+	if got, _ := count(c.a, 40); got.Since.In == got.In || got.Since.In == 0 || len(got.Moves) == 0 {
+		t.Fatalf("A since the middle: %+v, want some of its items, not all", got.Since)
+	}
+	since = 0
+
+	// A heavier fork takes the newest items counted off
+	head = c.bc.CurrentBlock().NumberU64()
 	c.extend(c.bc.GetBlockByNumber(head-5), 9, 1)
 	catchUp(t, idx)
 	check("reorg")

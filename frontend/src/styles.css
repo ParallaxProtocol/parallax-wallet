@@ -249,6 +249,15 @@ button.glass:hover,
   --animate-ping-few: ping-few 1s cubic-bezier(0, 0, 0.2, 1) 3;
 }
 
+/* A banner's actions (CardRow in Banners): small capsules, whatever the row made them */
+.banner-actions .btn {
+  height: 28px;
+  padding-inline: 12px;
+  border-radius: 9999px;
+  font-size: var(--text-sm);
+  gap: 4px;
+}
+
 /* A payment request on its way: a ring breathing out from its tile (StatusTile) */
 .status-pulse {
   animation: status-pulse 1.8s ease-out infinite;

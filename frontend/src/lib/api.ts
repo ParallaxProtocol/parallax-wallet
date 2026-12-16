@@ -867,7 +867,28 @@ export type HistoryStats = {
   inWei: string;
   outWei: string;
   minedWei: string;
+  /** The same of the "in", "out" and "mined" items from the call's since on. */
+  since: HistoryWindow;
+  /** What each item from since on changed the balance by, newest first. */
+  moves: HistoryMove[];
   complete: boolean;
+};
+
+/**
+ * What one item changed an account's balance by, and when (backend
+ * HistoryMove): a mined block's reward only once it can be spent, from
+ * maturesAt on.
+ */
+export type HistoryMove = { time: number; netWei: string; maturesAt?: number };
+
+/** How many of the "in", "out" and "mined" items are from a time on, and the LAX they moved (backend HistoryWindow). */
+export type HistoryWindow = {
+  in: number;
+  out: number;
+  mined: number;
+  inWei: string;
+  outWei: string;
+  minedWei: string;
 };
 
 /** What a page of history is read for (backend HistoryQuery): from a cursor or a block down, filtered, or with one counterparty. */
@@ -1778,7 +1799,7 @@ export const api = {
   pqTrustFeeReserve: (id: string) => call<void>("PQTrustFeeReserve", id),
   walletSaveNotices: (list: KeptNotice[]) => call<void>("WalletSaveNotices", list),
   walletHistory: (q: HistoryQuery) => call<HistoryPage>("WalletHistory", q),
-  walletHistoryStats: (address: string) => call<HistoryStats>("WalletHistoryStats", address),
+  walletHistoryStats: (address: string, since = 0) => call<HistoryStats>("WalletHistoryStats", address, since),
   walletFindTx: (address: string, hash: string) => call<HistoryFind>("WalletFindTx", address, hash),
   /** The newest block mined at or before t (Unix seconds). */
   historyBlockAt: (t: number) => call<number>("HistoryBlockAt", t),
