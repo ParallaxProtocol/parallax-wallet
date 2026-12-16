@@ -7,88 +7,26 @@ import (
 	"math/big"
 	"testing"
 	"time"
-
-	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
 func gwei(n int64) *big.Int { return new(big.Int).Mul(big.NewInt(n), big.NewInt(1e9)) }
 
-func blocksWith(miner util.Address, prices ...int64) []BlockSample {
-	b := BlockSample{Miner: miner}
-	for i, p := range prices {
-		b.Txs = append(b.Txs, TxSample{From: util.Address{byte(i + 1)}, GasPrice: gwei(p)})
-	}
-	return []BlockSample{b}
-}
-
 func TestPolicyPrice(t *testing.T) {
-	miner := util.Address{0xaa}
-	base := gwei(1)
-	cases := []struct {
-		name   string
-		blocks []BlockSample
-		want   *big.Int
-	}{
-		{"no blocks", nil, gwei(1)},
-		{"19 samples ignored", blocksWith(miner, rep(19, 10)...), gwei(1)},
-		{"20 samples used", blocksWith(miner, rep(20, 10)...), gwei(10)},
-		{"percentile below base keeps base", blocksWith(miner, append(rep(5, 1), rep(15, 3)...)...), gwei(1)},
-		// 40 prices 1..40: nearest-rank 25th percentile is the 10th, 10.
-		{"nearest rank", blocksWith(miner, seq(1, 40)...), gwei(10)},
+	b := gwei(1)
+	got, err := PolicyPrice(b)
+	if err != nil || got.Cmp(gwei(1)) != 0 {
+		t.Fatalf("1 gwei → %v, %v", got, err)
 	}
-	for _, c := range cases {
-		got, err := PolicyPrice(base, c.blocks)
-		if err != nil || got.Cmp(c.want) != 0 {
-			t.Errorf("%s: %v, %v; want %v", c.name, got, err, c.want)
-		}
+	got.Add(got, gwei(1))
+	if b.Cmp(gwei(1)) != 0 {
+		t.Fatal("base aliased")
 	}
-
-	// The 66-gwei payouts pools make from their own coinbase in their own
-	// blocks are ignored however many there are.
-	var payouts []BlockSample
-	for range 144 {
-		b := BlockSample{Miner: miner}
-		for range 8 {
-			b.Txs = append(b.Txs, TxSample{From: miner, GasPrice: gwei(66)})
-		}
-		payouts = append(payouts, b)
-	}
-	if got, _ := PolicyPrice(base, payouts); got.Cmp(base) != 0 {
-		t.Fatalf("miner payouts moved the price to %v", got)
-	}
-	// Only the last 144 blocks count.
-	old := blocksWith(miner, rep(30, 50)...)
-	if got, _ := PolicyPrice(base, append(old, payouts...)); got.Cmp(base) != 0 {
-		t.Fatalf("a block 145 back counted: %v", got)
-	}
-	if _, err := PolicyPrice(nil, nil); err == nil {
+	if _, err := PolicyPrice(nil); err == nil {
 		t.Fatal("nil base accepted")
 	}
-	if _, err := PolicyPrice(big.NewInt(0), nil); err == nil {
+	if _, err := PolicyPrice(big.NewInt(0)); err == nil {
 		t.Fatal("zero base accepted")
 	}
-	// The caller's base isn't modified.
-	b := gwei(1)
-	PolicyPrice(b, blocksWith(miner, rep(20, 10)...))
-	if b.Cmp(gwei(1)) != 0 {
-		t.Fatal("base modified")
-	}
-}
-
-func rep(n int, v int64) []int64 {
-	out := make([]int64, n)
-	for i := range out {
-		out[i] = v
-	}
-	return out
-}
-
-func seq(from, to int64) []int64 {
-	var out []int64
-	for v := from; v <= to; v++ {
-		out = append(out, v)
-	}
-	return out
 }
 
 func TestIntentMaxGasPrice(t *testing.T) {

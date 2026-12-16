@@ -8,22 +8,12 @@ import (
 	"math/big"
 	"slices"
 	"time"
-
-	"github.com/ParallaxProtocol/parallax/v2/util"
 )
 
 // Fee policy (spec §11.4), finality (§15) and the timing constants
 // (§23).
 
 const (
-	// FeeWindowBlocks is how far back the fee policy looks for prices.
-	FeeWindowBlocks = 144
-	// FeeMinSamples is how many non-miner transactions it needs before
-	// it believes them over eth_gasPrice.
-	FeeMinSamples = 20
-	// FeePercentile is the percentile of their prices it uses.
-	FeePercentile = 25
-
 	// DefaultConfirmations is N unless the user sets another: how deep a
 	// block must be before anything in it counts as final (spec §15.1); the user sets it in
 	// Settings (GUIConfig.Confirmations), from MinConfirmations to
@@ -70,50 +60,14 @@ func OpenDeadline(relays int) time.Duration {
 
 var ErrNoBasePrice = errors.New("pq: no base gas price")
 
-// TxSample is one mined transaction's sender and price.
-type TxSample struct {
-	From     util.Address
-	GasPrice *big.Int
-}
-
-// BlockSample is one block's miner and transactions, for the fee policy.
-type BlockSample struct {
-	Miner util.Address
-	Txs   []TxSample
-}
-
 // PolicyPrice is the price PQ intents are signed for (§11.4): the node's
-// eth_gasPrice, raised to the 25th percentile of what senders other than
-// each block's miner paid over the last 144 blocks, when there were at
-// least 20 such transactions. Miners' own payouts in their own blocks
-// (what eth_estimateSmartFee reflects today) are ignored. blocks is
-// oldest first; only the last FeeWindowBlocks count.
-func PolicyPrice(base *big.Int, blocks []BlockSample) (*big.Int, error) {
+// eth_gasPrice, what a regular account's send is suggested too. base
+// isn't modified.
+func PolicyPrice(base *big.Int) (*big.Int, error) {
 	if base == nil || base.Sign() <= 0 {
 		return nil, ErrNoBasePrice
 	}
-	if len(blocks) > FeeWindowBlocks {
-		blocks = blocks[len(blocks)-FeeWindowBlocks:]
-	}
-	var prices []*big.Int
-	for _, b := range blocks {
-		for _, tx := range b.Txs {
-			if tx.From != b.Miner && tx.GasPrice != nil && tx.GasPrice.Sign() > 0 {
-				prices = append(prices, tx.GasPrice)
-			}
-		}
-	}
-	price := new(big.Int).Set(base)
-	if len(prices) < FeeMinSamples {
-		return price, nil
-	}
-	slices.SortFunc(prices, func(a, b *big.Int) int { return a.Cmp(b) })
-	// Nearest rank: the smallest price at or above 25% of the samples.
-	rank := (FeePercentile*len(prices) + 99) / 100
-	if p := prices[rank-1]; p.Cmp(price) > 0 {
-		price.Set(p)
-	}
-	return price, nil
+	return new(big.Int).Set(base), nil
 }
 
 // IntentMaxGasPrice is maxGasPrice = 1.25 × price, rounded up, at most the

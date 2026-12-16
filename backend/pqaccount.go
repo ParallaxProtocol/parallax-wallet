@@ -752,33 +752,14 @@ func findPQ(s *pqStoreFile, id string) (*pqAccount, error) {
 	return nil, ErrUnknownPQ
 }
 
-// pqPrice is the policy price (spec §11.4): eth_gasPrice, raised only
-// to the 25th percentile of what non-miners paid in the last 144 blocks.
+// pqPrice is the policy price (spec §11.4): the node's eth_gasPrice, the
+// same suggestion a regular account's send gets.
 func (w *Wallet) pqPrice(ctx context.Context, ec *client.Client) (*big.Int, error) {
 	base, err := ec.SuggestGasPrice(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var samples []pq.BlockSample
-	if prl := w.node.Parallax(); prl != nil {
-		bc := prl.BlockChain()
-		head := bc.CurrentBlock()
-		signer := types.LatestSignerForChainID(bc.Config().ChainID)
-		for n := head.NumberU64(); n > 0 && head.NumberU64()-n < pq.FeeWindowBlocks; n-- {
-			b := bc.GetBlockByNumber(n)
-			if b == nil {
-				break
-			}
-			s := pq.BlockSample{Miner: b.Coinbase()}
-			for _, tx := range b.Transactions() {
-				if from, err := types.Sender(signer, tx); err == nil {
-					s.Txs = append(s.Txs, pq.TxSample{From: from, GasPrice: tx.GasPrice()})
-				}
-			}
-			samples = append([]pq.BlockSample{s}, samples...)
-		}
-	}
-	return pq.PolicyPrice(base, samples)
+	return pq.PolicyPrice(base)
 }
 
 // oneCallRoom is the callsGas a one-call intent is priced with before its

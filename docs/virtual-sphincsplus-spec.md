@@ -882,18 +882,19 @@ queued payments (§14.3).
 
 ### 11.4 Fee policy
 
-On Parallax mainnet, ordinary transactions are mined at the miners' default
-minimum of 1 gwei, while `eth_estimateSmartFee` reflects pools paying their
-own payouts in their own blocks at a configured, much higher price. Parallax
-Wallet therefore:
+Quantum-safe accounts are priced the way regular accounts are. Parallax
+Wallet:
 
-- uses `price` = the node's `eth_gasPrice`;
-- raises it only if transactions **from senders other than each block's
-  miner** show otherwise: when at least 20 such transactions were mined in
-  the last 144 blocks and their 25th-percentile price (nearest rank) is
-  higher, that is used;
-- ignores `eth_estimateSmartFee` for these intents;
+- uses `price` = the node's `eth_gasPrice`, the price a regular account's
+  send is suggested: the miners' 1 gwei minimum while blocks are at most
+  half full, otherwise the node's estimator (Bitcoin Core-style smart fee
+  when enabled, else the percentile oracle);
 - signs `maxGasPrice = 1.25 × price`, leaving room for a speed-up.
+
+An earlier rule raised `price` to the 25th percentile of what non-miners
+paid over the last 144 blocks. It was dropped: a pool's payouts mined in
+another pool's blocks, and its payees' sweeps, passed as ordinary senders
+and set every quantum-safe payment at about 107 gwei on an empty chain.
 
 ### 11.5 Deadlines
 
@@ -1742,44 +1743,44 @@ in `PQAccount` itself can't be patched in place.
 
 ## 23. Constants
 
-| Name                    | Value                                                                                                        |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
-| SLH-DSA parameter set   | SLH-DSA-SHA2-128s; public key 32 bytes, signature 7,856 bytes                                                |
-| SLH-DSA context         | `"parallax/account/v1"` (19 bytes)                                                                           |
-| Account key (`pqKey`)   | `PK.seed ‖ PK.root ‖ "parallax/account/v1"` (51 bytes; the verifier reads the context from the key)          |
-| HKDF                    | SHA-512; salt `"HBKD/v1"`; info `0x01 ‖ be32(account) ‖ be16(48) ‖ 0x11 ‖ "SLH-DSA-SHA2-128s"`               |
-| ERC-8499 account number | `net·2^30 + b·2^29 + g·2^10 + x`; `net` 0 mainnet, 1 testnet, 2 other                                        |
-| Index bounds            | `i, r, g < 1000`                                                                                             |
-| ECDSA leg path          | `m/44'/60'/A'/0/(1000·i + g)`; `A` = 100 mainnet, 99 testnet, 98 other                                       |
-| Gas key path            | `m/44'/60'/C'/1'/i'`; `C` = chain ID                                                                         |
-| EIP-712 name / version  | `"Parallax PQ Account"` / `"1"`                                                                              |
-| ERC-7913 magic          | `0x024ad318`                                                                                                 |
-| Signed-field bounds     | `callsGas, baseGas ≤ 2^32`; `0 < maxGasPrice ≤ 2^64`; `maxRefund, relayerFee ≤ 2^128`                        |
-| Batch gas check         | `gasleft() ≥ max(callsGas·64/63, callsGas + 2,500) + 500 + 140,000`                                          |
-| `POST_GAS`              | 140,000                                                                                                      |
-| Payout call gas         | 50,000                                                                                                       |
-| Failure data kept       | 256 bytes outer; 128 bytes of the callee's error                                                             |
-| `baseGas` tail          | 15,000 (payee `tx.origin`) or 25,000 (other); +25,000 empty payee; +50,000 payee with code                   |
-| `G`                     | `⌈callsGas·64/63⌉ + 143,000 + VERIFY_GAS_BOUND + 3,000 + 60,000 + 2,500·n + 4·(7w + ⌊w²/512⌋) + baseGas`     |
-| `VERIFY_GAS_BOUND`      | 950,000 (current verifier)                                                                                   |
-| `ROTATE_GAS`            | `VERIFY_GAS_BOUND(new verifier) + 150,000`                                                                   |
-| Fee policy              | `eth_gasPrice`, raised to the 25th percentile of non-miner prices over 144 blocks when there are at least 20 |
-| `maxGasPrice`           | `⌈1.25 × price⌉`                                                                                             |
-| Node fee cap            | 5 LAX (wallet node and reference relayer); the cap in effect is checked                                      |
-| Relay fee cap           | 25% of `maxRefund`; open intents pay 10%                                                                     |
-| Deadlines               | 24 h (gas key, pinned relay service); open `OpenDeadline(r)`, 6–24 h; 15 min (dry run)                       |
-| `RelayerDeadlineMargin` | `3 × 1,588 s + 5 min` ≈ 84 min                                                                               |
-| Hand-off                | 3 blocks; 12 blocks in any case; 30 min without a transaction hash                                           |
-| Relay services          | at most 8; failing ones waited out from 1 min, doubling to 30 min                                            |
-| Relay requests          | 30 s (status 10 s); answers ≤ 64 KiB                                                                         |
-| Confirmation depth `N`  | user setting, default 3, range 1–100                                                                         |
-| Liveness check          | 32 signatures through `eth_call`                                                                             |
-| Dry-run intents         | `maxRefund` 0.001 LAX each, to the gas key; post-deployment nonce `2^255`                                    |
-| Restore gap             | 20                                                                                                           |
-| Queue                   | at most 32 payments per account and per intent                                                               |
-| Reviewed-fee bound      | reserve + 10%, rounded up; activation bound to its reviewed total exactly                                    |
-| Activation minimum      | 0.01 LAX                                                                                                     |
-| Account runtime code    | 5,572 bytes                                                                                                  |
+| Name                    | Value                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| SLH-DSA parameter set   | SLH-DSA-SHA2-128s; public key 32 bytes, signature 7,856 bytes                                            |
+| SLH-DSA context         | `"parallax/account/v1"` (19 bytes)                                                                       |
+| Account key (`pqKey`)   | `PK.seed ‖ PK.root ‖ "parallax/account/v1"` (51 bytes; the verifier reads the context from the key)      |
+| HKDF                    | SHA-512; salt `"HBKD/v1"`; info `0x01 ‖ be32(account) ‖ be16(48) ‖ 0x11 ‖ "SLH-DSA-SHA2-128s"`           |
+| ERC-8499 account number | `net·2^30 + b·2^29 + g·2^10 + x`; `net` 0 mainnet, 1 testnet, 2 other                                    |
+| Index bounds            | `i, r, g < 1000`                                                                                         |
+| ECDSA leg path          | `m/44'/60'/A'/0/(1000·i + g)`; `A` = 100 mainnet, 99 testnet, 98 other                                   |
+| Gas key path            | `m/44'/60'/C'/1'/i'`; `C` = chain ID                                                                     |
+| EIP-712 name / version  | `"Parallax PQ Account"` / `"1"`                                                                          |
+| ERC-7913 magic          | `0x024ad318`                                                                                             |
+| Signed-field bounds     | `callsGas, baseGas ≤ 2^32`; `0 < maxGasPrice ≤ 2^64`; `maxRefund, relayerFee ≤ 2^128`                    |
+| Batch gas check         | `gasleft() ≥ max(callsGas·64/63, callsGas + 2,500) + 500 + 140,000`                                      |
+| `POST_GAS`              | 140,000                                                                                                  |
+| Payout call gas         | 50,000                                                                                                   |
+| Failure data kept       | 256 bytes outer; 128 bytes of the callee's error                                                         |
+| `baseGas` tail          | 15,000 (payee `tx.origin`) or 25,000 (other); +25,000 empty payee; +50,000 payee with code               |
+| `G`                     | `⌈callsGas·64/63⌉ + 143,000 + VERIFY_GAS_BOUND + 3,000 + 60,000 + 2,500·n + 4·(7w + ⌊w²/512⌋) + baseGas` |
+| `VERIFY_GAS_BOUND`      | 950,000 (current verifier)                                                                               |
+| `ROTATE_GAS`            | `VERIFY_GAS_BOUND(new verifier) + 150,000`                                                               |
+| Fee policy              | `eth_gasPrice`, as for a regular account                                                                 |
+| `maxGasPrice`           | `⌈1.25 × price⌉`                                                                                         |
+| Node fee cap            | 5 LAX (wallet node and reference relayer); the cap in effect is checked                                  |
+| Relay fee cap           | 25% of `maxRefund`; open intents pay 10%                                                                 |
+| Deadlines               | 24 h (gas key, pinned relay service); open `OpenDeadline(r)`, 6–24 h; 15 min (dry run)                   |
+| `RelayerDeadlineMargin` | `3 × 1,588 s + 5 min` ≈ 84 min                                                                           |
+| Hand-off                | 3 blocks; 12 blocks in any case; 30 min without a transaction hash                                       |
+| Relay services          | at most 8; failing ones waited out from 1 min, doubling to 30 min                                        |
+| Relay requests          | 30 s (status 10 s); answers ≤ 64 KiB                                                                     |
+| Confirmation depth `N`  | user setting, default 3, range 1–100                                                                     |
+| Liveness check          | 32 signatures through `eth_call`                                                                         |
+| Dry-run intents         | `maxRefund` 0.001 LAX each, to the gas key; post-deployment nonce `2^255`                                |
+| Restore gap             | 20                                                                                                       |
+| Queue                   | at most 32 payments per account and per intent                                                           |
+| Reviewed-fee bound      | reserve + 10%, rounded up; activation bound to its reviewed total exactly                                |
+| Activation minimum      | 0.01 LAX                                                                                                 |
+| Account runtime code    | 5,572 bytes                                                                                              |
 
 ## 24. Test vectors
 
