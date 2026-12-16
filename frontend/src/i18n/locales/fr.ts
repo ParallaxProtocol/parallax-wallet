@@ -1550,6 +1550,11 @@ const fr: LocaleDict = {
   "wallet.receive.desc":
     "Partagez cette adresse pour recevoir des LAX. Vous pouvez l’utiliser autant de fois que vous le souhaitez.",
   "wallet.receive.qr": "Code QR de l’adresse",
+  "wallet.receive.copy": "Copier l'adresse",
+  "wallet.receive.recent": "Reçu récemment",
+  "payreq.inboxBanner.offTitle": "Les demandes de paiement sont désactivées",
+  "payreq.inboxBanner.offDesc": "Activez-les pour qu'on puisse envoyer des demandes directement à ce compte.",
+  "payreq.inboxBanner.turnOn": "Activer",
   // Payment requests (docs/payment-requests-spec.md)
   "payreq.create.amount": "Montant demandé",
   "payreq.create.account": "Versé sur",
@@ -1715,8 +1720,6 @@ const fr: LocaleDict = {
   "payreq.search": "Rechercher des demandes",
   "payreq.search.none": "Aucune demande ne correspond à « {query} ».",
   "payreq.receiveRow.title": "Demander un montant",
-  "payreq.receiveRow.desc":
-    "Créez une demande de paiement avec un montant et une note, à partager en lien ou en code QR.",
   "payreq.in.asks": "À {account}",
   "payreq.in.mute": "Masquer ce demandeur",
   "payreq.in.dismiss": "Ignorer",

@@ -8,9 +8,20 @@ import qrcode from "qrcode-generator";
  * Medium error correction keeps it readable off a screen at a small size;
  * a longer value (a signing request) wants a larger className.
  */
-export function QRCode({ value, label, className = "size-52" }: { value: string; label: string; className?: string }) {
+export function QRCode({
+  value,
+  label,
+  className = "size-52",
+  level = "M",
+}: {
+  value: string;
+  label: string;
+  className?: string;
+  /** Its error correction: "H" to stay readable with a mark laid over its middle. */
+  level?: "M" | "H";
+}) {
   const { size, path } = useMemo(() => {
-    const qr = qrcode(0, "M");
+    const qr = qrcode(0, level);
     qr.addData(value, "Byte");
     qr.make();
     const n = qr.getModuleCount();
@@ -21,7 +32,7 @@ export function QRCode({ value, label, className = "size-52" }: { value: string;
       }
     }
     return { size: n + 8, path: d };
-  }, [value]);
+  }, [value, level]);
   return (
     <svg
       viewBox={`0 0 ${size} ${size}`}

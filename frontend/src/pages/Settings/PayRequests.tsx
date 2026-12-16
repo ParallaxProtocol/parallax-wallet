@@ -205,7 +205,7 @@ export function InboxSwitch({
  * its quantum safety (§12.3). A hardware wallet's account is confirmed on
  * its device, twice to open (the key, then the statement).
  */
-function InboxModal({
+export function InboxModal({
   asking,
   account,
   label,
