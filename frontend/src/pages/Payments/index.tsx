@@ -100,13 +100,17 @@ export default function PaymentsPage() {
   const [params, setParams] = useSearchParams();
   const now = useNow(15_000);
   const [creating, setCreating] = useState(false);
+  // Who it's asked of, when opened for someone (a contact's Request, ?payer=)
+  const [askOf, setAskOf] = useState("");
   // Opened to make one, while already here
   const asked = params.get("new");
+  const payerParam = params.get("payer") ?? "";
   useEffect(() => {
     if (!asked) return;
+    setAskOf(/^0x[0-9a-fA-F]{40}$/.test(payerParam) ? payerParam : "");
     setCreating(true);
     setParams({}, { replace: true });
-  }, [asked, setParams]);
+  }, [asked, payerParam, setParams]);
 
   const { list: mine, refresh } = usePayRequests("");
   const { list: incoming, refresh: refreshIncoming } = useIncoming();
@@ -295,7 +299,11 @@ export default function PaymentsPage() {
         open={creating}
         account={account}
         mine={mine}
-        onClose={() => setCreating(false)}
+        payer={askOf}
+        onClose={() => {
+          setCreating(false);
+          setAskOf("");
+        }}
         onMade={() => {
           refresh();
           setTab("owed");
@@ -991,12 +999,15 @@ function NewRequestSheet({
   open,
   account,
   mine,
+  payer,
   onClose,
   onMade,
 }: {
   open: boolean;
   account: ReturnType<typeof useWallet>["account"];
   mine: PayRequest[] | null;
+  /** Who it's asked of, filled in. */
+  payer?: string;
   onClose: () => void;
   onMade: () => void;
 }) {
@@ -1029,6 +1040,7 @@ function NewRequestSheet({
       ) : account ? (
         <RequestForm
           account={account}
+          payer={payer}
           onCancel={close}
           onMade={(r) => {
             setMade(r);

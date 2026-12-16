@@ -89,17 +89,20 @@ export function RequestForm({
   account,
   onMade,
   onCancel,
+  payer: askOf = "",
 }: {
   account: WalletAccount;
   onMade: (r: PayRequest) => void;
   onCancel: () => void;
+  /** Who it's asked of, filled in: a contact's Request. */
+  payer?: string;
 }) {
   const t = useT();
   const amountId = useId();
   const [amount, setAmount] = useState("");
   const [expiry, setExpiry] = useState<Expiry>("86400");
   const [memo, setMemo] = useState("");
-  const [payer, setPayer] = useState("");
+  const [payer, setPayer] = useState(askOf);
   const { view } = useSummary(account.address);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

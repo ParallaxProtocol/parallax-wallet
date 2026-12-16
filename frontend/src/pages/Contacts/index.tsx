@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowUpRight,
@@ -7,7 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
-  History,
+  HandCoins,
   Pencil,
   Plus,
   Search,
@@ -16,7 +16,9 @@ import {
   Upload,
 } from "lucide-react";
 import { api, Contact, ContactsImport, exportContacts, walletError } from "../../lib/api";
-import { shortHex } from "../../lib/format";
+import { formatLax, shortHex } from "../../lib/format";
+import { useNode } from "../../lib/live";
+import { useFinalDepth } from "../../lib/finality";
 import { useContacts } from "../../lib/contacts";
 import { useOfflineMode } from "../../lib/offline";
 import { useWallet } from "../../lib/wallet";
@@ -32,7 +34,10 @@ import { AddressAvatar } from "../../components/ui/AddressAvatar";
 import { GroupedAddress } from "../../components/ui/AccountParts";
 import { GlowCard } from "../../components/ui/GlowCard";
 import { SearchField } from "../../components/ui/SearchField";
-import { Unfold } from "../Overview/parts";
+import { Drawer } from "../../components/ui/Drawer";
+import { ActivitySpinner } from "../../components/ui/ActivitySpinner";
+import { StatusTile, StatusWord } from "../../components/ui/StatusTile";
+import { activityLook, toActivity, type Activity } from "../Wallet/Activity";
 import { ContactModal, RemoveContactModal } from "./ContactForm";
 
 /** The largest file the contacts import takes, as the backend takes it. */
@@ -42,17 +47,23 @@ const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const MAX_TILES = 8;
 
 /**
- * ContactsPage is the contacts page: the people and services the user sends
- * to, by name. Favourites sit on top as tiles to send to in one click; below,
- * every contact in a list whose rows open to the whole address, the note and
- * the ways to send, star, edit or remove. The contacts can be searched, and
- * imported or exported as JSON or CSV.
+ * ContactsPage is the contacts page, in the Payments page's design: the
+ * people and services the user sends to, by name. Favourites sit on top as
+ * people to tap, a click from sending; below, every contact by the letter
+ * its name starts with, as a phone's contacts, a row's hover offering Send
+ * and Request. A contact opens in the inspector: its address whole, Send,
+ * Request and Copy, when it was last sent to and added, its note, the
+ * payments between the account and it, and Edit and Remove. The contacts
+ * can be searched, added, and imported or exported as JSON or CSV.
  */
 export default function ContactsPage() {
   const t = useT();
   const stagger = useStagger();
   const navigate = useNavigate();
+  const offline = useOfflineMode();
+  const { account } = useWallet();
   const { contacts, setFavorite, importBook } = useContacts();
+  const { lang } = useLang();
   const [query, setQuery] = useState("");
   const [opened, setOpened] = useState<string | null>(null);
   const [editing, setEditing] = useState<Contact | null | "new">(null);
@@ -70,6 +81,19 @@ export default function ContactsPage() {
     );
   }, [contacts, q]);
   const favorites = useMemo(() => (contacts ?? []).filter((c) => c.favorite), [contacts]);
+  // By the letter each name starts with, as a phone's contacts: anything else under #
+  const groups = useMemo(() => {
+    const sorted = [...shown].sort((x, y) => x.name.localeCompare(y.name, lang, { sensitivity: "base" }));
+    const out: { letter: string; contacts: Contact[] }[] = [];
+    for (const c of sorted) {
+      const first = c.name.trim().charAt(0).toLocaleUpperCase(lang);
+      const letter = /\p{L}/u.test(first) ? first : "#";
+      const last = out[out.length - 1];
+      if (last?.letter === letter) last.contacts.push(c);
+      else out.push({ letter, contacts: [c] });
+    }
+    return out;
+  }, [shown, lang]);
 
   const say = (tone: "info" | "critical", text: string) => {
     setImported(null);
@@ -99,15 +123,30 @@ export default function ContactsPage() {
   };
 
   const send = (c: Contact) => navigate(`/send?to=${c.address}`);
+  // Asking them for an amount: the Payments page's sheet, them filled in as who's asked
+  const canRequest = !offline && !!account;
+  const request = (c: Contact) => navigate(`/payments?${new URLSearchParams({ new: "1", payer: c.address })}`);
   const star = (c: Contact) => setFavorite(c.id, !c.favorite).catch((e) => say("critical", walletError(e, t)));
 
   if (!contacts) return null;
   const empty = contacts.length === 0;
+  const inspected = contacts.find((c) => c.id === opened) ?? null;
 
   return (
     <div className={`flex flex-col gap-6 p-5 ${PAGE_WIDE}`}>
       <ToolbarAccessory>
-        <ContactsActions canExport={!empty} onImport={() => fileInput.current?.click()} onExport={doExport} />
+        <div className="flex items-center gap-2">
+          <ContactsActions canExport={!empty} onImport={() => fileInput.current?.click()} onExport={doExport} />
+          <motion.button
+            type="button"
+            onClick={() => setEditing("new")}
+            whileTap={{ scale: 0.96 }}
+            className="no-drag btn btn-primary btn-sm px-3.5 font-semibold"
+          >
+            <Plus className="size-4" strokeWidth={2.5} />
+            {t("contacts.add.title")}
+          </motion.button>
+        </div>
       </ToolbarAccessory>
       <input
         ref={fileInput}
@@ -135,7 +174,7 @@ export default function ContactsPage() {
 
       {empty ? (
         // No contacts yet: what it is for, and the two ways to fill it
-        <GlowCard {...stagger} className="px-6 py-14">
+        <GlowCard {...stagger} className="px-6 py-14" wash>
           <div className="flex flex-col items-center gap-5 text-center">
             <motion.div variants={STAGGER.item}>
               <EmptySymbol icon={BookUser} className="size-12 text-brand" />
@@ -145,11 +184,19 @@ export default function ContactsPage() {
               <p className="text-muted-foreground">{t("contacts.empty.desc")}</p>
             </motion.div>
             <motion.div variants={STAGGER.item} className="flex flex-wrap justify-center gap-3">
-              <button type="button" className="btn btn-primary btn-lg min-w-40" onClick={() => setEditing("new")}>
+              <button
+                type="button"
+                className="btn btn-primary btn-lg min-w-40 rounded-full px-5"
+                onClick={() => setEditing("new")}
+              >
                 <Plus className="size-4" />
                 {t("contacts.add.title")}
               </button>
-              <button type="button" className="btn btn-flat btn-lg min-w-40" onClick={() => fileInput.current?.click()}>
+              <button
+                type="button"
+                className="btn btn-flat btn-lg min-w-40 rounded-full px-5"
+                onClick={() => fileInput.current?.click()}
+              >
                 <Download className="size-4" />
                 {t("contacts.import")}
               </button>
@@ -158,40 +205,32 @@ export default function ContactsPage() {
         </GlowCard>
       ) : (
         <>
-          <div className="flex items-center gap-3">
-            <SearchField
-              className="flex-1"
-              placeholder={t("contacts.search")}
-              aria-label={t("contacts.search")}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-              onClear={() => setQuery("")}
-              clearLabel={t("contacts.search.clear")}
-            />
-            <button type="button" className="btn btn-primary btn-lg" onClick={() => setEditing("new")}>
-              <Plus className="size-4" />
-              {t("contacts.add.title")}
-            </button>
-          </div>
+          <SearchField
+            placeholder={t("contacts.search")}
+            aria-label={t("contacts.search")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+            onClear={() => setQuery("")}
+            clearLabel={t("contacts.search.clear")}
+          />
 
-          {/* The favourites, a click from sending; out of the way while searching */}
+          {/* The favourites, people to tap, a click from sending; out of the way while searching */}
           <AnimatePresence initial={false}>
             {!q && favorites.length > 0 && (
-              // Clipped only while it folds, with room inside for the tiles' shadows and lift
               <motion.div
                 key="favorites"
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: "auto", opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
                 transition={SPRING}
-                className="-mx-3 -my-3 overflow-hidden px-3 py-3"
+                className="-mx-2 -my-2 overflow-hidden px-2 py-2"
               >
-                <Section title={t("contacts.favorites")} count={favorites.length}>
-                  <motion.ul {...stagger} className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
+                <Section title={t("contacts.favorites")}>
+                  <motion.ul {...stagger} className="-mx-1 flex gap-4 overflow-x-auto px-1 pt-1 pb-1">
                     <AnimatePresence initial={false} mode="popLayout">
                       {favorites.slice(0, MAX_TILES).map((c) => (
-                        <FavoriteTile key={c.id} contact={c} onSend={() => send(c)} />
+                        <FavoritePerson key={c.id} contact={c} onSend={() => send(c)} />
                       ))}
                     </AnimatePresence>
                   </motion.ul>
@@ -200,39 +239,60 @@ export default function ContactsPage() {
             )}
           </AnimatePresence>
 
-          <Section
-            title={q ? t("contacts.results") : t("contacts.all")}
-            count={q ? undefined : contacts.length}
-            aside={q ? t("contacts.countOf", { n: shown.length, total: contacts.length }) : undefined}
-          >
-            <Panel className="overflow-hidden">
-              {shown.length === 0 ? (
-                <div className="flex flex-col items-center gap-3 py-14 text-center text-muted-foreground">
-                  <EmptySymbol icon={Search} />
-                  <p>{t("contacts.noMatch", { query: query.trim() })}</p>
-                </div>
-              ) : (
-                <motion.ul {...stagger} className="flex flex-col divide-y divide-border">
-                  <AnimatePresence initial={false} mode="popLayout">
-                    {shown.map((c) => (
-                      <ContactRow
-                        key={c.id}
-                        contact={c}
-                        opened={opened === c.id}
-                        onToggle={() => setOpened((o) => (o === c.id ? null : c.id))}
-                        onSend={() => send(c)}
-                        onEdit={() => setEditing(c)}
-                        onRemove={() => setRemoving(c)}
-                        onFavorite={() => star(c)}
-                      />
-                    ))}
-                  </AnimatePresence>
-                </motion.ul>
-              )}
-            </Panel>
-          </Section>
+          {q && (
+            <p className="-mb-3 px-1 text-sm text-muted-foreground">
+              {t("contacts.countOf", { n: shown.length, total: contacts.length })}
+            </p>
+          )}
+          {shown.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 py-14 text-center text-muted-foreground">
+              <EmptySymbol icon={Search} />
+              <p>{t("contacts.noMatch", { query: query.trim() })}</p>
+            </div>
+          ) : (
+            groups.map((g) => (
+              <section key={g.letter} className="flex flex-col gap-2">
+                <h3 className="px-1 text-xs font-semibold tracking-wider text-muted-foreground">{g.letter}</h3>
+                <Panel className="overflow-hidden">
+                  <motion.ul {...stagger} className="flex flex-col divide-y divide-border">
+                    <AnimatePresence initial={false} mode="popLayout">
+                      {g.contacts.map((c) => (
+                        <ContactRow
+                          key={c.id}
+                          contact={c}
+                          opened={opened === c.id}
+                          onOpen={() => setOpened(c.id)}
+                          onSend={() => send(c)}
+                          onRequest={canRequest ? () => request(c) : undefined}
+                        />
+                      ))}
+                    </AnimatePresence>
+                  </motion.ul>
+                </Panel>
+              </section>
+            ))
+          )}
         </>
       )}
+
+      <Drawer
+        open={!!inspected}
+        onClose={() => setOpened(null)}
+        width="max-w-md"
+        title={inspected?.name ?? ""}
+        meta={inspected?.favorite ? t("contacts.favorite") : undefined}
+      >
+        {inspected && (
+          <ContactInspector
+            contact={inspected}
+            onSend={() => send(inspected)}
+            onRequest={canRequest ? () => request(inspected) : undefined}
+            onFavorite={() => star(inspected)}
+            onEdit={() => setEditing(inspected)}
+            onRemove={() => setRemoving(inspected)}
+          />
+        )}
+      </Drawer>
 
       <ContactModal
         open={editing !== null}
@@ -245,37 +305,36 @@ export default function ContactsPage() {
 }
 
 /**
- * FavoriteTile is a favourite on top of the page: its avatar and name on a
- * glass tile that sends to it, lifting a little under the pointer.
+ * FavoritePerson is a favourite on top of the page, as a person to tap on
+ * a phone's share sheet: its avatar, large, and its name; a click sends to
+ * it, the send arrow showing on the avatar's corner under the pointer.
  */
-function FavoriteTile({ contact: c, onSend }: { contact: Contact; onSend: () => void }) {
+function FavoritePerson({ contact: c, onSend }: { contact: Contact; onSend: () => void }) {
   const t = useT();
   return (
     <motion.li
       layout
-      variants={STAGGER.rise}
-      exit={{ opacity: 0, scale: 0.92, transition: FADE_OUT }}
-      className="min-w-0"
+      variants={STAGGER.item}
+      exit={{ opacity: 0, scale: 0.9, transition: FADE_OUT }}
+      className="shrink-0"
     >
       <Tooltip content={t("contacts.sendTo", { name: c.name })}>
         <motion.button
-          variants={STAGGER.fade}
           type="button"
           onClick={onSend}
           whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.97 }}
+          whileTap={{ scale: 0.95 }}
           transition={GLIDE}
-          className="glass group relative flex w-full flex-col items-center gap-2.5 rounded-2xl px-3 pt-5 pb-4 text-center"
+          className="group flex w-[4.5rem] flex-col items-center gap-1.5 text-center"
           aria-label={t("contacts.sendTo", { name: c.name })}
         >
-          <span className="absolute top-2.5 right-2.5 grid size-6 place-items-center rounded-full bg-brand-muted text-brand opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-            <ArrowUpRight className="size-3.5" />
+          <span className="relative">
+            <AddressAvatar address={c.address} size={56} />
+            <span className="absolute -right-0.5 -bottom-0.5 grid size-5 scale-50 place-items-center rounded-full bg-brand text-brand-foreground opacity-0 ring-2 ring-background transition-[opacity,scale] duration-200 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100">
+              <ArrowUpRight className="size-3" strokeWidth={2.75} />
+            </span>
           </span>
-          <AddressAvatar address={c.address} size={48} />
-          <span className="flex w-full min-w-0 flex-col gap-0.5">
-            <span className="truncate font-medium">{c.name}</span>
-            <span className="truncate font-mono text-xs text-muted-foreground">{shortHex(c.address, 6, 4)}</span>
-          </span>
+          <span className="w-full truncate text-xs font-medium">{c.name}</span>
         </motion.button>
       </Tooltip>
     </motion.li>
@@ -283,26 +342,23 @@ function FavoriteTile({ contact: c, onSend }: { contact: Contact; onSend: () => 
 }
 
 /**
- * ContactRow is one contact of the list: who, at which address, and
- * when last sent to, opening to the rest. As an activity row, the whole row
- * is a button beneath its contents, so Send can sit in the row beside them.
+ * ContactRow is one contact of the list: who, at which address, the note's
+ * first line, and when last sent to. The whole row opens it in the
+ * inspector; hovered (or a control in it focused), when it was last sent to
+ * gives way to Send and Request, as the Payments page's rows do.
  */
 function ContactRow({
   contact: c,
   opened,
-  onToggle,
+  onOpen,
   onSend,
-  onEdit,
-  onRemove,
-  onFavorite,
+  onRequest,
 }: {
   contact: Contact;
   opened: boolean;
-  onToggle: () => void;
+  onOpen: () => void;
   onSend: () => void;
-  onEdit: () => void;
-  onRemove: () => void;
-  onFavorite: () => void;
+  onRequest?: () => void;
 }) {
   const t = useT();
   const ago = useAgo();
@@ -318,10 +374,11 @@ function ContactRow({
       <div className="group relative flex h-16 items-center gap-3.5 px-4">
         <button
           type="button"
-          onClick={onToggle}
+          onClick={onOpen}
+          aria-haspopup="dialog"
           aria-expanded={opened}
           aria-labelledby={label}
-          className={`absolute inset-0 transition-colors group-hover:bg-hover ${opened ? "bg-hover" : ""}`}
+          className={`absolute inset-0 transition-colors group-hover:bg-hover focus-visible:-outline-offset-2 ${opened ? "bg-hover" : ""}`}
         />
         <span className="pointer-events-none relative">
           <AddressAvatar address={c.address} size={40} />
@@ -344,67 +401,101 @@ function ContactRow({
             </AnimatePresence>
           </div>
           <div className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-            <span className="shrink-0 font-mono">{shortHex(c.address, 8, 6)}</span>
+            <span className="shrink-0 font-mono">{shortHex(c.address, 6, 4)}</span>
             {c.note && <span className="truncate">· {c.note.split("\n")[0]}</span>}
           </div>
         </div>
-        {c.lastSentAt > 0 && (
-          <span className="pointer-events-none relative hidden shrink-0 text-sm text-muted-foreground md:inline">
-            {t("contacts.lastSent", { when: ago(c.lastSentAt, now) })}
+        {/* When last sent to, and in its place on hover what's done with them */}
+        <div className="grid shrink-0 items-center justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
+          <span className="pointer-events-none relative hidden text-sm text-muted-foreground transition-[opacity,translate] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-focus-within:-translate-y-1 group-focus-within:opacity-0 group-hover:-translate-y-1 group-hover:opacity-0 md:inline">
+            {c.lastSentAt > 0 ? t("contacts.lastSent", { when: ago(c.lastSentAt, now) }) : ""}
           </span>
-        )}
-        <button type="button" className="btn btn-tinted btn-sm relative shrink-0" onClick={onSend}>
-          <ArrowUpRight className="size-3.5" />
-          {t("nav.send")}
-        </button>
-        <ChevronRight
-          className={`pointer-events-none relative size-4 shrink-0 text-muted-foreground transition-transform duration-200 ${opened ? "rotate-90" : ""}`}
-        />
+          <div className="pointer-events-none relative flex translate-y-1 items-center gap-1.5 opacity-0 transition-[opacity,translate] duration-250 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 group-focus-within:delay-50 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 group-hover:delay-50">
+            <button type="button" className="btn btn-primary btn-sm rounded-full" onClick={onSend}>
+              <ArrowUpRight className="size-3.5" />
+              {t("nav.send")}
+            </button>
+            {onRequest && (
+              <button type="button" className="btn btn-flat btn-sm rounded-full" onClick={onRequest}>
+                <HandCoins className="size-3.5" />
+                {t("wallet.request")}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
-      <AnimatePresence initial={false}>
-        {opened && (
-          <Unfold>
-            <ContactDetails contact={c} now={now} onEdit={onEdit} onRemove={onRemove} onFavorite={onFavorite} />
-          </Unfold>
-        )}
-      </AnimatePresence>
     </motion.li>
   );
 }
 
+/** How many of the payments with a contact its inspector shows. */
+const WITH_RECENT = 5;
+
 /**
- * ContactDetails is an opened contact row, in the app's grouped boxes: the
- * address in full, grouped to check against what the other party gave, when
- * it was added and last sent to, the note whole, and what to do with it.
+ * ContactInspector is a contact in the inspector: its avatar, large, and
+ * its whole address grouped to check against what the other party gave;
+ * Send, Request, Copy and the favourite's star; when it was last sent to
+ * and added; its note; the selected account's latest payments with it
+ * (each opening in the History), and Edit and Remove.
  */
-function ContactDetails({
+function ContactInspector({
   contact: c,
-  now,
+  onSend,
+  onRequest,
+  onFavorite,
   onEdit,
   onRemove,
-  onFavorite,
 }: {
   contact: Contact;
-  now: number;
+  onSend: () => void;
+  onRequest?: () => void;
+  onFavorite: () => void;
   onEdit: () => void;
   onRemove: () => void;
-  onFavorite: () => void;
 }) {
   const t = useT();
   const ago = useAgo();
+  const now = useNow(60_000);
   const { lang } = useLang();
   const date = (s: number) => new Date(s * 1000).toLocaleDateString(lang, { dateStyle: "medium" });
-  // The account's transactions with them, on the History page: an online wallet's, with an account
-  const offline = useOfflineMode();
-  const { account } = useWallet();
-  // Indented to the row's text: its padding, the avatar and the gap after it
   return (
-    <div className="flex flex-col gap-3 bg-hover pr-4 pb-4 pl-[70px]">
+    <div className="flex flex-col gap-5 px-5 pt-1 pb-5">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <AddressAvatar address={c.address} size={72} />
+        <GroupedAddress address={c.address} wrap className="selectable max-w-xs text-sm leading-relaxed" />
+        <div className="flex flex-wrap justify-center gap-2">
+          <button type="button" className="btn btn-primary btn-sm rounded-full px-3.5" onClick={onSend}>
+            <ArrowUpRight className="size-3.5" />
+            {t("nav.send")}
+          </button>
+          {onRequest && (
+            <button type="button" className="btn btn-flat btn-sm rounded-full px-3.5" onClick={onRequest}>
+              <HandCoins className="size-3.5" />
+              {t("wallet.request")}
+            </button>
+          )}
+          <Tooltip content={t("common.copy")}>
+            <span className="flex">
+              <CopyButton value={c.address} className="btn-flat rounded-full" />
+            </span>
+          </Tooltip>
+          <Tooltip content={c.favorite ? t("contacts.unfavorite") : t("contacts.favorite")}>
+            <button
+              type="button"
+              className={`btn btn-flat btn-sm btn-icon rounded-full ${c.favorite ? "text-warn-ink" : ""}`}
+              onClick={onFavorite}
+              aria-pressed={c.favorite}
+              aria-label={c.favorite ? t("contacts.unfavorite") : t("contacts.favorite")}
+            >
+              <motion.span key={String(c.favorite)} initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={GLIDE}>
+                <Star className={`size-3.5 ${c.favorite ? "fill-current" : ""}`} />
+              </motion.span>
+            </button>
+          </Tooltip>
+        </div>
+      </div>
+
       <Facts>
-        <Fact label={t("contacts.address")}>
-          <GroupedAddress address={c.address} wrap className="text-foreground/90" />
-          <CopyButton value={c.address} className="-my-1 -mr-2" />
-        </Fact>
         <Fact label={t("contacts.lastSentLabel")}>
           {c.lastSentAt > 0 ? (
             <Tooltip content={new Date(c.lastSentAt * 1000).toLocaleString(lang)}>
@@ -422,34 +513,113 @@ function ContactDetails({
           <p className="selectable break-words whitespace-pre-wrap text-muted-foreground">{c.note}</p>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className={`btn btn-tinted btn-sm ${c.favorite ? "text-warn-ink" : ""}`}
-          onClick={onFavorite}
-          aria-pressed={c.favorite}
-        >
-          <motion.span key={String(c.favorite)} initial={{ scale: 0.5 }} animate={{ scale: 1 }} transition={GLIDE}>
-            <Star className={`size-3.5 ${c.favorite ? "fill-current" : ""}`} />
-          </motion.span>
-          {c.favorite ? t("contacts.unfavorite") : t("contacts.favorite")}
-        </button>
-        <button type="button" className="btn btn-tinted btn-sm" onClick={onEdit}>
+
+      <PaymentsWith address={c.address} now={now} />
+
+      <div className="flex justify-center gap-2">
+        <button type="button" className="btn btn-flat btn-sm rounded-full px-3.5" onClick={onEdit}>
           <Pencil className="size-3.5" />
           {t("contacts.edit.title")}
         </button>
-        {!offline && account && (
-          <Link to={`/history?${new URLSearchParams({ with: c.address })}`} className="btn btn-tinted btn-sm">
-            <History className="size-3.5" />
-            {t("contacts.history")}
-          </Link>
-        )}
-        <button type="button" className="btn btn-danger btn-sm ml-auto" onClick={onRemove}>
+        <button type="button" className="btn btn-flat btn-sm rounded-full px-3.5 text-critical-ink" onClick={onRemove}>
           <Trash2 className="size-3.5" />
           {t("contacts.remove.cta")}
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * PaymentsWith is the selected account's latest payments with an address,
+ * as History's rows show them, small: each its status tile, its state's
+ * word and when, and the amount; each opens it in the History, and See all
+ * the History of them all. Nothing on an offline signer or without an
+ * account, and only its heading while there are none.
+ */
+function PaymentsWith({ address, now }: { address: string; now: number }) {
+  const t = useT();
+  const ago = useAgo();
+  const navigate = useNavigate();
+  const offline = useOfflineMode();
+  const node = useNode();
+  const depth = useFinalDepth();
+  const { account } = useWallet();
+  const head = node?.currentBlock ?? 0;
+  const running = !!node?.running;
+  const [rows, setRows] = useState<Activity[] | null>(null);
+  useEffect(() => {
+    setRows(null);
+    if (offline || !account || !running) return;
+    let alive = true;
+    api.walletHistory({ address: account.address, cursor: "", filter: "", with: address, atBlock: 0 }).then(
+      (p) => alive && setRows(p.transactions.slice(0, WITH_RECENT).map((tx) => toActivity(tx, account.address, false))),
+      () => alive && setRows([]),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [address, account, offline, running]);
+  if (offline || !account || !running) return null;
+  const history = `/history?${new URLSearchParams({ with: address })}`;
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex items-center justify-between px-1">
+        <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+          {t("contacts.recentPayments")}
+        </h3>
+        {rows && rows.length > 0 && (
+          <button
+            type="button"
+            className="group inline-flex items-center gap-0.5 text-sm font-medium text-brand"
+            onClick={() => navigate(history)}
+          >
+            {t("wallet.seeAll")}
+            <ChevronRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
+          </button>
+        )}
+      </div>
+      {rows === null ? (
+        <div className="flex justify-center py-3">
+          <ActivitySpinner size={16} />
+        </div>
+      ) : rows.length === 0 ? (
+        <p className="px-1 text-sm text-muted-foreground">{t("contacts.recentNone")}</p>
+      ) : (
+        <ul className="flex flex-col">
+          {rows.map((a) => {
+            const look = activityLook(a, head, depth, t);
+            return (
+              <li key={a.key}>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/history?${new URLSearchParams({ account: account.address, tx: a.hash })}`)}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-1 py-1.5 text-left text-sm transition-colors hover:bg-hover"
+                >
+                  <span className="origin-left scale-[0.8]">
+                    <StatusTile status={look.status} ring={look.ring} />
+                  </span>
+                  <span className="-ml-2 min-w-0 flex-1 truncate text-muted-foreground">
+                    <StatusWord status={look.status}>{look.word}</StatusWord>
+                    {a.time > 0 && <> · {ago(a.time, now)}</>}
+                  </span>
+                  <span
+                    className={`shrink-0 font-semibold tabular-nums ${a.failed ? "text-muted-foreground line-through" : a.kind === "in" ? "text-good-ink" : ""}`}
+                  >
+                    {a.failed ? "" : a.kind === "in" ? "+" : a.kind === "out" ? "−" : ""}
+                    {a.token ?? (
+                      <>
+                        {formatLax(a.amountWei, 6)} <span className="font-normal text-muted-foreground">LAX</span>
+                      </>
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
