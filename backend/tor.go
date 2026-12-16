@@ -23,7 +23,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ParallaxProtocol/parallax-wallet/backend/payreq"
 	"github.com/ParallaxProtocol/parallax/v2/logging"
+	"github.com/gorilla/websocket"
 )
 
 // This file runs Tor for the app's Tor switch (GUIConfig.Tor): the Tor the
@@ -786,4 +788,82 @@ func torEnv(bin string) []string {
 		}
 	}
 	return append(env, "LD_LIBRARY_PATH="+libs)
+}
+
+// PurposeNostr is the purpose of one account's connection to one Nostr
+// relay (payment requests, spec §8.3): each pair on circuits of its own,
+// so a relay can't link the inboxes of one user's accounts by the circuit
+// they come over (§12.1).
+func PurposeNostr(host, account string) string {
+	return "nostr/" + host + "/" + strings.ToLower(account)
+}
+
+// PurposeNostrLookup is the purpose of looking up someone else's inbox
+// announcement on a relay, from account, the user's own (§8.3): apart from
+// that account's inbox connection, which the relay would otherwise see ask
+// about the payee.
+func PurposeNostrLookup(host, account string) string {
+	return "nostr-lookup/" + host + "/" + strings.ToLower(account)
+}
+
+// NostrDialer dials account's connections to its Nostr relays
+// (PurposeNostr), NostrLookupDialer its announcement lookups
+// (PurposeNostrLookup); each relay host gets its own purpose.
+func (t *TorController) NostrDialer(account string) payreq.DialFunc {
+	return t.nostrDialer(func(host string) string { return PurposeNostr(host, account) })
+}
+
+func (t *TorController) NostrLookupDialer(account string) payreq.DialFunc {
+	return t.nostrDialer(func(host string) string { return PurposeNostrLookup(host, account) })
+}
+
+// nostrDialer dials a relay's WebSocket as the app's requests go
+// (HTTPClient): through Tor while the switch is on, waiting for it to be
+// ready and failing, never going out directly, if it isn't; directly while
+// it's off, except an onion relay, refused (errOnionWithoutTor); a relay
+// on this computer directly, as Tor's exit can't reach it (L-h). Tor's
+// state is checked on each dial, not as the dialer is made (L-g).
+func (t *TorController) nostrDialer(purpose func(host string) string) payreq.DialFunc {
+	return func(ctx context.Context, relayURL string) (*websocket.Conn, error) {
+		u, err := url.Parse(relayURL)
+		if err != nil {
+			return nil, err
+		}
+		name := u.Hostname()
+		if loopbackHost(name) {
+			d := &websocket.Dialer{
+				HandshakeTimeout: httpDialTimeout,
+				NetDialContext:   (&net.Dialer{Timeout: httpDialTimeout, Control: loopbackOnly}).DialContext,
+			}
+			return payreq.DialWith(ctx, d, relayURL)
+		}
+		if !t.Enabled() {
+			if onionHost(name) {
+				return nil, errOnionWithoutTor
+			}
+			return payreq.DirectDialer(ctx, relayURL)
+		}
+		route, err := t.Route(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return payreq.DialWith(ctx, t.nostrWSDialer(route.SOCKS, purpose(u.Host)), relayURL)
+	}
+}
+
+// nostrWSDialer is the WebSocket dialer through the SOCKS port socks for
+// purpose, isolated by SOCKS credentials as transport's requests are.
+// Websocket's SOCKS5 client sends the relay's host name to Tor, never
+// resolving it here: Tor resolves it at the exit.
+func (t *TorController) nostrWSDialer(socks, purpose string) *websocket.Dialer {
+	proxy := &url.URL{
+		Scheme: "socks5",
+		Host:   socks,
+		User:   url.UserPassword("parallax-wallet", "app/"+purpose),
+	}
+	return &websocket.Dialer{
+		Proxy:            http.ProxyURL(proxy),
+		HandshakeTimeout: httpDialTimeout,
+		NetDialContext:   (&net.Dialer{Timeout: httpDialTimeout, KeepAlive: 30 * time.Second}).DialContext,
+	}
 }

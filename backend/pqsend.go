@@ -1317,6 +1317,40 @@ func (w *Wallet) PQSend(id, to, valueWei, maxFeeWei, password string) (PQSendRes
 // ("" for the policy price): kept with the payment should it queue, the
 // batch it goes out in paying the highest its payments chose.
 func (w *Wallet) PQSendAt(id, to, valueWei, maxFeeWei, gasPriceWei, password string) (PQSendResult, error) {
+	return w.PQSendFor(id, to, valueWei, maxFeeWei, gasPriceWei, password, nil)
+}
+
+// PQSendFor is PQSendAt paying the payment request payFor, if any: the
+// payment must be exactly what it asks, and moves it on once it's out or
+// queued (docs/payment-requests-spec.md §13.1).
+func (w *Wallet) PQSendFor(id, to, valueWei, maxFeeWei, gasPriceWei, password string, payFor *PayFor) (PQSendResult, error) {
+	if payFor != nil {
+		if err := w.requireOpen(); err != nil {
+			return PQSendResult{}, err
+		}
+		recipient, err := parseRecipient(to)
+		if err != nil {
+			return PQSendResult{}, err
+		}
+		value, err := parseWei(valueWei, ErrBadAmount)
+		if err != nil {
+			return PQSendResult{}, err
+		}
+		if err := w.checkPayFor(payFor, recipient, value); err != nil {
+			return PQSendResult{}, err
+		}
+	}
+	res, err := w.pqSend(id, to, valueWei, maxFeeWei, gasPriceWei, password)
+	if err == nil && payFor != nil {
+		if a, aerr := w.pqAccountByID(id); aerr == nil {
+			w.markPaySent(payFor, res.Hash, util.HexToAddress(a.Address))
+		}
+	}
+	return res, err
+}
+
+// pqSend is PQSendAt's payment.
+func (w *Wallet) pqSend(id, to, valueWei, maxFeeWei, gasPriceWei, password string) (PQSendResult, error) {
 	if err := w.requireOpen(); err != nil {
 		return PQSendResult{}, err
 	}

@@ -13,6 +13,7 @@ const TITLES: Record<string, string> = {
   "/receive": "nav.receive",
   "/history": "nav.history",
   "/contacts": "nav.contacts",
+  "/payments": "nav.payments",
   "/sign": "offline.nav.sign",
   "/messages/sign": "nav.signMessage",
   "/messages/verify": "nav.verifyMessage",

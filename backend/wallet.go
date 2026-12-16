@@ -233,6 +233,8 @@ type Wallet struct {
 	// the wallet is locked it holds no keys and signs nothing, it only
 	// sends again what was signed
 	bg background
+	// pay is the payment requests' service over Nostr (payrequests_nostr.go)
+	pay payService
 
 	// damaged names the stores found damaged as the wallet opened, for
 	// the app to tell, until it has (sealed.go)
@@ -1087,6 +1089,10 @@ type SendRequest struct {
 	ValueWei    string `json:"valueWei"`
 	GasPriceWei string `json:"gasPriceWei"`
 	GasLimit    uint64 `json:"gasLimit"`
+	// PayFor is the payment request to the account it pays, if any
+	// (docs/payment-requests-spec.md §13.1): the send must be exactly what
+	// it asks, and moves it on once it's out
+	PayFor *PayFor `json:"payFor,omitempty"`
 	// Password is the wallet's, from the unlocked session (app.go), never
 	// from the frontend
 	Password string `json:"-"`
@@ -1331,6 +1337,9 @@ func (w *Wallet) Send(req SendRequest) (SentTx, error) {
 	if err != nil {
 		return SentTx{}, err
 	}
+	if err := w.checkPayFor(req.PayFor, recipient, value); err != nil {
+		return SentTx{}, err
+	}
 	price, err := parseWei(req.GasPriceWei, ErrBadFee)
 	if err != nil || price.Sign() <= 0 {
 		return SentTx{}, ErrBadFee
@@ -1408,6 +1417,7 @@ func (w *Wallet) Send(req SendRequest) (SentTx, error) {
 		return SentTx{}, fmt.Errorf("wallet: the node refused the transaction: %w", err)
 	}
 	logging.Info("Sent a wallet transaction", "hash", signed.Hash(), "from", acc.Address, "to", recipient, "nonce", nonce)
+	w.markPaySent(req.PayFor, signed.Hash().Hex(), acc.Address)
 	return SentTx{Hash: signed.Hash().Hex(), Nonce: nonce}, nil
 }
 

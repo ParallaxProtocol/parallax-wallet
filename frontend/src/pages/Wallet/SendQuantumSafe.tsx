@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Clock, Info, ListPlus, Loader2, OctagonAlert, Send as SendIcon, TriangleAlert } from "lucide-react";
-import { api, BackendError, walletError, type PQQuote, type PQSendResult, type WalletAccount } from "../../lib/api";
+import {
+  api,
+  BackendError,
+  walletError,
+  type PQQuote,
+  type PQSendResult,
+  type PayURI,
+  type WalletAccount,
+} from "../../lib/api";
 import { formatFeeLax, formatGwei, formatInt, formatUnits } from "../../lib/format";
 import { useT } from "../../i18n";
 import { Property, Rows } from "../../components/ui/Panel";
@@ -14,6 +22,7 @@ import { useSettingsSheet } from "../../lib/settingsSheet";
 import { FundReserveModal } from "./FundReserve";
 import { useNode } from "../../lib/live";
 import { usePQAccount } from "../../lib/pqAccount";
+import { PayRequestRows, requestExpired } from "./PayRequest";
 
 const LAX_DECIMALS = 18;
 const lax = (wei: string) => formatUnits(wei, LAX_DECIMALS);
@@ -31,6 +40,8 @@ export type PQReview = {
   /** The gas price chosen on the Send page, "" for Auto. */
   gasPriceWei: string;
   quote: PQQuote;
+  /** The payment request it pays, whose recipient and amount it is. */
+  request?: PayURI;
 };
 
 /** PQDone is what a PQReview sent: the payment, or one queued behind the one waiting. */
@@ -123,12 +134,25 @@ export function PQReviewStep({
 
   const send = async () => {
     if (busy || !canGo) return;
+    // A request expired while its review was open: never paid (§9.3)
+    if (review.request && requestExpired(review.request)) {
+      setError(t("payreq.err.expired"));
+      return;
+    }
     setBusy(true);
     setError(null);
     setNeedsRelay(false);
     setNeedsReserve(false);
     try {
-      const result = await api.pqSend(review.from.id, review.to, review.valueWei, quote.maxFeeWei, review.gasPriceWei);
+      const r = review.request;
+      const result = await api.pqSend(
+        review.from.id,
+        review.to,
+        review.valueWei,
+        quote.maxFeeWei,
+        review.gasPriceWei,
+        r?.incoming ? { id: r.id, sender: r.inbox } : null,
+      );
       onDone({ to: review.to, valueWei: review.valueWei, result });
     } catch (e) {
       const code = e instanceof BackendError ? e.code : undefined;
@@ -156,6 +180,7 @@ export function PQReviewStep({
           <ReviewRecipient address={review.to} />
         </div>
         <CardRows className="mt-4">
+          {review.request && <PayRequestRows request={review.request} />}
           {!quote.sufficient && (
             <CardRow
               tone="critical"

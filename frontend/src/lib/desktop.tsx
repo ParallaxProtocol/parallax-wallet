@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, onEvent, type BackgroundEvent } from "./api";
+import { api, onEvent, type BackgroundEvent, type PayEvent } from "./api";
 import { formatInt, formatLax, sameAddress, shortHex } from "./format";
 import { useNode } from "./live";
 import { useNotifications } from "./notifications";
@@ -278,6 +278,42 @@ export function DesktopBehaviors({
         reading.current = false;
       });
   }, [watching, head, t, push]);
+
+  // Payment requests (docs/payment-requests-spec.md §13.2): a new one from
+  // a contact, and from anyone else only as Settings asks (§11.2); a
+  // payer's word that one was paid, which Payments checks on chain
+  useEffect(
+    () =>
+      onEvent<PayEvent>("payrequests", async (e) => {
+        const own = accounts.current.find((a) => sameAddress(a.address, e?.account ?? ""));
+        const account = own ? accountLabel(own, accounts.current, t) : t("notify.payreq.yourAccount");
+        if (e?.kind === "request") {
+          // Every request notifies, unless Settings keeps it to contacts' (§11.2)
+          if (!e.contact) {
+            const cfg = await api.getConfig().catch(() => null);
+            if (cfg?.payNotifyContactsOnly) return;
+          }
+          const title = t("notify.payreq.request");
+          const body = t("notify.payreq.request.body", { account });
+          push("request", title, body, "/payments");
+          if (on.current) notify(title, body, () => go.current("/payments"));
+        } else if (e?.kind === "fulfilled" && e.tx && e.account) {
+          // A request the wallet made, paid in a block: opened at the payment in the account's history
+          const from = e.from ? (contactName.current(e.from)?.name ?? shortHex(e.from, 6, 4)) : "";
+          const title = t("notify.payreq.fulfilled", { amount: `${formatLax(e.amountWei ?? "0", 6)} LAX` });
+          const body = t("notify.payreq.fulfilled.body", { account, from });
+          const link = `/history?${new URLSearchParams({ account: e.account, tx: e.tx })}`;
+          const seen = () => api.paySeen(e.id ? [e.id] : []).catch(() => {});
+          push("received", title, body, link);
+          if (on.current)
+            notify(title, body, () => {
+              seen();
+              go.current(link);
+            });
+        }
+      }),
+    [t, push],
+  );
 
   return null;
 }

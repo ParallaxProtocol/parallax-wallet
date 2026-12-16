@@ -10,6 +10,7 @@ import {
   Check,
   Info,
   Loader2,
+  Lock,
   OctagonAlert,
   QrCode,
   Radar,
@@ -26,6 +27,7 @@ import {
   SentTx,
   SigningRequest,
   walletError,
+  type PayURI,
   type AddressView,
   type HardwareKind,
   type WalletAccount,
@@ -67,7 +69,7 @@ import { CopyButton, Notice } from "../../components/ui/bits";
 import { Segmented } from "../../components/ui/Segmented";
 import { Pill } from "../../components/ui/Pill";
 import { CardRow, CardRows } from "../../components/ui/CardRow";
-import { Address, DrawnCheck, Field, NodeOffRow, useSummary } from "./common";
+import { Address, BigAmount, DrawnCheck, Field, NodeOffRow, useSummary } from "./common";
 import { GlowCard } from "../../components/ui/GlowCard";
 import { Steps } from "./flow";
 import { AccountSelect } from "./AccountSelect";
@@ -79,6 +81,8 @@ import { PQReviewStep, PQSentStep, type PQDone, type PQReview } from "./SendQuan
 import { notMadeAccount, putAwayNotMade, useQuantumSafe } from "../../lib/pqAccount";
 import { toActivity } from "./Activity";
 import { Tooltip } from "../../components/ui/Tooltip";
+import { looksLikePayURI, PayRequestRows, RequestScan, requestExpired } from "./PayRequest";
+import { useNow } from "../../lib/useNow";
 
 const LAX_DECIMALS = 18;
 const GWEI_DECIMALS = 9;
@@ -116,6 +120,33 @@ export default function SendPage() {
   const [again, setAgain] = useState<{ key: string; to: string; valueWei: string; from: string } | null>(null);
   const [feeMode, setFeeMode] = useState<FeeMode>("suggested");
   const [gwei, setGwei] = useState("");
+  // A payment request being paid (docs/payment-requests-spec.md §13.2):
+  // scanned, pasted, or opened as /send?pay=<parallax: link>. One that
+  // asks for a payment it can match locks the recipient and the amount
+  const [payReq, setPayReq] = useState<PayURI | null>(null);
+  const [scanningReq, setScanningReq] = useState(false);
+  const [reqError, setReqError] = useState<string | null>(null);
+  const takeRequest = (r: PayURI) => {
+    setTo(r.address);
+    if (r.amountWei) setAmount(formatUnits(r.amountWei, 18));
+    // A plain address fills the recipient, and is nothing more to show
+    setPayReq(r.request || r.amountWei || r.memo ? r : null);
+    setAgain(null);
+    setReqError(null);
+    setScanningReq(false);
+  };
+  const readRequest = async (text: string) => {
+    try {
+      takeRequest(await api.payURIParse(text));
+    } catch (e) {
+      setReqError(walletError(e, t));
+    }
+  };
+  const clearRequest = () => {
+    setPayReq(null);
+    setTo("");
+    setAmount("");
+  };
 
   // Another account selected: start over, nothing carried across
   useEffect(() => {
@@ -127,12 +158,26 @@ export default function SendPage() {
     setScanning(false);
   }, [account?.id]);
 
+  // Opened with a payment link
+  const payParam = params.get("pay");
+  useEffect(() => {
+    if (!payParam) return;
+    setQuote(null);
+    setSent(null);
+    setPQReview(null);
+    setPQDone(null);
+    setParams({}, { replace: true });
+    readRequest(payParam);
+    // readRequest is this render's: only a new link reads again
+  }, [payParam, setParams]);
+
   // Sent here again from a contact, while already on this page
   const toParam = params.get("to");
   const amountParam = params.get("amount");
   const notMadeParam = params.get("notMade");
   useEffect(() => {
     if (!toParam) return;
+    setPayReq(null);
     setTo(toParam);
     if (amountParam) setAmount(amountParam);
     const againWei = amountParam ? parseUnits(amountParam, 18) : null;
@@ -151,7 +196,17 @@ export default function SendPage() {
 
   const done = sent || pqDone;
   const reviewing = quote || pqReview;
-  const step = done ? "sent" : scanning ? "scan" : request ? "request" : reviewing ? "review" : "form";
+  const step = done
+    ? "sent"
+    : scanning
+      ? "scan"
+      : request
+        ? "request"
+        : reviewing
+          ? "review"
+          : scanningReq
+            ? "scanRequest"
+            : "form";
   const swap = useStepSwap(step);
 
   if (!info) return null;
@@ -235,6 +290,7 @@ export default function SendPage() {
             </div>
           ) : quote ? (
             <Review
+              payRequest={payReq?.request ? payReq : undefined}
               quote={quote}
               label={label}
               watchOnly={watch}
@@ -243,11 +299,20 @@ export default function SendPage() {
               onSent={setSent}
               onRequest={setRequest}
             />
+          ) : scanningReq ? (
+            <RequestScan onRequest={takeRequest} onBack={() => setScanningReq(false)} />
           ) : (
             <SendForm
               account={account}
               state={{ to, amount, feeMode, gwei }}
               set={{ setTo, setAmount, setFeeMode, setGwei }}
+              payRequest={{
+                request: payReq,
+                error: reqError,
+                onScan: () => setScanningReq(true),
+                onPaste: readRequest,
+                onClear: clearRequest,
+              }}
               onQuote={setQuote}
               onPQReview={setPQReview}
             />
@@ -435,11 +500,20 @@ function SendForm({
   account,
   state,
   set,
+  payRequest,
   onQuote,
   onPQReview,
 }: {
   /** The account it sends from. */
   account: WalletAccount;
+  /** The payment request being paid, if any, and the ways to read one or let it go. */
+  payRequest: {
+    request: PayURI | null;
+    error: string | null;
+    onScan: () => void;
+    onPaste: (text: string) => void;
+    onClear: () => void;
+  };
   state: { to: string; amount: string; feeMode: FeeMode; gwei: string };
   set: {
     setTo: (v: string) => void;
@@ -490,12 +564,18 @@ function SendForm({
   const { to, amount, feeMode, gwei } = state;
   const amountId = useId();
 
+  const payReq = payRequest.request;
+  // A request to match is paid exactly: its recipient and amount are its own
+  const locked = !!payReq?.request;
+  // Re-read as time passes, so an expiry reached on the form shuts Review
+  const now = useNow(15_000);
+  const reqExpired = !!payReq && payReq.exp > 0 && now / 1000 >= payReq.exp;
   const toTrim = to.trim();
   const toOk = isAddress(toTrim) && toTrim.startsWith("0x");
   const valueWei = parseUnits(amount, LAX_DECIMALS);
   const priceWei = feeMode === "custom" ? parseUnits(gwei, GWEI_DECIMALS) : null;
   const feeOk = feeMode === "suggested" || (priceWei !== null && priceWei > 0n);
-  const ready = !notReady && toOk && valueWei !== null && valueWei > 0n && feeOk;
+  const ready = !notReady && toOk && valueWei !== null && valueWei > 0n && feeOk && !reqExpired;
 
   const price = () => (feeMode === "custom" && priceWei !== null ? priceWei.toString() : "");
 
@@ -520,7 +600,7 @@ function SendForm({
   };
 
   const review = async () => {
-    if (!ready) return;
+    if (!ready || (payReq && requestExpired(payReq))) return;
     setBusy("quote");
     setError(null);
     const value = valueWei!.toString();
@@ -529,7 +609,15 @@ function SendForm({
       if (pqFrom) {
         const gasPriceWei = price();
         const quote = await api.pqQuote(account.id, toTrim, value, gasPriceWei);
-        if (current.current === asked) onPQReview({ from: account, to: toTrim, valueWei: value, gasPriceWei, quote });
+        if (current.current === asked)
+          onPQReview({
+            from: account,
+            to: toTrim,
+            valueWei: value,
+            gasPriceWei,
+            quote,
+            request: payReq?.request ? payReq : undefined,
+          });
       } else {
         const quote = await api.walletQuote(from, toTrim, value, price());
         if (current.current === asked) onQuote(quote);
@@ -559,22 +647,14 @@ function SendForm({
           >
             {t("wallet.send.amount")}
           </motion.label>
-          <motion.div variants={STAGGER.item} className="flex max-w-full items-baseline justify-center gap-2.5">
-            <input
-              id={amountId}
-              className="min-w-0 bg-transparent text-center text-6xl font-semibold tracking-tight tabular-nums outline-none placeholder:text-faint"
-              style={{ width: `${Math.max(amount.length, 1) + 0.6}ch` }}
-              inputMode="decimal"
-              placeholder="0"
-              value={amount}
-              onChange={(e) => set.setAmount(e.target.value.replace(",", "."))}
-              spellCheck={false}
-              autoComplete="off"
-            />
-            <span className="text-3xl font-medium text-muted-foreground">LAX</span>
-          </motion.div>
+          <BigAmount id={amountId} value={amount} onChange={set.setAmount} readOnly={locked} />
           <motion.div variants={STAGGER.item} className="flex">
-            {amount && valueWei === null ? (
+            {locked ? (
+              <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                <Lock className="size-3.5" />
+                {t("payreq.pay.locked")}
+              </span>
+            ) : amount && valueWei === null ? (
               <span className="text-sm text-critical-ink" role="alert">
                 {t("wallet.err.badAmount")}
               </span>
@@ -599,6 +679,10 @@ function SendForm({
         </div>
         {/* Why it can't go yet, and what went wrong reviewing it */}
         <CardRows className="mt-2">
+          {payReq && <PayRequestRows request={payReq} onClear={payRequest.onClear} />}
+          {payRequest.error && (
+            <CardRow tone="critical" icon={OctagonAlert} title={t("payreq.pay.readFailed")} desc={payRequest.error} />
+          )}
           {notReady?.kind === "stopped" && <NodeOffRow desc={t("wallet.send.connectHint")} />}
           {notReady?.kind === "syncing" && (
             <CardRow
@@ -627,9 +711,30 @@ function SendForm({
           <Field
             label={t("wallet.send.to")}
             error={toTrim && !toOk && !looksLikeName(toTrim) ? t("wallet.err.badRecipient") : null}
-            hint={<RecipientHint address={toOk ? toTrim : ""} />}
+            hint={locked ? t("payreq.pay.lockedTo") : <RecipientHint address={toOk ? toTrim : ""} />}
+            aside={
+              !locked && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={payRequest.onScan}>
+                  <ScanLine className="size-3.5" />
+                  {t("payreq.scan.cta")}
+                </button>
+              )
+            }
           >
-            {(id) => <RecipientInput id={id} value={to} onChange={set.setTo} from={from} view={view} />}
+            {(id) =>
+              locked ? (
+                <LockedRecipient id={id} address={toTrim} />
+              ) : (
+                <RecipientInput
+                  id={id}
+                  value={to}
+                  // A payment link pasted in is read as one, not taken for an address
+                  onChange={(v) => (looksLikePayURI(v) ? payRequest.onPaste(v.trim()) : set.setTo(v))}
+                  from={from}
+                  view={view}
+                />
+              )
+            }
           </Field>
         </div>
         <div className="p-4">
@@ -732,6 +837,7 @@ export function ReviewRecipient({ address }: { address: string }) {
 }
 
 function Review({
+  payRequest,
   quote,
   label,
   watchOnly,
@@ -748,6 +854,8 @@ function Review({
   onBack: () => void;
   onSent: (tx: SentTx) => void;
   onRequest: (r: SigningRequest) => void;
+  /** The payment request it pays, whose recipient and amount it is. */
+  payRequest?: PayURI;
 }) {
   const t = useT();
   const [memo, setMemo] = useState("");
@@ -781,6 +889,11 @@ function Review({
   const dear = suggested > 0n && price > suggested * 3n;
 
   const send = async () => {
+    // A request expired while its review was open: never paid (§9.3)
+    if (payRequest && requestExpired(payRequest)) {
+      setError(t("payreq.err.expired"));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -790,6 +903,8 @@ function Review({
         valueWei: quote.valueWei,
         gasPriceWei: quote.gasPriceWei,
         gasLimit: quote.gasLimit,
+        // A request delivered here: paying it moves it on, and the backend checks it's exactly that
+        payFor: payRequest?.incoming ? { id: payRequest.id, sender: payRequest.inbox } : undefined,
       });
       onSent(tx);
     } catch (e) {
@@ -809,6 +924,7 @@ function Review({
         </div>
         {/* What to know before it goes, and what went wrong sending it */}
         <CardRows className="mt-4">
+          {payRequest && <PayRequestRows request={payRequest} />}
           {!quote.sufficient && (
             <CardRow
               tone="critical"
@@ -1073,12 +1189,14 @@ type Suggestion = {
  * address or a note narrows both. Arrow keys move through the list,
  * Enter picks, Escape closes.
  */
-function RecipientInput({
+export function RecipientInput({
   id,
   value,
   onChange,
   from,
   view,
+  autoFocus = true,
+  placeholder,
 }: {
   id: string;
   value: string;
@@ -1087,6 +1205,9 @@ function RecipientInput({
   from: string;
   /** The sending account's activity, for its recent counterparties. */
   view: AddressView | null;
+  /** Focused as the page arrives: Send's subject, not a field further down another form. */
+  autoFocus?: boolean;
+  placeholder?: string;
 }) {
   const t = useT();
   const ago = useAgo();
@@ -1292,7 +1413,7 @@ function RecipientInput({
         ref={field}
         id={id}
         className="input h-11 font-mono"
-        placeholder={(contacts?.length ?? 0) > 0 ? t("wallet.send.toPlaceholder") : "0x…"}
+        placeholder={placeholder ?? ((contacts?.length ?? 0) > 0 ? t("wallet.send.toPlaceholder") : "0x…")}
         value={value}
         onChange={(e) => {
           onChange(e.target.value);
@@ -1343,7 +1464,7 @@ function RecipientInput({
         aria-autocomplete="list"
         spellCheck={false}
         autoComplete="off"
-        autoFocus
+        autoFocus={autoFocus}
       />
       {/* Over the window, as the account picker's list is, so the panel can't cut it */}
       {createPortal(
@@ -1411,6 +1532,35 @@ function RecipientInput({
         document.body,
       )}
     </>
+  );
+}
+
+/**
+ * LockedRecipient is the recipient a payment request set, in the field's
+ * place: as tall as it, not to be changed. A contact by its name (never a
+ * name the request's memo gives, §7.4), else the whole address to check.
+ */
+function LockedRecipient({ id, address }: { id: string; address: string }) {
+  const t = useT();
+  const { byAddress } = useContacts();
+  const contact = byAddress(address);
+  return (
+    <div id={id} className="input flex h-11 items-center gap-3 pr-3" aria-readonly>
+      <AddressAvatar address={address} size={28} />
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        {contact ? (
+          <>
+            <span className="truncate font-medium">{contact.name}</span>
+            <ContactMark />
+          </>
+        ) : (
+          <GroupedAddress address={address} className="truncate font-mono text-sm" />
+        )}
+      </span>
+      <Tooltip content={t("payreq.pay.lockedTo")}>
+        <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-label={t("payreq.pay.lockedTo")} />
+      </Tooltip>
+    </div>
   );
 }
 

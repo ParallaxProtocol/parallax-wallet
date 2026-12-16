@@ -240,6 +240,13 @@ export type GUIConfig = {
   confirmations: number;
   /** Relay services for quantum-safe accounts' payments, in order (backend/pqrelay.go). */
   pqRelayers: string[] | null;
+  /** Nostr relays for payment requests (docs/payment-requests-spec.md §8.2): wss://, or ws:// to an onion service; at most 8. */
+  payRelays?: string[] | null;
+  /** The proof-of-work, in bits, asked of a request sent to the inboxes; 0 for the default (20). */
+  payPow?: number;
+  /** Notify only of requests from contacts; every request shows on Payments all the same. */
+  payNotifyContactsOnly?: boolean;
+  payOnlyContacts?: boolean;
   /** Closing the window keeps the app running in the tray (where the desktop shows one); off until chosen. */
   keepRunning?: boolean | null;
 
@@ -982,7 +989,7 @@ export type WalletInfo = {
 };
 
 /** A file of the wallet's that can be found damaged. */
-export type DamagedStore = "vault" | "labels" | "contacts" | "requests" | "signed" | "pending";
+export type DamagedStore = "vault" | "labels" | "contacts" | "requests" | "signed" | "pending" | "payrequests";
 
 /** A recovery phrase as the app shows it: nothing secret. */
 export type SeedInfo = {
@@ -1023,6 +1030,143 @@ export type SeedPick = { scheme: SeedScheme; index: number; name?: string };
 /** An account's keystore file, still encrypted. */
 export type WalletBackup = { fileName: string; keyfile: string };
 
+/**
+ * A parallax: payment link as the app shows it (docs/payment-requests-spec.md
+ * §4). Amounts are decimal wei strings; amountWei is "" when it asks for none.
+ * memo is made safe to show by the backend (§7.4): show it as plain text.
+ */
+export type PayURI = {
+  uri: string;
+  address: string;
+  chainId: number;
+  amountWei: string;
+  /** Unix seconds; 0 when it has no expiry. */
+  exp: number;
+  id: string;
+  memo: string;
+  inbox: string;
+  relays: string[];
+  /** A request that can be matched (it has an id): else an address, with an amount or memo perhaps. */
+  request: boolean;
+  /** Past its expiry: shown, never paid (§9.3). */
+  expired: boolean;
+  /** Whether the requester was checked against its announced inbox (§4.5). */
+  verification: "none" | "unverified" | "verified";
+  /** A request delivered to one of the wallet's accounts: paying it moves it on (SendRequest.payFor). */
+  incoming: boolean;
+};
+
+/** The incoming request a send pays: its id and the inbox it came from. */
+export type PayFor = { id: string; sender: string };
+
+/** A request for a payment to one of the wallet's accounts. */
+export type PayURIRequest = {
+  account: string;
+  amountWei: string;
+  expiresIn: number;
+  memo: string;
+  /** Who's asked: the request goes to their payment inbox too. Empty for a link alone. */
+  payer?: string;
+};
+
+/** An account's payment inbox (backend/payrequests_inbox.go). */
+export type InboxStatus = {
+  account: string;
+  kind: "keystore" | "hardware" | "pq" | "watch";
+  state: "none" | "open" | "closed";
+  inbox: string;
+  /** When its announcement last reached a relay (unix seconds); 0 if never. */
+  published: number;
+  pow: number;
+  /** Opening it publishes a signature by the account's own key, and so its public key. */
+  exposes: boolean;
+};
+
+/** What the app is told as payment requests change (backend/payrequests_nostr.go). */
+export type PayEvent = {
+  kind: "request" | "paid" | "declined" | "cancelled" | "changed" | "fulfilled";
+  id?: string;
+  account?: string;
+  contact?: boolean;
+  /** A request fulfilled: the transaction that paid it, from whom, and the amount. */
+  tx?: string;
+  from?: string;
+  amountWei?: string;
+};
+
+/** What waits on the Payments page: requests to answer, and the wallet's own paid since last seen. */
+export type PayAttention = { incoming: number; fulfilled: number };
+
+/** A transfer found paying a request's amount to its account (backend/payrequests_store.go). */
+export type PayMatch = {
+  tx: string;
+  from: string;
+  block: number;
+  timestamp: number;
+  /** "possible" to confirm, "late" (past the day after expiry), "pending" (in the pool); "" for the payment it's marked paid by. */
+  kind: "" | "possible" | "late" | "pending";
+};
+
+/** A request to one of the wallet's accounts, delivered to its inbox and checked (docs/payment-requests-spec.md §7.3). */
+export type IncomingRequest = {
+  id: string;
+  chain: number;
+  /** The requester's account, which the payment goes to. */
+  to: string;
+  /** The wallet's account it asks to pay. */
+  payer: string;
+  amountWei: string;
+  created: number;
+  exp: number;
+  /** Made safe to show by the backend: plain text. */
+  memo: string;
+  sender: string;
+  received: number;
+  state: "new" | "sending" | "paid" | "declined" | "dismissed" | "cancelled" | "expired";
+  tx?: string;
+  /** The wallet's account that paid it, once paid. */
+  paidFrom?: string;
+  /** The request as a parallax: link, which Send reads to pay it. */
+  uri: string;
+};
+
+/** What became of a request the wallet made (docs/payment-requests-spec.md §10). */
+export type PayRequestState = "open" | "paying" | "paid" | "settled" | "cancelled" | "expired" | "declined";
+
+/** A request the wallet made, checked against the chain as it was read. */
+export type PayRequest = {
+  id: string;
+  chain: number;
+  /** The account it asks to be paid to. */
+  to: string;
+  payer?: string;
+  amountWei: string;
+  created: number;
+  exp: number;
+  memo: string;
+  uri: string;
+  cancelled?: boolean;
+  paid?: PayMatch;
+  rejected: string[];
+  state: PayRequestState;
+  /** Transfers that may be its payment, for the user to confirm or reject, while it isn't paid. */
+  candidates: PayMatch[];
+  /** Further transfers matching it once paid: shown, never hidden. */
+  duplicates: PayMatch[];
+  confirmations: number;
+  /** The chain couldn't be read for it (the node off or syncing): as last known. */
+  unchecked: boolean;
+  /** Sent to its payer's inbox: their answers. */
+  payerInbox?: string;
+  declined?: boolean;
+  /** The payer's paid message: a claim the chain decides. */
+  claimed?: { tx: string; from: string };
+  /** The payer says it's paid by a transaction the chain doesn't show paying it. */
+  claimNotFound: boolean;
+  /** Paid, and seen as paid on the Payments page: until then it counts on its badge. */
+  paidSeen?: boolean;
+};
+
 /** What a send would cost, worked out by the node. Amounts are decimal wei strings. */
 export type SendQuote = {
   from: string;
@@ -1047,6 +1191,8 @@ export type SendRequest = {
   valueWei: string;
   gasPriceWei: string;
   gasLimit: number;
+  /** The incoming payment request it pays, if any: the backend checks it is exactly that. */
+  payFor?: PayFor;
 };
 
 /**
@@ -1601,8 +1747,8 @@ export const api = {
   pqQuote: (id: string, to: string, valueWei: string, gasPriceWei = "") =>
     call<PQQuote>("PQQuote", id, to, valueWei, gasPriceWei),
   /** maxFeeWei: the reviewed quote's maxFeeWei; "" for no bound. gasPriceWei as pqQuote's. */
-  pqSend: (id: string, to: string, valueWei: string, maxFeeWei = "", gasPriceWei = "") =>
-    call<PQSendResult>("PQSend", id, to, valueWei, maxFeeWei, gasPriceWei),
+  pqSend: (id: string, to: string, valueWei: string, maxFeeWei = "", gasPriceWei = "", payFor: PayFor | null = null) =>
+    call<PQSendResult>("PQSend", id, to, valueWei, maxFeeWei, gasPriceWei, payFor),
   pqReconcile: (id: string) => call<PQReconcile>("PQReconcile", id),
   pqIntents: (id: string) => call<{ intents: PQIntent[]; queue: PQQueued[] }>("PQIntents", id),
   pqUnqueue: (id: string, queueId: string) => call<void>("PQUnqueue", id, queueId),
@@ -1634,6 +1780,35 @@ export const api = {
   hardwareAddAccounts: (id: string, picks: SeedPick[]) => call<WalletAccount>("HardwareAddAccounts", id, picks),
   /** Shows the account's address on its device; resolves once the user confirms it there. */
   hardwareShowAddress: (address: string) => call<void>("HardwareShowAddress", address),
+  /** Reads a parallax: payment link pasted, scanned or opened. */
+  payURIParse: (uri: string) => call<PayURI>("PayURIParse", uri),
+  /** Makes a request for a payment to one of the wallet's accounts, as a link, and keeps it. */
+  payRequestCreate: (req: PayURIRequest) => call<PayRequest>("PayRequestCreate", req),
+  /** The requests the wallet made to an account ("" for all), newest first, each checked against the chain. */
+  payRequests: (account: string) => call<PayRequest[]>("PayRequests", account),
+  payRequestCancel: (id: string) => call<void>("PayRequestCancel", id),
+  payRequestRemove: (id: string) => call<void>("PayRequestRemove", id),
+  /** Marks a request paid by a transfer found for it. */
+  payRequestConfirm: (id: string, tx: string) => call<void>("PayRequestConfirm", id, tx),
+  /** The requests to the wallet's accounts, newest first. */
+  payIncoming: () => call<IncomingRequest[]>("PayIncoming"),
+  /** Puts an incoming request away without answering: the requester can't tell it from unseen. */
+  payIncomingDismiss: (id: string, sender: string) => call<void>("PayIncomingDismiss", id, sender),
+  /** Answers an incoming request no; the requester is told. */
+  payIncomingDecline: (id: string, sender: string) => call<void>("PayIncomingDecline", id, sender),
+  inboxStatus: (id: string) => call<InboxStatus>("InboxStatus", id),
+  /** Accounts whose payment inbox waits for the user to turn it on (their key would show, or a device confirms). */
+  inboxesPending: () => call<InboxStatus[]>("InboxesPending"),
+  payAttention: () => call<PayAttention>("PayAttention"),
+  /** Notes requests paid as seen (none given: all). */
+  paySeen: (ids: string[] = []) => call<void>("PaySeen", ids),
+  /** Opens an account's payment inbox: its key derived and statement signed (the session's password, or the device). */
+  inboxOpen: (id: string) => call<InboxStatus>("InboxOpen", id),
+  inboxClose: (id: string) => call<InboxStatus>("InboxClose", id),
+  /** Drops what a requester asks an account from now on. */
+  payMute: (account: string, requester: string) => call<void>("PayMute", account, requester),
+  /** Sets a transfer found for a request aside as not its payment. */
+  payRequestReject: (id: string, tx: string) => call<void>("PayRequestReject", id, tx),
   /** Installs the udev rules Linux needs, asking for an administrator's password. */
   hardwareSetupUSB: () => call<void>("HardwareSetupUSB"),
   offlineBuildRequest: (input: OfflineRequestInput) => call<SigningRequest>("OfflineBuildRequest", input),

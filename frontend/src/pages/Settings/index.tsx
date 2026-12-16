@@ -5,6 +5,7 @@ import {
   Check,
   ExternalLink,
   Globe,
+  HandCoins,
   HardDrive,
   Info,
   KeyRound,
@@ -64,6 +65,7 @@ import {
   Setting,
   TextInput,
 } from "./fields";
+import { PayRequestsGroup } from "./PayRequests";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
 import { useOfflineMode } from "../../lib/offline";
 import { useWallet } from "../../lib/wallet";
@@ -172,7 +174,8 @@ export default function Settings() {
   // it), it isn't shown, and one left open shows Accounts instead
   const { info: walletInfo } = useWallet();
   const hidden = (id: SettingsSection) =>
-    (offline && (NODE_SECTIONS.has(id) || id === "privacy")) || (id === "security" && !walletInfo?.hasPassword);
+    (offline && (NODE_SECTIONS.has(id) || id === "privacy" || id === "payments")) ||
+    (id === "security" && !walletInfo?.hasPassword);
   const section = !hidden(chosen) ? chosen : chosen === "security" ? "accounts" : "general";
   // A wiped wallet has no password, but its dialog stays, saying the app restarts, until it
   // does: held from the wipe's start (a wipe that fails leaves the password, and the group shows)
@@ -492,6 +495,8 @@ export default function Settings() {
                 </Group>
               </>
             )}
+            {/* Payment requests over Nostr: none from a signer */}
+            {section === "payments" && <PayRequestsGroup cfg={cfg} update={update} />}
             {section === "storage" && (
               <>
                 <Group title={t("nav.wallet")}>
@@ -2280,7 +2285,7 @@ const NODE_SECTIONS = new Set<SettingsSection>(["node", "network", "rpc", "assis
 
 const NAV_GROUPS: { title: string; sections: SettingsSection[] }[] = [
   { title: "settings.navGroup.app", sections: ["general", "appearance", "privacy", "storage"] },
-  { title: "nav.wallet", sections: ["accounts", "security"] },
+  { title: "nav.wallet", sections: ["accounts", "security", "payments"] },
   { title: "nav.node", sections: ["node", "network", "rpc"] },
   { title: "settings.navGroup.assistants", sections: ["assistants", "permissions"] },
   { title: "settings.navGroup.support", sections: ["diagnostics", "about"] },
@@ -2290,6 +2295,7 @@ const NAV_GROUPS: { title: string; sections: SettingsSection[] }[] = [
 const SECTION_LOOK: Record<SettingsSection, { icon: LucideIcon; color: string }> = {
   accounts: { icon: KeyRound, color: TILE.indigo },
   security: { icon: Lock, color: TILE.blue },
+  payments: { icon: HandCoins, color: TILE.green },
   storage: { icon: HardDrive, color: TILE.gray },
   general: { icon: Settings2, color: TILE.gray },
   appearance: { icon: Palette, color: TILE.blue },

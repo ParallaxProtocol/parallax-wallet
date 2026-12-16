@@ -8,6 +8,7 @@ export const SETTINGS_SECTIONS = [
   "storage",
   "accounts",
   "security",
+  "payments",
   "node",
   "network",
   "rpc",

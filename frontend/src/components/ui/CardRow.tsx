@@ -45,7 +45,7 @@ export function CardRow({
 }: {
   tone: keyof typeof INK;
   icon: LucideIcon;
-  title?: string;
+  title?: ReactNode;
   desc: ReactNode;
   /** What went wrong, as it was said: small, under the line, to copy into a report. */
   detail?: string | null;

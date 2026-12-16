@@ -19,6 +19,7 @@ const SendPage = lazy(() => import("./pages/Wallet/Send"));
 const ReceivePage = lazy(() => import("./pages/Wallet/Receive"));
 const HistoryPage = lazy(() => import("./pages/Wallet/History"));
 const ContactsPage = lazy(() => import("./pages/Contacts"));
+const PaymentsPage = lazy(() => import("./pages/Payments"));
 const SignPage = lazy(() => import("./pages/Offline/Sign"));
 const SignMessagePage = lazy(() => import("./pages/Messages").then((m) => ({ default: m.SignMessagePage })));
 const VerifyMessagePage = lazy(() => import("./pages/Messages").then((m) => ({ default: m.VerifyMessagePage })));
@@ -302,6 +303,18 @@ function RoutedContent({ animate }: { animate: boolean }) {
             ) : (
               <WithPassword>
                 <HistoryPage />
+              </WithPassword>
+            )
+          }
+        />
+        <Route
+          path="/payments"
+          element={
+            offline ? (
+              <Navigate to="/" replace />
+            ) : (
+              <WithPassword>
+                <PaymentsPage />
               </WithPassword>
             )
           }

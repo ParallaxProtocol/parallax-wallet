@@ -7,6 +7,7 @@ import {
   Bell,
   CheckCircle2,
   Download,
+  HandCoins,
   HardDrive,
   Lock,
   OctagonAlert,
@@ -231,6 +232,7 @@ const KIND_ICON: Record<NoticeKind, typeof Bell> = {
   received: ArrowDownLeft,
   sent: ArrowUpRight,
   failed: XCircle,
+  request: HandCoins,
 };
 
 const KIND_TONE: Record<NoticeKind, "critical" | "good" | "neutral"> = {
@@ -239,6 +241,7 @@ const KIND_TONE: Record<NoticeKind, "critical" | "good" | "neutral"> = {
   received: "good",
   sent: "neutral",
   failed: "critical",
+  request: "neutral",
 };
 
 /** How long the cards take to fade away when the notifications are cleared. */

@@ -3,7 +3,7 @@ import { api, type KeptNotice } from "./api";
 import { useWallet } from "./wallet";
 
 /** What a notification is about, for its icon. */
-export type NoticeKind = "synced" | "lowdisk" | "received" | "sent" | "failed";
+export type NoticeKind = "synced" | "lowdisk" | "received" | "sent" | "failed" | "request";
 
 export type AppNotice = {
   id: number;
@@ -42,7 +42,7 @@ let nextId = 1;
  * app runs.
  */
 const NEEDS_YOU: ReadonlySet<NoticeKind> = new Set<NoticeKind>(["lowdisk", "failed"]);
-const KINDS: ReadonlySet<string> = new Set(["synced", "lowdisk", "received", "sent", "failed"]);
+const KINDS: ReadonlySet<string> = new Set(["synced", "lowdisk", "received", "sent", "failed", "request"]);
 
 const sameNotice = (a: { kind: string; at: number; title: string }, b: { kind: string; at: number; title: string }) =>
   a.kind === b.kind && a.at === b.at && a.title === b.title;

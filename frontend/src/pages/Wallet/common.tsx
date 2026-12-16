@@ -5,6 +5,7 @@ import { api, AddressView } from "../../lib/api";
 import { useHiddenFromCapture } from "../../lib/desktop";
 import { useNode } from "../../lib/live";
 import { useNodeSwitch } from "../../lib/nodeSwitch";
+import { STAGGER } from "../../lib/motion";
 import { CardRow } from "../../components/ui/CardRow";
 import { ActivitySpinner } from "../../components/ui/ActivitySpinner";
 import { useT } from "../../i18n";
@@ -170,6 +171,45 @@ export function NewPassword({
  */
 export function Address({ value, className = "" }: { value: string; className?: string }) {
   return <GroupedAddress address={value} wrap className={className} />;
+}
+
+/**
+ * BigAmount is an amount of LAX typed large, as a page's subject: Send's
+ * and a payment request's. It grows with what's typed, takes a comma for
+ * the decimal point, and with readOnly shows an amount set elsewhere (a
+ * request being paid) as the same figure, not to be changed.
+ */
+export function BigAmount({
+  id,
+  value,
+  onChange,
+  readOnly,
+  autoFocus,
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  readOnly?: boolean;
+  autoFocus?: boolean;
+}) {
+  return (
+    <motion.div variants={STAGGER.item} className="flex max-w-full items-baseline justify-center gap-2.5">
+      <input
+        id={id}
+        className="min-w-0 bg-transparent text-center text-6xl font-semibold tracking-tight tabular-nums outline-none placeholder:text-faint read-only:cursor-default"
+        style={{ width: `${Math.max(value.length, 1) + 0.6}ch` }}
+        inputMode="decimal"
+        placeholder="0"
+        value={value}
+        readOnly={readOnly}
+        onChange={(e) => onChange(e.target.value.replace(",", "."))}
+        spellCheck={false}
+        autoComplete="off"
+        autoFocus={autoFocus}
+      />
+      <span className="text-3xl font-medium text-muted-foreground">LAX</span>
+    </motion.div>
+  );
 }
 
 /**

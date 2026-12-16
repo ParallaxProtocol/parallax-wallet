@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { Loader2, OctagonAlert, ShieldCheck, Usb } from "lucide-react";
+import { HandCoins, Loader2, OctagonAlert, ShieldCheck, Usb } from "lucide-react";
 import { api, walletError, type WalletAccount } from "../../lib/api";
 import { DEVICE_NAME } from "../../components/hardware/Device";
 import { accountLabel, useWallet } from "../../lib/wallet";
@@ -20,10 +20,12 @@ import { FixedGasRow } from "./AccountCard";
  * ReceivePage shows where to send LAX to the selected account: its address
  * in full, to copy, and as a QR code for a phone's wallet to scan. A
  * hardware wallet's account can be shown on its device too, to check the
- * address there before sharing it.
+ * address there before sharing it. Asking for an amount is a payment
+ * request's, on the Payments page, which its last row opens.
  */
 export default function ReceivePage() {
   const t = useT();
+  const navigate = useNavigate();
   const { info, account } = useWallet();
   const stagger = useStagger();
   if (!info) return null;
@@ -72,6 +74,14 @@ export default function ReceivePage() {
         <CardRows className="mt-2">
           {account.hardware && <VerifyOnDevice key={account.address} account={account} />}
           {account.kind === "pq" && <FixedGasRow />}
+          <CardRow
+            tone="info"
+            icon={HandCoins}
+            title={t("payreq.receiveRow.title")}
+            desc={t("payreq.receiveRow.desc")}
+            label={t("payreq.receiveRow.title")}
+            onClick={() => navigate("/payments?new=1")}
+          />
         </CardRows>
       </GlowCard>
     </div>

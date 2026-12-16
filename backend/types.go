@@ -216,6 +216,22 @@ type GUIConfig struct {
 	// http to an onion service or to this computer. Each is reached over
 	// Tor when Tor is on, an onion service only then
 	PQRelayers []string `json:"pqRelayers"`
+
+	// PayRelays are the Nostr relays payment requests go through
+	// (docs/payment-requests-spec.md §8.2): the accounts' inboxes are
+	// announced and read there, at most 8; wss, or ws to an onion service.
+	// Each account connects to each on a connection of its own, over Tor
+	// when Tor is on, an onion relay only then
+	PayRelays []string `json:"payRelays"`
+	// PayPoW is the proof-of-work, in bits, the inboxes ask of a request
+	// sent to them (§11.1); 0 for DefaultInboxPoW
+	PayPoW int `json:"payPow"`
+	// PayNotifyContactsOnly notifies only of requests from addresses in
+	// the contacts (§11.2, whose default this is; the owner chose to
+	// notify of every request unless asked); PayOnlyContacts drops the
+	// others unread
+	PayNotifyContactsOnly bool `json:"payNotifyContactsOnly"`
+	PayOnlyContacts    bool `json:"payOnlyContacts"`
 	// KeepRunning keeps the app running in the tray when its window
 	// closes, so the node stays in sync and quantum-safe payments waiting
 	// for a block keep going out (the desktop shell honours it only where

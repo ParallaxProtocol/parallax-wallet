@@ -52,6 +52,7 @@ const (
 	sealedPQ       = "pq.sealed"
 	sealedIntents  = "intents.sealed"
 	sealedContacts = "contacts.sealed"
+	sealedPayReqs  = "payrequests.sealed"
 	sealedLogKey   = "log-key"
 )
 

@@ -171,6 +171,8 @@ func (w *Wallet) StartBackground() {
 	}
 	w.bg.cancel = cancel
 	w.bg.mu.Unlock()
+	// Payment requests over Nostr, run while unlocked (payrequests_nostr.go)
+	go w.runPay(ctx)
 	go func() {
 		t := time.NewTicker(backgroundPoll)
 		defer t.Stop()

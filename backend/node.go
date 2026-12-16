@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ParallaxProtocol/parallax-wallet/backend/payreq"
 	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 	"math/big"
 	"net"
@@ -648,6 +649,21 @@ var (
 	ErrConfirmations = fmt.Errorf("settings: confirmations needed must be between %d and %d", pq.MinConfirmations, pq.MaxConfirmations)
 )
 
+// maxPayRelays bounds the Nostr relays payment requests go through; the
+// proof-of-work asked of a request is between minPayPoW and maxPayPoW bits.
+const (
+	maxPayRelays = 8
+	minPayPoW    = 8
+	maxPayPoW    = 28
+)
+
+// The payment-request settings Settings can't save.
+var (
+	ErrPayRelayCount = fmt.Errorf("settings: at most %d relays for payment requests", maxPayRelays)
+	ErrPayRelayURL   = errors.New("settings: a payment-request relay must be a wss:// address, or ws:// to an onion service")
+	ErrPayPoW        = fmt.Errorf("settings: the proof-of-work asked must be between %d and %d bits", minPayPoW, maxPayPoW)
+)
+
 // ValidateConfig reports the first setting the node would refuse to start
 // with, so Settings can reject it on save rather than at the next start.
 func ValidateConfig(g GUIConfig) error {
@@ -663,6 +679,17 @@ func ValidateConfig(g GUIConfig) error {
 		if _, err := pq.NormalizeRelayerURL(r); err != nil {
 			return ErrPQRelayURL
 		}
+	}
+	if len(g.PayRelays) > maxPayRelays {
+		return ErrPayRelayCount
+	}
+	for _, r := range g.PayRelays {
+		if !payreq.ValidRelay(strings.TrimSpace(r)) {
+			return ErrPayRelayURL
+		}
+	}
+	if g.PayPoW != 0 && (g.PayPoW < minPayPoW || g.PayPoW > maxPayPoW) {
+		return ErrPayPoW
 	}
 	if g.Confirmations != 0 && (g.Confirmations < pq.MinConfirmations || g.Confirmations > pq.MaxConfirmations) {
 		return ErrConfirmations

@@ -6,6 +6,7 @@ package backend
 import (
 	"errors"
 
+	"github.com/ParallaxProtocol/parallax-wallet/backend/payreq"
 	"github.com/ParallaxProtocol/parallax-wallet/backend/pq"
 )
 
@@ -92,6 +93,37 @@ var errorCodes = []errorCode{
 	{ErrBadRecipient, "wallet.err.badRecipient"},
 	{ErrBadChecksum, "wallet.err.badChecksum"},
 	{ErrBadAmount, "wallet.err.badAmount"},
+	{ErrPayRequestAccount, "payreq.err.account"},
+	{ErrPayRequestExpiry, "payreq.err.expiry"},
+	{ErrPayRequestUnknown, "payreq.err.unknown"},
+	{ErrPayRequestClosed, "payreq.err.closed"},
+	{ErrPayRequestNoMatch, "payreq.err.noMatch"},
+	{ErrPayRequestOpenOnly, "payreq.err.openOnly"},
+	{ErrPayRequestExpired, "payreq.err.expired"},
+	{ErrPayRequestMismatch, "payreq.err.mismatch"},
+	{ErrPayNoRelays, "payreq.err.noRelays"},
+	{ErrPayNoPayerInbox, "payreq.err.noPayerInbox"},
+	{ErrPayOwnInbox, "payreq.err.ownInbox"},
+	{ErrInboxWatchOnly, "payreq.err.inboxWatch"},
+	{ErrInboxNotActive, "payreq.err.inboxNotActive"},
+	{ErrInboxNone, "payreq.err.inboxNone"},
+	{ErrPayRelayCount, "payreq.relays.tooMany"},
+	{ErrPayRelayURL, "payreq.relays.invalid"},
+	{ErrPayPoW, "payreq.err.pow"},
+	{payreq.ErrNotURI, "payreq.err.notURI"},
+	{payreq.ErrAddress, "payreq.err.address"},
+	{payreq.ErrChecksum, "payreq.err.checksum"},
+	{payreq.ErrChain, "payreq.err.chain"},
+	{payreq.ErrRepeated, "payreq.err.malformed"},
+	{payreq.ErrParam, "payreq.err.malformed"},
+	{payreq.ErrIncomplete, "payreq.err.malformed"},
+	{payreq.ErrRequired, "payreq.err.required"},
+	{payreq.ErrAmount, "payreq.err.amount"},
+	{payreq.ErrExpiry, "payreq.err.malformed"},
+	{payreq.ErrID, "payreq.err.malformed"},
+	{payreq.ErrMemo, "payreq.err.memo"},
+	{payreq.ErrInbox, "payreq.err.malformed"},
+	{payreq.ErrRelay, "payreq.err.malformed"},
 	{ErrBadFee, "wallet.err.badFee"},
 	{ErrFeeTooLow, "wallet.err.feeTooLow"},
 	{ErrNodeStopped, "wallet.err.nodeStopped"},

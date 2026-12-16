@@ -16,6 +16,7 @@ import {
   Eye,
   FileCheck,
   FileSignature,
+  HandCoins,
   History,
   PenLine,
   Radio,
@@ -25,6 +26,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { useOfflineMode } from "../../lib/offline";
+import { usePayAttention } from "../../lib/payInbox";
+import { Pill } from "../ui/Pill";
 import { MAC, SIDEBAR_RAIL, SIDEBAR_RAIL_MAC, SIDEBAR_WIDTH, TRAFFIC_LIGHTS_ROW, useSidebar } from "../../lib/sidebar";
 import { api, type WalletAccount } from "../../lib/api";
 import { formatInt } from "../../lib/format";
@@ -94,6 +97,8 @@ export default function Sidebar() {
   const locked = !!info && !info.hasPassword;
   const offline = useOfflineMode();
   const watching = !!info?.accounts.some((a) => a.watchOnly);
+  const pay = usePayAttention();
+  const payWaiting = pay.incoming + pay.fulfilled;
 
   return (
     <motion.aside
@@ -178,6 +183,20 @@ export default function Sidebar() {
               />
               <NavItem to="/history" icon={History} label={t("nav.history")} disabled={noAccount} />
               <GroupSeparator />
+              {/* Every account's payment requests, asked of it and asked by it */}
+              <NavItem
+                to="/payments"
+                icon={HandCoins}
+                label={t("nav.payments")}
+                // Requests to answer, and the wallet's own paid since last seen
+                trailing={
+                  payWaiting > 0 && (
+                    <Pill tone="info" className="h-4 min-w-4 justify-center px-1.5 text-[10px] tabular-nums">
+                      {payWaiting}
+                    </Pill>
+                  )
+                }
+              />
               <NavItem to="/contacts" icon={BookUser} label={t("nav.contacts")} />
               {/* Takes a transaction signed offline for any watch-only account */}
               {watching && <NavItem to="/broadcast" icon={Radio} label={t("offline.nav.broadcast")} />}

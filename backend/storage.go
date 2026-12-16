@@ -51,10 +51,11 @@ const (
 // clear come last, for the same reason.
 var walletFiles = []string{
 	"keystore", vaultFileName, sealedMeta, sealedRequests, sealedSigned, sealedPending, sealedCancels, sealedNotices,
-	sealedPQ, sealedIntents,
+	sealedPQ, sealedIntents, sealedPayReqs,
 	// Each one's previous version (sealed.go)
 	vaultFileName + ".1", sealedMeta + ".1", sealedRequests + ".1", sealedSigned + ".1", sealedPending + ".1",
 	sealedCancels + ".1", sealedNotices + ".1", sealedPQ + ".1", sealedIntents + ".1",
+	sealedPayReqs + ".1",
 	"wallet.json", "requests.json", "signed.json",
 }
 

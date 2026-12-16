@@ -147,6 +147,24 @@ func (a *App) startup(ctx context.Context) {
 			a.wallet.SetPQCreateEmitter(func(p backend.PQCreateProgress) {
 				a.events.emit("pq-create", p)
 			})
+			// Payment requests over Nostr: each account on its own circuits
+			// to each relay, lookups apart (backend/payrequests_nostr.go)
+			a.wallet.SetPayDeps(backend.PayDeps{
+				Dial:       a.tor.NostrDialer,
+				LookupDial: a.tor.NostrLookupDialer,
+				IsContact: func(address string) bool {
+					if a.contacts == nil {
+						return false
+					}
+					for _, c := range a.contacts.List() {
+						if strings.EqualFold(c.Address, address) {
+							return true
+						}
+					}
+					return false
+				},
+				Changed: func(e backend.PayEvent) { a.events.emit("payrequests", e) },
+			})
 			a.wallet.StartBackground()
 			a.wallet.SetLockEmitter(func(locked bool) {
 				// Assistants' calls still running end with the lock
@@ -943,9 +961,9 @@ func (a *App) PQQuote(id, to, valueWei, gasPriceWei string) (backend.PQQuoteView
 // quote's maxFeeWei), "" for no bound: a dearer one is refused with
 // pq.err.priceChanged. gasPriceWei is the price chosen on the Send page, ""
 // for the policy price.
-func (a *App) PQSend(id, to, valueWei, maxFeeWei, gasPriceWei string) (backend.PQSendResult, error) {
+func (a *App) PQSend(id, to, valueWei, maxFeeWei, gasPriceWei string, payFor *backend.PayFor) (backend.PQSendResult, error) {
 	res, err := withPassword(a, func(w *backend.Wallet, password string) (backend.PQSendResult, error) {
-		return w.PQSendAt(id, to, valueWei, maxFeeWei, gasPriceWei, password)
+		return w.PQSendFor(id, to, valueWei, maxFeeWei, gasPriceWei, password, payFor)
 	})
 	// Paid or queued to go out: a contact paid rises in Recent, as a plain
 	// send's does
@@ -1403,6 +1421,158 @@ func (a *App) HardwareShowAddress(address string) error {
 		return err
 	}
 	return w.HardwareShowAddress(address)
+}
+
+// PayURIParse reads a parallax: payment link pasted, scanned or opened.
+func (a *App) PayURIParse(uri string) (backend.PayURIView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PayURIView{}, err
+	}
+	return w.ParsePayURI(uri)
+}
+
+// PayRequestCreate makes a request for a payment to one of the wallet's
+// accounts, as a link, and keeps it to follow its payment.
+func (a *App) PayRequestCreate(req backend.PayURIRequest) (backend.PayRequestView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PayRequestView{}, err
+	}
+	return w.CreatePayRequest(req)
+}
+
+// PayRequests lists the requests the wallet made to account ("" for all),
+// each checked against the chain.
+func (a *App) PayRequests(account string) ([]backend.PayRequestView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return nil, err
+	}
+	return w.PayRequests(account)
+}
+
+// PayRequestCancel stops following a request.
+func (a *App) PayRequestCancel(id string) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.CancelPayRequest(id)
+}
+
+// PayRequestRemove takes a request that is done off the list.
+func (a *App) PayRequestRemove(id string) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.RemovePayRequest(id)
+}
+
+// PayRequestConfirm marks a request paid by a transfer found for it.
+func (a *App) PayRequestConfirm(id, tx string) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.ConfirmPayRequestPayment(id, tx)
+}
+
+// PayRequestReject sets a transfer found for a request aside as not its payment.
+func (a *App) PayRequestReject(id, tx string) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.RejectPayRequestPayment(id, tx)
+}
+
+// InboxStatus says whether an account's payment inbox is open.
+func (a *App) InboxStatus(id string) (backend.InboxView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.InboxView{}, err
+	}
+	return w.InboxStatus(id)
+}
+
+// InboxOpen opens an account's payment inbox: its key derived and its
+// statement signed, with the session's password (or on the device).
+func (a *App) InboxOpen(id string) (backend.InboxView, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.InboxView, error) {
+		return w.OpenInbox(id, password)
+	})
+}
+
+// InboxClose closes it, by a later statement signed as opening was.
+func (a *App) InboxClose(id string) (backend.InboxView, error) {
+	return withPassword(a, func(w *backend.Wallet, password string) (backend.InboxView, error) {
+		return w.CloseInbox(id, password)
+	})
+}
+
+// PayIncoming lists the requests to the wallet's accounts.
+func (a *App) PayIncoming() ([]backend.IncomingView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return nil, err
+	}
+	return w.PayIncoming()
+}
+
+// PayIncomingDismiss puts an incoming request away without answering it.
+func (a *App) PayIncomingDismiss(id, sender string) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.DismissPayRequest(id, sender)
+}
+
+// PayIncomingDecline answers an incoming request no; the requester is told.
+func (a *App) PayIncomingDecline(id, sender string) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.DeclinePayRequest(id, sender)
+}
+
+// PayAttention counts what waits on the Payments page, for its badge.
+func (a *App) PayAttention() (backend.PayAttention, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return backend.PayAttention{}, err
+	}
+	return w.PayRequestsAttention()
+}
+
+// PaySeen notes requests paid as seen (ids empty: all of them).
+func (a *App) PaySeen(ids []string) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.SeePayRequests(ids)
+}
+
+// InboxesPending are the accounts whose payment inbox waits for the user.
+func (a *App) InboxesPending() ([]backend.InboxView, error) {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return nil, err
+	}
+	return w.InboxesPending()
+}
+
+// PayMute drops a requester's requests to an account from now on.
+func (a *App) PayMute(account, requester string) error {
+	w, err := a.walletOrErr()
+	if err != nil {
+		return err
+	}
+	return w.MutePaySender(account, requester)
 }
 
 // HardwareSetupUSB installs the udev rules Linux needs for the app to open
