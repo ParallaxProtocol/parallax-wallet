@@ -43,14 +43,17 @@ jobs:
           GOPRIVATE: github.com/ParallaxProtocol/*
         run: go vet ./...
 
-      # The backend's package takes nine to twelve minutes on a fast machine,
-      # most of it SLH-DSA signing (the quantum-safe accounts' tests), already
-      # about go test's default ten, and more on a runner with fewer cores:
-      # given thirty
+      # All but the quantum-safe accounts' tests (backend/pq*_test.go), which
+      # are most of the backend's time, SLH-DSA signing: the pq-tests job
+      # runs those, in shards. -skip goes to the backend alone, since a test
+      # elsewhere may share a name with one of them
       - name: Test
+        shell: bash
         env:
           GOPRIVATE: github.com/ParallaxProtocol/*
-        run: go test ./... -count=1 -timeout 30m
+        run: |
+          go test $(go list ./... | grep -vx 'github.com/ParallaxProtocol/parallax-wallet/backend') -count=1 -timeout 20m
+          go test ./backend/ -count=1 -timeout 20m -skip "$(scripts/pq-tests.sh)"
 
       # Linux release builds turn on runtime/secret (Makefile), which
       # compiles secret_erase.go and backend/secret_test.go
@@ -62,14 +65,58 @@ jobs:
           go vet ./...
           go test . && go test ./backend/ -run 'TestWalletUnderRuntimeSecret|TestHardenProcess'
 
+  # The quantum-safe accounts' tests (backend/pq*_test.go), which build
+  # and the hardening jobs leave out: half an hour and more on a runner in
+  # one go, SLH-DSA signing on a development chain, so in four shards side
+  # by side (scripts/pq-tests.sh). On Windows too, as it checks them out
+  # and runs them; not on macOS, whose runners are the scarce ones and
+  # where nothing of these accounts differs
+  pq-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        shard: [1, 2, 3, 4]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          check-latest: true
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Test shard ${{ matrix.shard }} of 4
+        shell: bash
+        env:
+          GOPRIVATE: github.com/ParallaxProtocol/*
+        run: go test ./backend/ -count=1 -timeout 30m -run "$(scripts/pq-tests.sh ${{ matrix.shard }} 4)"
+
   # The whole suite under the race detector: the quantum-safe accounts'
   # engine runs beside the bridge's calls and the wallet's lock
   # (backend/pqbackground.go, pqlocking_test.go), and a data race there
-  # shows only here. Apart from build, which it doesn't hold up: it takes
-  # about half an hour on a fast machine, the backend's signing tests most
+  # shows only here. Apart from build, which it doesn't hold up. Over two
+  # hours in one go, so in parts side by side: everything but the
+  # quantum-safe accounts' tests, then those in four shards as pq-tests
   race:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [rest, 1, 2, 3, 4]
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 75
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -90,11 +137,18 @@ jobs:
             ${{ runner.os }}-go-race-
             ${{ runner.os }}-go-
 
-      - name: Test with the race detector
+      - name: Test with the race detector (${{ matrix.part }})
+        shell: bash
         env:
           GOPRIVATE: github.com/ParallaxProtocol/*
           CGO_ENABLED: "1"
-        run: go test -race ./... -count=1 -timeout 140m
+        run: |
+          if [ "${{ matrix.part }}" = rest ]; then
+            go test -race $(go list ./... | grep -vx 'github.com/ParallaxProtocol/parallax-wallet/backend') -count=1 -timeout 60m
+            go test -race ./backend/ -count=1 -timeout 60m -skip "$(scripts/pq-tests.sh)"
+          else
+            go test -race ./backend/ -count=1 -timeout 60m -run "$(scripts/pq-tests.sh ${{ matrix.part }} 4)"
+          fi
 
   # The backend's hardening on Windows (backend/harden_windows.go): a
   # hardened process tried from another of the same user, as Settings'
@@ -117,9 +171,11 @@ jobs:
         env:
           GOPRIVATE: github.com/ParallaxProtocol/*
           CGO_ENABLED: "1"
-        # The whole suite, the hardening's tests in it, as Windows runs it
-        # (the build job's timeout, for the same reason)
-        run: go test ./... -count=1 -timeout 30m
+        # The suite, the hardening's tests in it, as Windows runs it; the
+        # quantum-safe accounts' tests are pq-tests', as in build
+        run: |
+          go test $(go list ./... | grep -vx 'github.com/ParallaxProtocol/parallax-wallet/backend') -count=1 -timeout 20m
+          go test ./backend/ -count=1 -timeout 20m -skip "$(scripts/pq-tests.sh)"
 
   # The hardened runtime on macOS (backend/harden_darwin_test.go): a copy
   # signed as the app is, tried for its task port as another program would
@@ -141,10 +197,11 @@ jobs:
         env:
           GOPRIVATE: github.com/ParallaxProtocol/*
           CGO_ENABLED: "1"
-        # The whole suite as the runner's user, the hardened runtime's test in it (the build job's
-        # timeout, for the same reason); as root, that one
+        # The suite as the runner's user, the hardened runtime's test in it, the quantum-safe
+        # accounts' left to pq-tests as in build; as root, that one
         run: |
-          go test ./... -count=1 -timeout 30m
+          go test $(go list ./... | grep -vx 'github.com/ParallaxProtocol/parallax-wallet/backend') -count=1 -timeout 20m
+          go test ./backend/ -count=1 -timeout 20m -skip "$(scripts/pq-tests.sh)"
           sudo -E env "PATH=$PATH" go test ./backend/ -run '^TestHardenedRuntime$' -count=1 -v
 
   # The whole end-to-end suite on macOS, as it runs on Linux: the real app
