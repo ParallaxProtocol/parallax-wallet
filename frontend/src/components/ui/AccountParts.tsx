@@ -26,11 +26,14 @@ export function GroupedAddress({
   address,
   wrap = false,
   ends,
+  lines,
   className = "",
 }: {
   address: string;
   wrap?: boolean;
   ends?: number;
+  /** In two even lines of five groups, where it's shown whole in a narrow place (an inspector). */
+  lines?: 2;
   className?: string;
 }) {
   const digits = address.replace(/^0x/i, "");
@@ -51,6 +54,19 @@ export function GroupedAddress({
         {wrap && from + k < to - 1 && <wbr />}
       </span>
     ));
+  if (lines === 2 && groups.length === 10) {
+    // The second line under the first's groups, past the 0x and its gap
+    return (
+      <span className={`selectable inline-flex flex-col items-start font-mono whitespace-nowrap ${className}`}>
+        <span>
+          <span className="opacity-55">0x</span>
+          {gap}
+          {run(0, 5)}
+        </span>
+        <span className="pl-[2.3em]">{run(5, 10)}</span>
+      </span>
+    );
+  }
   return (
     <span className={`selectable font-mono ${wrap ? "" : "whitespace-nowrap"} ${className}`}>
       <span className="opacity-55">0x</span>

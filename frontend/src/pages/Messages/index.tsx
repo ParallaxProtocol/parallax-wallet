@@ -296,7 +296,7 @@ function MessageInput({
       <motion.textarea
         variants={STAGGER.item}
         aria-label={t("message.text")}
-        className="min-h-36 w-full resize-y bg-transparent text-xl leading-relaxed outline-none placeholder:text-faint"
+        className="field-sizing-content min-h-36 w-full resize-none bg-transparent text-xl leading-relaxed outline-none placeholder:text-faint"
         rows={5}
         value={value}
         placeholder={t("message.placeholder")}
@@ -503,6 +503,7 @@ export function VerifyMessagePage() {
             <VerifyResult
               check={check}
               signerName={name(check.valid ? check.address : check.recovered)}
+              claimedName={name(check.address)}
               onBack={() => setCheck(null)}
               onAgain={() => {
                 setCheck(null);
@@ -624,11 +625,14 @@ export function VerifyMessagePage() {
 function VerifyResult({
   check,
   signerName,
+  claimedName,
   onBack,
   onAgain,
 }: {
   check: MessageCheck & { address: string; message: string };
   signerName: string | null;
+  /** The name of the address it was said to be signed by, where the wallet knows it. */
+  claimedName: string | null;
   onBack: () => void;
   onAgain: () => void;
 }) {
@@ -636,7 +640,7 @@ function VerifyResult({
   const who = check.valid ? check.address : check.recovered;
   return (
     <>
-      <GlowCard wash={check.valid} tone={check.valid ? null : "critical"}>
+      <GlowCard wash={check.valid} tone={check.valid ? null : "critical"} glowAt="center">
         <div className="flex flex-col items-center gap-3 py-3 text-center">
           <StatusTile status={check.valid ? "paid" : "declined"} arrive className="scale-125" />
           <motion.div
@@ -650,7 +654,7 @@ function VerifyResult({
             <p className="max-w-md text-muted-foreground">
               {check.valid
                 ? t("message.verify.validLead")
-                : t("message.verify.invalidLead", { address: shortHex(check.address, 8, 6) })}
+                : t("message.verify.invalidLead", { address: claimedName ?? shortHex(check.address, 8, 6) })}
             </p>
           </motion.div>
           {/* Who signed it, as a chip: the name where it's known, the address beside it */}

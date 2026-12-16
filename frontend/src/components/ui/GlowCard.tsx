@@ -20,7 +20,7 @@ export function GlowCard({
   ...rest
 }: {
   tone?: "warn" | "critical" | "dormant" | null;
-  glowAt?: "left" | "right";
+  glowAt?: "left" | "right" | "center";
   wash?: boolean;
   className?: string;
   children: ReactNode;
@@ -51,7 +51,9 @@ export function GlowCard({
       ) : (
         <div
           aria-hidden
-          className={`pointer-events-none absolute -top-48 size-[34rem] ${glowAt === "left" ? "-left-32" : "-right-32"}`}
+          className={`pointer-events-none absolute -top-48 size-[34rem] ${
+            glowAt === "left" ? "-left-32" : glowAt === "center" ? "left-1/2 -translate-x-1/2" : "-right-32"
+          }`}
           style={{ background: glow }}
         />
       )}

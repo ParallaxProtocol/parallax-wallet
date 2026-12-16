@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ParallaxProtocol/parallax/v2/util"
+	"github.com/ParallaxProtocol/parallax/v2/validation"
 )
 
 // TestHistoryStats counts each address's history over several calls,
@@ -164,4 +165,41 @@ func TestHistoryStats(t *testing.T) {
 	c.extend(c.bc.GetBlockByNumber(head-5), 9, 1)
 	catchUp(t, idx)
 	check("reorg")
+}
+
+// TestHistoryStatsFromEmpty counts an address while it has no history,
+// then again once it has: a tally first finished with nothing in it is
+// counted afresh rather than kept at zero.
+func TestHistoryStatsFromEmpty(t *testing.T) {
+	c, idx := newIndexedChain(t, 4)
+	fresh := util.HexToAddress("0x00000000000000000000000000000000000fe5e1")
+	read := func(addr util.Address) func(string) (HistoryPage, error) {
+		return func(cursor string) (HistoryPage, error) {
+			q := histQuery{addr: addr}
+			if cursor != "" {
+				b, err := parseHistCursor(cursor)
+				if err != nil {
+					return HistoryPage{}, err
+				}
+				q.before = b
+			}
+			return readHistory(c.bc, idx, q, 4)
+		}
+	}
+	tl, stats, err := tallyHistory(nil, fresh, read(fresh), 40, 0)
+	if err != nil || !stats.Complete || stats.All != 0 {
+		t.Fatalf("empty: %+v, %v", stats, err)
+	}
+	// Now it's paid: what B sends it in the blocks that follow
+	c.extendWith(c.bc.CurrentBlock(), 2, 7, func(k int64, g *validation.BlockGen, call callFn) {
+		call(c.keyB, fresh, 1_000, 21_000, nil)
+	})
+	catchUp(t, idx)
+	_, stats, err = tallyHistory(tl, fresh, read(fresh), 40, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.All != 2 || stats.In != 2 || stats.InWei != "2000" {
+		t.Fatalf("once paid: %+v, want 2 received, 2000 wei", stats)
+	}
 }

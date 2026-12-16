@@ -1715,7 +1715,7 @@ export const ActivityRow = memo(function ActivityRow({
       {!onRemove && !onReplace && a.hash && (
         <Tooltip content={t("wallet.tx.copyHash")}>
           <span className="flex">
-            <CopyButton value={a.hash} />
+            <CopyButton value={a.hash} label flat className="btn-sm rounded-full" />
           </span>
         </Tooltip>
       )}
@@ -1831,7 +1831,6 @@ export function ActivityInspector({
   actions?: ReactNode;
 }) {
   const t = useT();
-  const { lang } = useLang();
   const depth = useFinalDepth();
   const explorer = useExplorer();
   const look = a ? activityLook(a, head, depth, t) : null;
@@ -1841,14 +1840,8 @@ export function ActivityInspector({
       onClose={onClose}
       width="max-w-md"
       title={look?.word ?? ""}
-      meta={
-        a &&
-        (a.pending
-          ? t("wallet.inPool")
-          : a.time > 0
-            ? new Date(a.time * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" })
-            : undefined)
-      }
+      // Waiting, where it is; else its date is the details' own, beside how final it is
+      meta={a?.pending ? t("wallet.inPool") : undefined}
     >
       {a && look && (
         <div className="flex flex-col gap-5 px-5 pt-2 pb-5">

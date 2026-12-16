@@ -36,6 +36,17 @@ export function parseUnits(input: string, decimals: number): bigint | null {
 }
 
 /** formatUnits renders an integer amount of the smallest unit exactly, without trailing zeros: the inverse of parseUnits. */
+/**
+ * grouped is a decimal number's text with its whole part grouped in
+ * thousands, as the balance shows: 999725.99 as 999,725.99. A sign and the
+ * fraction are kept as they are.
+ */
+export function grouped(s: string): string {
+  const m = /^(-?)(\d+)(\.\d+)?$/.exec(s);
+  if (!m) return s;
+  return `${m[1]}${m[2].replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${m[3] ?? ""}`;
+}
+
 export function formatUnits(v: bigint | string, decimals: number): string {
   let n = typeof v === "bigint" ? v : BigInt(v || "0");
   const negative = n < 0n;

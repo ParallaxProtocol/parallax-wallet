@@ -27,7 +27,7 @@ import { ToolbarAccessory } from "../../lib/toolbar";
 import { useNow } from "../../lib/useNow";
 import { PAGE_WIDE } from "../../lib/layout";
 import { useAgo, useLang, useT } from "../../i18n";
-import { Fact, Facts, Panel, Section } from "../../components/ui/Panel";
+import { Fact, Facts, Panel } from "../../components/ui/Panel";
 import { CopyButton, EmptySymbol, Notice } from "../../components/ui/bits";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
@@ -226,7 +226,10 @@ export default function ContactsPage() {
                 transition={SPRING}
                 className="-mx-2 -my-2 overflow-hidden px-2 py-2"
               >
-                <Section title={t("contacts.favorites")}>
+                <section className="flex flex-col gap-2">
+                  <h3 className="px-1 text-xs font-semibold tracking-wider text-muted-foreground">
+                    {t("contacts.favorites")}
+                  </h3>
                   <motion.ul {...stagger} className="-mx-1 flex gap-4 overflow-x-auto px-1 pt-1 pb-1">
                     <AnimatePresence initial={false} mode="popLayout">
                       {favorites.slice(0, MAX_TILES).map((c) => (
@@ -234,7 +237,7 @@ export default function ContactsPage() {
                       ))}
                     </AnimatePresence>
                   </motion.ul>
-                </Section>
+                </section>
               </motion.div>
             )}
           </AnimatePresence>
@@ -462,7 +465,7 @@ function ContactInspector({
     <div className="flex flex-col gap-5 px-5 pt-1 pb-5">
       <div className="flex flex-col items-center gap-3 text-center">
         <AddressAvatar address={c.address} size={72} />
-        <GroupedAddress address={c.address} wrap className="selectable max-w-xs text-sm leading-relaxed" />
+        <GroupedAddress address={c.address} lines={2} className="text-sm leading-relaxed" />
         <div className="flex flex-wrap justify-center gap-2">
           <button type="button" className="btn btn-primary btn-sm rounded-full px-3.5" onClick={onSend}>
             <ArrowUpRight className="size-3.5" />
@@ -565,9 +568,7 @@ function PaymentsWith({ address, now }: { address: string; now: number }) {
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-center justify-between px-1">
-        <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          {t("contacts.recentPayments")}
-        </h3>
+        <h3 className="text-xs font-semibold tracking-wider text-muted-foreground">{t("contacts.recentPayments")}</h3>
         {rows && rows.length > 0 && (
           <button
             type="button"

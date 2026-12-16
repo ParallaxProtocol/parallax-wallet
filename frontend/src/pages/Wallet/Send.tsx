@@ -40,6 +40,7 @@ import {
   formatLax,
   formatPercent,
   formatUnits,
+  grouped,
   isAddress,
   parseUnits,
   sameAddress,
@@ -753,7 +754,9 @@ function SendForm({
                 >
                   {busy === "max" && <Loader2 className="size-3 animate-spin" />}
                   {t("wallet.send.max")}
-                  {shownBalance && <span className="text-muted-foreground">· {formatLax(shownBalance, 2)}</span>}
+                  {shownBalance && (
+                    <span className="text-muted-foreground">· {grouped(formatLax(shownBalance, 2))}</span>
+                  )}
                 </button>
                 {[2, 4].map((part) => (
                   <Tooltip key={part} content={t(part === 2 ? "wallet.send.half" : "wallet.send.quarter")}>
@@ -869,12 +872,16 @@ function SendForm({
         </Property>
         <Property label={t("wallet.review.fee")}>
           <Repricing on={pricing && !!live}>
-            {live ? `${live.upTo ? `${t("wallet.send.upTo")} ` : ""}${formatLax(live.fee, 8)} LAX` : "—"}
+            {live
+              ? `${live.upTo ? `${t("wallet.send.upTo")} ` : ""}${grouped(formatUnits(live.fee, LAX_DECIMALS))} LAX`
+              : "—"}
           </Repricing>
         </Property>
         <Property label={t("wallet.review.total")}>
           <Repricing on={pricing && !!live}>
-            <span className="font-semibold text-foreground">{live ? `${formatLax(live.total, 8)} LAX` : "—"}</span>
+            <span className="font-semibold text-foreground">
+              {live ? `${grouped(formatUnits(live.total, LAX_DECIMALS))} LAX` : "—"}
+            </span>
           </Repricing>
         </Property>
         <Property label={t("wallet.review.left")}>
@@ -884,7 +891,7 @@ function SendForm({
             ) : live.left === null ? (
               <span className="text-critical-ink">{t("wallet.review.insufficientTitle")}</span>
             ) : (
-              `${formatLax(live.left, 8)} LAX`
+              `${grouped(formatUnits(live.left, LAX_DECIMALS))} LAX`
             )}
           </Repricing>
         </Property>
@@ -1114,14 +1121,16 @@ function Review({
           <AddressAvatar address={quote.from} size={20} />
           <span className="truncate">{label}</span>
         </Property>
-        <Property label={t("wallet.review.fee")}>{formatUnits(quote.feeWei, LAX_DECIMALS)} LAX</Property>
+        <Property label={t("wallet.review.fee")}>{grouped(formatUnits(quote.feeWei, LAX_DECIMALS))} LAX</Property>
         <Property label={t("wallet.review.total")}>
-          <span className="font-semibold text-foreground">{formatUnits(quote.totalWei, LAX_DECIMALS)} LAX</span>
+          <span className="font-semibold text-foreground">
+            {grouped(formatUnits(quote.totalWei, LAX_DECIMALS))} LAX
+          </span>
         </Property>
         {/* What the account holds once it's gone */}
         {quote.sufficient && (
           <Property label={t("wallet.review.left")}>
-            {formatUnits((BigInt(quote.balanceWei) - BigInt(quote.totalWei)).toString(), LAX_DECIMALS)} LAX
+            {grouped(formatUnits((BigInt(quote.balanceWei) - BigInt(quote.totalWei)).toString(), LAX_DECIMALS))} LAX
           </Property>
         )}
       </Rows>

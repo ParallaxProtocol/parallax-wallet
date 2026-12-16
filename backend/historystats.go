@@ -312,6 +312,13 @@ func (w *Wallet) HistoryStats(address string, since int64) (HistoryStats, error)
 func tallyHistory(t *histStatsTally, addr util.Address, read func(cursor string) (HistoryPage, error), pages int, since int64) (*histStatsTally, HistoryStats, error) {
 	budget := pages
 
+	// A tally with no newest item counted (the history was empty when it
+	// was, or its first page came back empty) has nothing to read what's
+	// newer from: counted afresh, which for such a history is cheap
+	if t != nil && t.top == nil {
+		t = nil
+	}
+
 	// What's come since: the items newer than the newest counted
 	if t != nil && t.top != nil {
 		var fresh []HistoryTx
