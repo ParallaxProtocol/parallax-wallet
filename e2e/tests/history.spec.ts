@@ -19,14 +19,18 @@ async function twoWays(page: Page) {
   return { out, back };
 }
 
+// A row is named as it reads: with whom, then what it was, when, and its block
 const row = (page: Page, name: RegExp) => page.getByRole("button", { name });
+// The filters are cards, the list's tabs, each named by its kind and what it holds
+const tab = (page: Page, kind: string) => page.getByRole("tab", { name: new RegExp(`^${kind}`) });
 
 test("lists what was sent and received, each named by its counterparty", async ({ page }) => {
   await twoWays(page);
-  await expect(row(page, /^Sent\s+Block \d+ · to Savings/)).toBeVisible();
-  await expect(row(page, /^Received\s+Block \d+ · from Savings/)).toBeVisible();
-  await expect(page.getByText("−5", { exact: false })).toBeVisible();
-  await expect(page.getByText("+2", { exact: false })).toBeVisible();
+  await expect(row(page, /^Savings\s+Sent\b.*Block \d+/)).toBeVisible();
+  await expect(row(page, /^Savings\s+Received\b.*Block \d+/)).toBeVisible();
+  // The rows' amounts (the cards above say what the filters hold alike)
+  await expect(page.locator("div").filter({ hasText: /^−5 LAX$/ })).toBeVisible();
+  await expect(page.locator("div").filter({ hasText: /^\+2 LAX$/ })).toBeVisible();
 
   // The other side's history, from Savings
   await page.getByRole("button", { name: "Main", exact: true }).click();
@@ -34,28 +38,28 @@ test("lists what was sent and received, each named by its counterparty", async (
     .getByRole("listbox", { name: "Accounts" })
     .getByRole("option", { name: /^Savings/ })
     .click();
-  await expect(row(page, /^Received\s+Block \d+ · from Main/)).toBeVisible();
-  await expect(row(page, /^Sent\s+Block \d+ · to Main/)).toBeVisible();
+  await expect(row(page, /^Main\s+Received\b.*Block \d+/)).toBeVisible();
+  await expect(row(page, /^Main\s+Sent\b.*Block \d+/)).toBeVisible();
 });
 
 test("filters by what was received or sent", async ({ page }) => {
   await twoWays(page);
-  const filter = page.getByRole("radiogroup").filter({ has: page.getByRole("radio", { name: "Mined" }) });
-  const sent = row(page, /^Sent\s+Block/);
-  const received = row(page, /^Received\s+Block/);
+  const sent = row(page, /^Savings\s+Sent\b/);
+  const received = row(page, /^Savings\s+Received\b/);
 
-  await filter.getByRole("radio", { name: "Sent" }).click();
+  await tab(page, "Sent").click();
+  await expect(tab(page, "Sent")).toHaveAttribute("aria-selected", "true");
   await expect(sent).toBeVisible();
   await expect(received).toBeHidden();
 
-  await filter.getByRole("radio", { name: "Received" }).click();
+  await tab(page, "Received").click();
   await expect(received).toBeVisible();
   await expect(sent).toBeHidden();
 
   // Nothing mined by this account: the list says so, and Clear brings everything back
-  await filter.getByRole("radio", { name: "Mined" }).click();
+  await tab(page, "Mined").click();
   await expect(page.getByText("Nothing in this account's history matches.")).toBeVisible();
-  await filter.getByRole("radio", { name: "All" }).click();
+  await tab(page, "All").click();
   await expect(sent).toBeVisible();
   await expect(received).toBeVisible();
 });
@@ -68,7 +72,7 @@ test("searches by a counterparty's name, by block, and by transaction", async ({
   await search.fill("Sav");
   await page.getByRole("option", { name: /Savings/ }).click();
   await expect(page.getByText("With Savings")).toBeVisible();
-  await expect(row(page, /^Sent\s+Block/)).toBeVisible();
+  await expect(row(page, /^Savings\s+Sent\b/)).toBeVisible();
   await page.getByRole("button", { name: "Clear" }).last().click();
   await expect(page.getByText("With Savings")).toBeHidden();
 
@@ -78,39 +82,44 @@ test("searches by a counterparty's name, by block, and by transaction", async ({
   await expect(page.getByText("No contact or account by that name.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
 
-  // A transaction's hash: the history starts from it, opened
+  // A transaction's hash: the history starts from it, opened in the inspector
   await search.fill(out);
   await search.press("Enter");
   await expect(page.getByText(/^From transaction 0x/)).toBeVisible();
-  await expect(row(page, /^Sent\s+Block/)).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByText("Value5 LAX")).toBeVisible();
+  await expect(row(page, /^Savings\s+Sent\b/)).toHaveAttribute("aria-expanded", "true");
+  const inspector = page.getByRole("dialog", { name: "Sent" });
+  await expect(inspector.getByText("Value5 LAX")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(inspector).toBeHidden();
   await page.getByRole("button", { name: "Clear" }).last().click();
 
   // A block number: the history starts from that block, older items only
-  const name = await row(page, /^Received\s+Block/).getAttribute("aria-labelledby");
+  const name = await row(page, /^Savings\s+Received\b/).getAttribute("aria-labelledby");
   const label = await page.locator(`[id="${name}"]`).textContent();
   const block = Number(label!.match(/Block (\d+)/)![1]);
   await search.fill(`#${block - 1}`);
   await search.press("Enter");
   await expect(page.getByText(`From block ${block - 1}`)).toBeVisible();
-  await expect(row(page, /^Sent\s+Block/)).toBeVisible();
-  await expect(row(page, /^Received\s+Block/)).toBeHidden();
+  await expect(row(page, /^Savings\s+Sent\b/)).toBeVisible();
+  await expect(row(page, /^Savings\s+Received\b/)).toBeHidden();
 });
 
 test("opens a transaction's details", async ({ page }) => {
   const { out } = await twoWays(page);
-  const sent = row(page, /^Sent\s+Block/);
+  const sent = row(page, /^Savings\s+Sent\b/);
   await sent.click();
   await expect(sent).toHaveAttribute("aria-expanded", "true");
 
-  // The list is virtualized: the opened row is the one whose button it is
-  const details = page.locator("div", { has: sent }).filter({ hasText: "Block hash" }).last();
+  // In the inspector, over the list: named by what it was
+  const details = page.getByRole("dialog", { name: "Sent" });
   await expect(details.getByText(/^\d+ confirmations?$/)).toBeVisible();
   await expect(details).toContainText("Value5 LAX");
   await expect(details).toContainText("Nonce0");
   await expect(details).toContainText(out.slice(0, 10));
+  await expect(details.getByText("to Savings")).toBeVisible();
 
-  await sent.click();
+  await details.getByRole("button", { name: "Close" }).click();
+  await expect(details).toBeHidden();
   await expect(sent).toHaveAttribute("aria-expanded", "false");
 });
 

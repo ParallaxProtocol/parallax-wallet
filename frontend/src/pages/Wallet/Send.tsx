@@ -801,7 +801,10 @@ function SendForm({
 
       {/* Who it goes to: those it last paid as people to pick, then the one picked, or the field for anyone else */}
       <section className="flex flex-col gap-2">
-        <h3 className="px-1 text-sm font-medium text-muted-foreground">{t("wallet.send.to")}</h3>
+        {/* The field's label (its name to assistive technology), as Field's was */}
+        <label htmlFor={toId} className="px-1 text-sm font-medium text-muted-foreground">
+          {t("wallet.send.to")}
+        </label>
         {locked ? (
           <Panel className="p-3">
             <LockedRecipient id={toId} address={toTrim} />

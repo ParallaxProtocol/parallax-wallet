@@ -278,13 +278,7 @@ export default function ContactsPage() {
         </>
       )}
 
-      <Drawer
-        open={!!inspected}
-        onClose={() => setOpened(null)}
-        width="max-w-md"
-        title={inspected?.name ?? ""}
-        meta={inspected?.favorite ? t("contacts.favorite") : undefined}
-      >
+      <Drawer open={!!inspected} onClose={() => setOpened(null)} width="max-w-md" title={inspected?.name ?? ""}>
         {inspected && (
           <ContactInspector
             contact={inspected}

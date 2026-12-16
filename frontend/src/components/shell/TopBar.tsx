@@ -51,8 +51,9 @@ export default function TopBar() {
   const { info } = useWallet();
 
   return (
+    // Over an inspector (Drawer, z-90), so the notifications and the update's panels open above it; under a dialog (z-100)
     <header
-      className="drag relative z-20 flex shrink-0 items-center gap-2 border-b border-border px-4"
+      className="drag relative z-[95] flex shrink-0 items-center gap-2 border-b border-border px-4"
       style={{ height: TOP_BAR_HEIGHT, paddingTop: TRAFFIC_LIGHTS_ROW }}
     >
       <Tooltip content={sidebarLabel}>

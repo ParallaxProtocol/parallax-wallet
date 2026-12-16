@@ -550,7 +550,10 @@ export function VerifyMessagePage() {
 
               {/* Who is said to have signed it: picked as Send's recipient is, a row once it's an address */}
               <section className="flex flex-col gap-2">
-                <h3 className="px-1 text-sm font-medium text-muted-foreground">{t("message.verify.signedBy")}</h3>
+                {/* The field's label (its name to assistive technology) */}
+                <label htmlFor={addressId} className="px-1 text-sm font-medium text-muted-foreground">
+                  {t("message.verify.signedBy")}
+                </label>
                 <Panel className="overflow-hidden">
                   <AnimatePresence mode="popLayout" initial={false}>
                     {isAddress(addr) ? (

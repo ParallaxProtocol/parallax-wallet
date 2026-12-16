@@ -829,7 +829,6 @@ const de: LocaleDict = {
   "wallet.row.from": "von",
   "wallet.pending": "Ausstehend",
   "wallet.inPool": "Wartet auf einen Block",
-  "wallet.unconfirmed": "Unbestätigt",
   "message.text": "Nachricht",
   "message.step.write": "Nachricht",
   "message.step.signed": "Signiert",

@@ -821,7 +821,6 @@ export const en = {
   "wallet.row.from": "from",
   "wallet.pending": "Pending",
   "wallet.inPool": "Waiting for a block",
-  "wallet.unconfirmed": "Unconfirmed",
   "message.text": "Message",
   "message.step.write": "Message",
   "message.step.signed": "Signed",

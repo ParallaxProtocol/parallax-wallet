@@ -812,7 +812,6 @@ const ptBR: LocaleDict = {
   "wallet.row.from": "de",
   "wallet.pending": "Pendente",
   "wallet.inPool": "Aguardando um bloco",
-  "wallet.unconfirmed": "Não confirmada",
   "message.text": "Mensagem",
   "message.step.write": "Mensagem",
   "message.step.signed": "Assinada",

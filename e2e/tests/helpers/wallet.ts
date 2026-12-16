@@ -56,12 +56,28 @@ export async function openSend(page: Page) {
   await expect(page.getByLabel("Amount")).toBeVisible();
 }
 
-/** Fills the Send form: the recipient, then the amount. */
+/**
+ * Fills the Send form: the recipient, then the amount. A recipient already
+ * picked is a row: Change brings the field back. A whole address typed
+ * becomes the row in turn, so its suggestions are closed only while the
+ * field is still there.
+ */
 export async function fillSend(page: Page, to: string, amount: string) {
+  const change = page.getByRole("main").getByRole("button", { name: "Change" });
+  if (await change.isVisible()) await change.click();
   const recipient = page.getByRole("combobox", { name: "To" });
   await recipient.fill(to);
-  await recipient.press("Escape");
+  await recipient.press("Escape", { timeout: 1_000 }).catch(() => {});
   await page.getByLabel("Amount").fill(amount);
+}
+
+/** The recipient picked on the Send form: its row, which names it and offers Change. */
+export function pickedRecipient(page: Page) {
+  const main = page.getByRole("main");
+  return main
+    .locator("div")
+    .filter({ has: page.getByRole("button", { name: "Change" }) })
+    .last();
 }
 
 /** Sends from the Send page through review to the confirmation, returning the transaction's hash. */

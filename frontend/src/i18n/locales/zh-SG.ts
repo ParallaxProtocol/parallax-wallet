@@ -747,7 +747,6 @@ const zhSG: LocaleDict = {
   "wallet.row.from": "来自",
   "wallet.pending": "待处理",
   "wallet.inPool": "等待打包",
-  "wallet.unconfirmed": "未确认",
   "message.text": "消息",
   "message.step.write": "消息",
   "message.step.signed": "已签名",

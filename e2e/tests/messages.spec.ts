@@ -3,11 +3,16 @@ import { test, expect, call, goTo, FUNDED, OTHER, expectClipboard } from "../fix
 
 const MESSAGE = "I control this address. 2026-10-17";
 
-/** Fills the Verify page's form. */
+/**
+ * Fills the Verify page's form. Who signed it is picked as Send's recipient
+ * is: a field until it holds an address, then a row with Change.
+ */
 async function fillVerify(page: Page, v: { address: string; message: string; signature: string }) {
   const main = page.getByRole("main");
   await main.getByLabel("Message").fill(v.message);
-  await main.getByLabel("Address").fill(v.address);
+  const change = main.getByRole("button", { name: "Change" });
+  if (await change.isVisible()) await change.click();
+  await main.getByLabel("Signed by").fill(v.address);
   await main.getByLabel("Signature").fill(v.signature);
 }
 
@@ -21,16 +26,18 @@ test.describe("messages", () => {
 
     await main.getByLabel("Message").fill(MESSAGE);
     await expect(main.getByText(`${MESSAGE.length} / 1024 bytes`)).toBeVisible();
-    await expect(main.getByLabel("Signing as")).toContainText(FUNDED.name);
+    await expect(main.getByText("Signing as")).toBeVisible();
+    await expect(main.getByRole("button", { name: new RegExp(FUNDED.name) })).toBeVisible();
     await sign.click();
 
     // The wallet is unlocked: no password asked, the signature at once
     await expect(main.getByRole("heading", { name: "Message signed" })).toBeVisible();
-    await expect(main.getByText(FUNDED.address, { exact: true })).toBeVisible();
+    // Signed by the account, named (its address what's copied)
+    await expect(main.getByText(FUNDED.name, { exact: true })).toBeVisible();
     await expect(main.getByText(MESSAGE, { exact: true })).toBeVisible();
     const signature = (await main.getByText(/^0x[0-9a-f]{130}$/).textContent())!;
 
-    // Copied alone (the address's, the signature's, then all of it), and as the block to share
+    // Copied alone (the address, the signature), and all three as the block to share
     await main.getByRole("button", { name: "Copy" }).nth(1).click();
     await expectClipboard(app, signature);
     await main.getByRole("button", { name: "Copy" }).last().click();
@@ -43,8 +50,9 @@ test.describe("messages", () => {
 
     await goTo(page, "Verify message");
     await fillVerify(page, { address: FUNDED.address, message: MESSAGE, signature });
-    // The address is one of the wallet's, said by name as it's typed
-    await expect(main.getByText(`This is ${FUNDED.name}.`)).toBeVisible();
+    // The address is one of the wallet's: picked, it's a row naming it
+    await expect(main.getByRole("button", { name: "Change" })).toBeVisible();
+    await expect(main.getByText(FUNDED.name, { exact: true })).toBeVisible();
     await main.getByRole("button", { name: "Verify" }).click();
     await expect(main.getByRole("heading", { name: "Valid signature" })).toBeVisible();
     await expect(main.getByText("This message was signed by")).toBeVisible();
@@ -96,7 +104,8 @@ test.describe("messages", () => {
     await fillVerify(page, { address: FUNDED.address, message: MESSAGE + "!", signature });
     await main.getByRole("button", { name: "Verify" }).click();
     await expect(main.getByRole("heading", { name: "Not signed by this address" })).toBeVisible();
-    await expect(main.getByText(/This signature isn't from 0x7E5F/)).toBeVisible();
+    // Said to be the wallet's own account: named
+    await expect(main.getByText(`This signature isn't from ${FUNDED.name}.`, { exact: false })).toBeVisible();
 
     // Back keeps what was typed
     await main.getByRole("button", { name: "Back" }).click();
@@ -113,7 +122,7 @@ test.describe("messages", () => {
     // Verify another clears the form
     await main.getByRole("button", { name: "Verify another" }).click();
     await expect(main.getByLabel("Message")).toHaveValue("");
-    await expect(main.getByLabel("Address")).toHaveValue("");
+    await expect(main.getByLabel("Signed by")).toHaveValue("");
     await expect(main.getByLabel("Signature")).toHaveValue("");
   });
 
@@ -127,7 +136,7 @@ test.describe("messages", () => {
     await expect(main.getByText("That isn't a valid address.")).toBeVisible();
     await expect(verify).toBeDisabled();
 
-    await main.getByLabel("Address").fill(FUNDED.address);
+    await main.getByLabel("Signed by").fill(FUNDED.address);
     await verify.click();
     await expect(main.getByText("Couldn't verify")).toBeVisible();
     await expect(main.getByText("That isn't a valid signature.")).toBeVisible();

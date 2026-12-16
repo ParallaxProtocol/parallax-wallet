@@ -1610,7 +1610,7 @@ export function activityLook(
           ? t("wallet.kind.cancelling")
           : a.pq?.queued
             ? t("pq.payments.queued")
-            : t("wallet.unconfirmed"),
+            : t("wallet.inPool"),
     };
   }
   if (a.failed) return { status: "failed", word: t("wallet.tx.status.failed") };
@@ -1835,14 +1835,7 @@ export function ActivityInspector({
   const explorer = useExplorer();
   const look = a ? activityLook(a, head, depth, t) : null;
   return (
-    <Drawer
-      open={!!a}
-      onClose={onClose}
-      width="max-w-md"
-      title={look?.word ?? ""}
-      // Waiting, where it is; else its date is the details' own, beside how final it is
-      meta={a?.pending ? t("wallet.inPool") : undefined}
-    >
+    <Drawer open={!!a} onClose={onClose} width="max-w-md" title={look?.word ?? ""}>
       {a && look && (
         <div className="flex flex-col gap-5 px-5 pt-2 pb-5">
           <div className="flex flex-col items-center gap-2.5 text-center">

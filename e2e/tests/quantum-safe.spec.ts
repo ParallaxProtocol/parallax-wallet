@@ -245,9 +245,10 @@ test("pays from a quantum-safe account, queues while one waits, and cancels", as
   await expect(page.getByRole("radiogroup", { name: "Network fee" })).toBeVisible();
   await fillSend(page, OTHER.address, "1");
   await page.getByRole("button", { name: "Review" }).click();
-  await expect(page.getByText("Network fee", { exact: true })).toBeVisible();
   // What it costs is the most it can: the intent reserves its gas bound
   await expect(page.getByText("Total, at most", { exact: true })).toBeVisible();
+  // The review's fee row (the form's summary, gone with it, had one too)
+  await expect(page.getByRole("term").filter({ hasText: "Network fee" })).toBeVisible();
   await page.getByRole("button", { name: "Technical details" }).click();
   await expect(page.getByText(/ gas at /)).toBeVisible();
   // A payment as any other: nothing to say of where it goes, nor of when it's final
@@ -273,7 +274,12 @@ test("pays from a quantum-safe account, queues while one waits, and cancels", as
   await expect(page.getByText(/after it goes out/)).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByText("Queued", { exact: true }).first()).toBeVisible();
-  // Clicked twice in a row: taken off once, the second click waiting on the first, no error
+  // Clicked twice in a row: taken off once, the second click waiting on the first, no error.
+  // It's the queued row's: shown as the row is pointed at
+  await page
+    .getByRole("button", { name: /Queued/ })
+    .last()
+    .hover();
   await page.getByRole("button", { name: "Remove from queue" }).dblclick();
   await expect(page.getByRole("button", { name: "Remove from queue" })).toHaveCount(0);
   await expect(page.getByText("No such queued payment.")).toHaveCount(0);
@@ -281,6 +287,9 @@ test("pays from a quantum-safe account, queues while one waits, and cancels", as
   // Sped up, then a cancel tried, each confirmed in a dialog: "Keep waiting" is the default
   const slow = await waitingPayment(page, acct.id);
   expect(slow?.txHash).toMatch(/^0x[0-9a-fA-F]{64}$/);
+  // The waiting row's actions, shown as it's pointed at
+  const waitingRow = page.getByRole("button", { name: /Waiting for a block$/ }).last();
+  await waitingRow.hover();
   await page.getByRole("button", { name: "Speed up" }).click();
   const speedUp = page.getByRole("dialog", { name: "Speed up this transaction" });
   await speedUp.getByRole("button", { name: "Speed up" }).click();
@@ -288,6 +297,7 @@ test("pays from a quantum-safe account, queues while one waits, and cancels", as
   // Sent again at a higher fee: the same payment, its nonce, in another transaction
   await expect.poll(async () => (await waitingPayment(page, acct.id))?.txHash).not.toBe(slow?.txHash);
   expect((await waitingPayment(page, acct.id))?.nonce).toBe(slow?.nonce);
+  await waitingRow.hover();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Try to cancel this payment?" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Keep waiting" })).toBeFocused();
@@ -563,7 +573,7 @@ test("sets a fee reserve aside when its key sends what the wallet can't account 
   await mine(page, 11);
   await call(page, "PQRefresh");
   // A payment through its fee reserve: the wallet knows what the reserve's key has sent
-  await call(page, "PQSend", made.id, OTHER.address, LAX.toString(), "", "");
+  await call(page, "PQSend", made.id, OTHER.address, LAX.toString(), "", "", null);
   await mine(page, 1);
   await call(page, "PQRefresh");
 
@@ -632,20 +642,22 @@ test("shows a quantum-safe account's activity: its activation, LAX received, and
   const acct = await activatedAccount(page);
   // LAX sent straight to it, and a payment from it (each sealed in a block of its own)
   await sendRaw(page, FUNDED.address, acct.address, 2n);
-  await call(page, "PQSend", acct.id, OTHER.address, LAX.toString(), "", "");
+  await call(page, "PQSend", acct.id, OTHER.address, LAX.toString(), "", "", null);
   await call(page, "PQRefresh");
   // On the History page, as any account's
   await call(page, "WalletSelect", acct.id);
   await page.reload();
   await goTo(page, "History");
-  // Rows named as history.spec reads them: what it was, then its block and counterparty
+  // Rows named as history.spec reads them: with whom, then what it was, when, and its block
   const row = (name: RegExp) => page.getByRole("button", { name });
-  await expect(row(/^Activated\s/)).toHaveCount(1);
-  await expect(row(/^Received\s/)).toHaveCount(1);
+  await expect(row(/\sActivated\s·/)).toHaveCount(1);
+  await expect(row(/\sReceived\s·/)).toHaveCount(1);
   await expect(page.getByText("+2", { exact: false }).first()).toBeVisible();
-  const sent = row(/^Sent\s+Block [\d,]+ · to /);
+  const sent = row(/\sSent\s·.*Block [\d,]+$/);
   await expect(sent).toHaveCount(1);
+  // Opened in the inspector
   await sent.click();
+  await expect(page.getByRole("dialog", { name: "Sent" })).toBeVisible();
   // What the account paid for it, and who submitted it, under Technical details
   await expect(page.getByText("Fee paid", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Technical details" }).click();
@@ -658,7 +670,7 @@ test("shows a quantum-safe account's activity: its activation, LAX received, and
   await balance(page, OTHER.address);
   await page.reload();
   await goTo(page, "History");
-  await expect(row(/^Received\s+Block [\d,]+ · from Vault/)).toBeVisible();
+  await expect(row(/^Vault\s+Received\s·.*Block [\d,]+$/)).toBeVisible();
 });
 
 test("restores a quantum-safe account with its phrase, from Find accounts and from Import, cancelling anything pending first", async ({
@@ -736,7 +748,7 @@ test("restores a quantum-safe account with its phrase, from Find accounts and fr
   await expect(page.getByText("Restored on this computer", { exact: true })).toBeVisible();
   // Its Send isn't offered meanwhile, in the sidebar or on its card
   await expect(page.getByRole("link", { name: "Send", exact: true })).toHaveCount(0);
-  await expect(call(page, "PQSend", restored.id, OTHER.address, LAX.toString(), "", "")).rejects.toThrow(
+  await expect(call(page, "PQSend", restored.id, OTHER.address, LAX.toString(), "", "", null)).rejects.toThrow(
     /cancel anything/,
   );
   await page.getByRole("button", { name: "Cancel anything pending" }).click();
@@ -762,6 +774,7 @@ test("restores a quantum-safe account with its phrase, from Find accounts and fr
     LAX.toString(),
     "",
     "",
+    null,
   );
   expect(sent.queued).toBe(false);
   expect(sent.hash).toMatch(/^0x[0-9a-fA-F]{64}$/);
@@ -809,7 +822,7 @@ test("removes a quantum-safe account from Settings, not while it's activating or
 
   // A payment held out of a block: the account can't be removed yet
   await call(page, "DevSetHold", true);
-  await call(page, "PQSend", acct.id, OTHER.address, LAX.toString(), "", "");
+  await call(page, "PQSend", acct.id, OTHER.address, LAX.toString(), "", "", null);
   await page.reload();
   await openSettings(page, "Accounts");
   await rowAction(page, "Vault", "Remove account");

@@ -12,7 +12,14 @@ async function seedContacts(page: Page, ...list: { name: string; address: string
   for (const c of list) await call(page, "ContactAdd", c);
   await page.reload();
   await goTo(page, "Contacts");
-  await expect(page.getByRole("heading", { name: "All contacts" })).toBeVisible();
+  await expect(page.getByLabel("Search by name, address or note")).toBeVisible();
+}
+
+/** Send with a recipient picked: the row naming them, and Change to pick another. */
+async function expectPicked(page: Page, name: string) {
+  const main = page.getByRole("main");
+  await expect(main.getByRole("button", { name: "Change" })).toBeVisible();
+  await expect(main.getByText(name, { exact: true }).last()).toBeVisible();
 }
 
 /** A contact's row, by its name: the button that opens it. */
@@ -25,8 +32,9 @@ test.describe("contacts", () => {
     // Nothing to export yet
     await expect(page.getByRole("button", { name: "Export" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Add contact" }).click();
-    const dialog = page.getByRole("dialog");
+    // The empty page's own, beside the toolbar's
+    await page.getByRole("button", { name: "Add contact" }).last().click();
+    const dialog = page.getByRole("dialog", { name: "Add contact" });
     await expect(dialog.getByRole("heading", { name: "Add contact" })).toBeVisible();
     const save = dialog.getByRole("button", { name: "Add contact" });
     await expect(save).toBeDisabled();
@@ -43,7 +51,7 @@ test.describe("contacts", () => {
     await save.click();
 
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "All contacts" })).toBeVisible();
+    await expect(page.getByLabel("Search by name, address or note")).toBeVisible();
     await expect(row(page, ALICE.name)).toBeVisible();
     await expect(page.getByText(`· ${ALICE.note}`)).toBeVisible();
     const saved = await call<{ name: string; address: string; note: string }[]>(page, "Contacts");
@@ -55,7 +63,7 @@ test.describe("contacts", () => {
   }) => {
     await seedContacts(page, ALICE);
     await page.getByRole("button", { name: "Add contact" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog", { name: "Add contact" });
     const save = dialog.getByRole("button", { name: "Add contact" });
 
     await dialog.getByLabel("Name").fill("Someone");
@@ -91,9 +99,12 @@ test.describe("contacts", () => {
     await expect(page.getByText("Not yet")).toBeVisible();
     await expect(page.getByText(ALICE.note, { exact: true })).toBeVisible();
 
+    // Opened in the inspector, over the list
+    await expect(page.getByRole("dialog", { name: ALICE.name })).toBeVisible();
+
     // Edit: the form opens with its values; a name and a note changed
     await page.getByRole("button", { name: "Edit contact" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog", { name: "Edit contact" });
     await expect(dialog.getByLabel("Name")).toHaveValue(ALICE.name);
     await expect(dialog.getByLabel("Address")).toHaveValue(ALICE.address);
     await dialog.getByLabel("Name").fill("Alice Landlord");
@@ -112,7 +123,7 @@ test.describe("contacts", () => {
 
     // Removed, after asking
     await page.getByRole("button", { name: "Remove", exact: true }).click();
-    const confirm = page.getByRole("dialog");
+    const confirm = page.getByRole("dialog", { name: "Remove contact" });
     await expect(confirm.getByText("Remove Alice Landlord from your contacts?")).toBeVisible();
     await confirm.getByRole("button", { name: "Cancel" }).click();
     await expect(row(page, "Alice Landlord")).toBeVisible();
@@ -157,10 +168,10 @@ test.describe("contacts", () => {
     await expect(main.getByRole("button", { name: "Copied" })).toBeVisible();
     await expectClipboard(app, ALICE.address);
 
-    // Send in the row opens Send to them, said by name
-    await page.getByRole("button", { name: "Send", exact: true }).last().click();
+    // Send in the inspector opens Send to them, picked by name
+    await page.getByRole("dialog", { name: ALICE.name }).getByRole("button", { name: "Send", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/send\\?to=${ALICE.address}`));
-    await expect(page.getByText(`Sending to ${ALICE.name}`)).toBeVisible();
+    await expectPicked(page, ALICE.name);
   });
 
   test("a favourite's tile sends to it", async ({ page }) => {
@@ -170,7 +181,7 @@ test.describe("contacts", () => {
     await goTo(page, "Contacts");
     await page.getByRole("button", { name: `Send to ${ALICE.name}` }).click();
     await expect(page).toHaveURL(new RegExp(`/send\\?to=${ALICE.address}`));
-    await expect(page.getByText(`Sending to ${ALICE.name}`)).toBeVisible();
+    await expectPicked(page, ALICE.name);
   });
 
   test("exporting as JSON and as CSV writes the file picked", async ({ app, page, home }) => {

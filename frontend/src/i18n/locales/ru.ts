@@ -812,7 +812,6 @@ const ru: LocaleDict = {
   "wallet.row.from": "от",
   "wallet.pending": "Ожидает",
   "wallet.inPool": "Ожидает включения в блок",
-  "wallet.unconfirmed": "Не подтверждена",
   "message.text": "Сообщение",
   "message.step.write": "Сообщение",
   "message.step.signed": "Подписано",

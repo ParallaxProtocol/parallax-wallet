@@ -1,5 +1,14 @@
 import { test, expect, call, goTo, FUNDED, OTHER } from "../fixtures";
-import { LAX, balance, fillSend, gweiText, openSend, sendViaUi, suggestedPrice } from "./helpers/wallet";
+import {
+  LAX,
+  balance,
+  fillSend,
+  gweiText,
+  openSend,
+  pickedRecipient,
+  sendViaUi,
+  suggestedPrice,
+} from "./helpers/wallet";
 
 test("sends LAX to another address, through review to the confirmation", async ({ page }) => {
   await openSend(page);
@@ -46,7 +55,8 @@ test("refuses a recipient that isn't an address, and says so of the account itse
 
   // Its own address goes through, with the review saying only the fee is spent
   await fillSend(page, FUNDED.address, "1");
-  await expect(page.getByText("This is your own account “Main”.")).toBeVisible();
+  // Picked, the account is named on its row
+  await expect(pickedRecipient(page)).toContainText("Main");
   await review.click();
   await expect(page.getByText("Sending to this same account")).toBeVisible();
   await expect(page.getByText("This sends to the same account: only the fee is spent.")).toBeVisible();
@@ -82,7 +92,9 @@ test("Max fills in all the balance can send after the fee", async ({ page }) => 
   await expect(page.getByLabel("Amount")).toHaveValue(/^999999\.99/);
 
   await page.getByRole("button", { name: "Review" }).click();
-  await expect(page.locator("dl")).toContainText("Total1000000 LAX");
+  // The review's, once the form's summary (a list with a total too) has given way to it
+  await expect(page.getByText("Review and sign")).toBeVisible();
+  await expect(page.locator("dl")).toContainText("Total1,000,000 LAX");
   await page.getByRole("button", { name: "Sign and send" }).click();
   await expect(page.getByRole("heading", { name: "Sent" })).toBeVisible();
 
@@ -127,10 +139,12 @@ test("picks a contact by name, and the review names them", async ({ page }) => {
   await recipient.click();
   await recipient.fill("ali");
   await page.getByRole("option", { name: /Alice/ }).click();
-  await expect(page.getByText("Sending to Alice")).toBeVisible();
+  await expect(pickedRecipient(page)).toContainText("Alice");
 
   await page.getByLabel("Amount").fill("3");
   await page.getByRole("button", { name: "Review" }).click();
+  // The review, once the form (which names them too) has given way to it
+  await expect(page.getByText("Review and sign")).toBeVisible();
   await expect(page.getByText("Alice", { exact: true })).toBeVisible();
   await expect(page.getByText("Contact", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sign and send" }).click();
@@ -154,7 +168,7 @@ test("offers the wallet's other accounts, and the review says it's one", async (
   await recipient.click();
   await page.getByRole("radio", { name: "My accounts" }).click();
   await page.getByRole("option", { name: /Savings/ }).click();
-  await expect(page.getByText("This is your own account “Savings”.")).toBeVisible();
+  await expect(pickedRecipient(page)).toContainText("Savings");
 
   await page.getByLabel("Amount").fill("2");
   await page.getByRole("button", { name: "Review" }).click();
@@ -180,15 +194,18 @@ test("a waiting send can be sped up, then canceled, and the cancel is what's min
   await sendViaUi(page, OTHER.address, "7");
 
   await goTo(page, "History");
-  await expect(page.getByText("Waiting for a block")).toBeVisible();
-  await expect(page.getByText("Unconfirmed")).toBeVisible();
+  // The waiting row says so; its Speed up and Cancel show as it's pointed at
+  const waiting = page.getByRole("button", { name: /Waiting for a block/ });
+  await expect(waiting).toBeVisible();
 
+  await waiting.hover();
   await page.getByRole("button", { name: "Speed up" }).click();
   const speedUp = page.getByRole("dialog", { name: "Speed up this transaction" });
   await expect(speedUp).toContainText("Nonce 0");
   await speedUp.getByRole("button", { name: "Speed up" }).click();
   await expect(speedUp).toBeHidden();
 
+  await page.getByRole("button", { name: /Waiting for a block/ }).hover();
   await page.getByRole("button", { name: "Cancel" }).click();
   const cancel = page.getByRole("dialog", { name: "Cancel this transaction" });
   await cancel.getByRole("button", { name: "Cancel transaction" }).click();

@@ -749,7 +749,6 @@ const zhTW: LocaleDict = {
   "wallet.row.from": "來自",
   "wallet.pending": "待處理",
   "wallet.inPool": "等待打包進區塊",
-  "wallet.unconfirmed": "未確認",
   "message.text": "訊息",
   "message.step.write": "訊息",
   "message.step.signed": "已簽署",

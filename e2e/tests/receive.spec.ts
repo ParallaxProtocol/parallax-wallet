@@ -25,8 +25,8 @@ test("follows the account selected in the sidebar", async ({ page }) => {
   const card = page.getByLabel("Your address");
   await expect(card).toContainText(FUNDED.address);
 
-  // The account card at the sidebar's top switches the account
-  await page.getByRole("button", { name: "Main", exact: true }).click();
+  // The account card at the sidebar's top switches the account (the page's own chips are named alike: it's the first)
+  await page.getByRole("button", { name: "Main", exact: true }).first().click();
   await page
     .getByRole("listbox", { name: "Accounts" })
     .getByRole("option", { name: /^Savings/ })
@@ -34,4 +34,10 @@ test("follows the account selected in the sidebar", async ({ page }) => {
   await expect(card).toContainText(OTHER.address);
   await expect(card).toContainText("Savings");
   await expect(card).not.toContainText(FUNDED.address);
+
+  // And so do the page's chips, one for each account that can receive
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "Main", exact: true }).click();
+  await expect(main.getByRole("button", { name: "Main", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card).toContainText(FUNDED.address);
 });
