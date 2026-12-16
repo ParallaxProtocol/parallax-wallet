@@ -246,7 +246,8 @@ test("pays from a quantum-safe account, queues while one waits, and cancels", as
   await fillSend(page, OTHER.address, "1");
   await page.getByRole("button", { name: "Review" }).click();
   await expect(page.getByText("Network fee", { exact: true })).toBeVisible();
-  await expect(page.getByText("Total", { exact: true })).toBeVisible();
+  // What it costs is the most it can: the intent reserves its gas bound
+  await expect(page.getByText("Total, at most", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Technical details" }).click();
   await expect(page.getByText(/ gas at /)).toBeVisible();
   // A payment as any other: nothing to say of where it goes, nor of when it's final

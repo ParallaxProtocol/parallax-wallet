@@ -20,6 +20,21 @@ export async function balance(page: Page, address: string): Promise<bigint> {
   return BigInt(wei ?? "0");
 }
 
+/**
+ * The gas price in wei a standard account's send goes out at with the fee
+ * left at Suggested: the node's suggestion, which on the development chain
+ * is at least its 1 gwei minimum and follows what earlier blocks paid.
+ */
+export async function suggestedPrice(page: Page): Promise<bigint> {
+  return BigInt(await call<string>(page, "WalletSuggestedPrice", false));
+}
+
+/** A price in wei as the review writes it, for one of a gwei or more (formatGwei). */
+export function gweiText(wei: bigint): string {
+  const gwei = Number(wei) / 1e9;
+  return `${Number(gwei.toFixed(gwei >= 100 ? 0 : 2))} gwei`;
+}
+
 /** Sends from one of the wallet's accounts through the backend, for a test's setup: the transaction's hash. */
 export async function sendRaw(page: Page, from: string, to: string, lax: bigint): Promise<string> {
   await nodeRunning(page);

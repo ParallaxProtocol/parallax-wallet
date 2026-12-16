@@ -1,5 +1,5 @@
 import { test, expect, call, goTo, FUNDED, OTHER } from "../fixtures";
-import { LAX, balance, fillSend, openSend, sendViaUi } from "./helpers/wallet";
+import { LAX, balance, fillSend, gweiText, openSend, sendViaUi, suggestedPrice } from "./helpers/wallet";
 
 test("sends LAX to another address, through review to the confirmation", async ({ page }) => {
   await openSend(page);
@@ -11,7 +11,7 @@ test("sends LAX to another address, through review to the confirmation", async (
   await expect(page.getByText("Check every character against the address you were given.")).toBeVisible();
   // Gas is a technical detail, behind its disclosure
   await page.getByRole("button", { name: "Technical details" }).click();
-  await expect(page.locator("dl").last()).toContainText("21,000 gas at 1 gwei");
+  await expect(page.locator("dl").last()).toContainText(`21,000 gas at ${gweiText(await suggestedPrice(page))}`);
   await expect(page.locator("dl").first()).toContainText("Main");
 
   await page.getByRole("button", { name: "Sign and send" }).click();
@@ -101,18 +101,20 @@ test("a custom fee is what the review signs, and a dear one is warned of", async
 
   // Custom with no price can't be reviewed
   await expect(page.getByRole("button", { name: "Review" })).toBeDisabled();
-  await page.getByLabel("Gas price").fill("5");
+  // Dear is over three times the suggestion: a whole number of gwei past it
+  const gwei = BigInt(Math.floor((Number(await suggestedPrice(page)) * 3) / 1e9) + 1);
+  await page.getByLabel("Gas price").fill(String(gwei));
   await page.getByRole("button", { name: "Review" }).click();
 
   await page.getByRole("button", { name: "Technical details" }).click();
-  await expect(page.locator("dl").last()).toContainText("21,000 gas at 5 gwei");
+  await expect(page.locator("dl").last()).toContainText(`21,000 gas at ${gwei} gwei`);
   await expect(page.getByText("High fee")).toBeVisible();
   await page.getByRole("button", { name: "Sign and send" }).click();
   await expect(page.getByRole("heading", { name: "Sent" })).toBeVisible();
 
-  // The fee paid is the price chosen: 21,000 gas at 5 gwei
+  // The fee paid is the price chosen: 21,000 gas at it
   await expect.poll(() => balance(page, OTHER.address)).toBe(LAX);
-  expect(await balance(page, FUNDED.address)).toBe(1_000_000n * LAX - LAX - 21_000n * 5n * 10n ** 9n);
+  expect(await balance(page, FUNDED.address)).toBe(1_000_000n * LAX - LAX - 21_000n * gwei * 10n ** 9n);
 });
 
 test("picks a contact by name, and the review names them", async ({ page }) => {
