@@ -111,12 +111,16 @@ export function AccountSelect({
         aria-haspopup={several ? "listbox" : undefined}
         aria-expanded={several ? open : undefined}
         aria-controls={several && open ? listId : undefined}
-        // A field's well, as tall as the Send page's To field (h-11); lit as a focused field while open
-        className={`input flex items-center text-left ${
-          compact ? "h-9 w-[22rem] max-w-full gap-2.5 rounded-full pr-3 pl-1.5" : "h-11 gap-3"
-        } ${several ? "" : "cursor-default"} ${
-          open ? "border-brand-mark shadow-[var(--glass-shine),0_0_0_3px_var(--ring)]" : ""
-        }`}
+        // A field's well, as tall as the Send page's To field (h-11), lit as a focused field while open;
+        // compact, a filled capsule without an outline, as a picker in a settings row: a stronger fill
+        // under the pointer or open, the focus ring from the keyboard
+        className={`flex items-center text-left ${
+          compact
+            ? `h-9 w-[22rem] max-w-full gap-2.5 rounded-full pr-3 pl-1.5 text-foreground transition-colors focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:outline-none ${
+                open ? "bg-selected" : `bg-muted ${several ? "hover:bg-selected" : ""}`
+              }`
+            : `input h-11 gap-3 ${open ? "border-brand-mark shadow-[var(--glass-shine),0_0_0_3px_var(--ring)]" : ""}`
+        } ${several ? "" : "cursor-default"}`}
       >
         <Row
           account={account}
