@@ -823,6 +823,8 @@ const es: LocaleDict = {
   "message.placeholder": "El texto a firmar, por ejemplo: Controlo esta dirección. 2026-10-14",
   "message.bytes": "{n} / {max} bytes",
   "message.signingAs": "Firmando como",
+  "message.account": "Cuenta",
+  "message.copyAll": "Copiar los tres",
   "message.cautionTitle": "Antes de firmar",
   "message.signFailed": "No se pudo firmar",
   "message.verifyFailed": "No se pudo verificar",

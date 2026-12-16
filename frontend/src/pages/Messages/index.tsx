@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
+  Copy,
   FileCheck,
   Info,
   Loader2,
@@ -28,7 +30,9 @@ import { GlowCard } from "../../components/ui/GlowCard";
 import { Panel, Property, Rows } from "../../components/ui/Panel";
 import { CopyButton, Notice } from "../../components/ui/bits";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
-import { CardRow, CardRows } from "../../components/ui/CardRow";
+import { Banners, CardRow, CardRows } from "../../components/ui/CardRow";
+import { StatusTile } from "../../components/ui/StatusTile";
+import { Tooltip } from "../../components/ui/Tooltip";
 import { ScanCard } from "../../components/offline/QRScanner";
 import { DocCard } from "../../components/offline/parts";
 import { Address, DrawnCheck, Field } from "../Wallet/common";
@@ -152,11 +156,19 @@ export function SignMessagePage() {
                 desc={t("message.requestDesc")}
               />
               <div className="flex justify-center gap-3">
-                <button type="button" className="btn btn-secondary btn-lg min-w-36" onClick={() => setRequest(null)}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-lg min-w-36 rounded-full"
+                  onClick={() => setRequest(null)}
+                >
                   <ArrowLeft className="size-4" />
                   {t("common.back")}
                 </button>
-                <button type="button" className="btn btn-primary btn-lg min-w-64" onClick={() => setScanning(true)}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-lg min-w-64 rounded-full"
+                  onClick={() => setScanning(true)}
+                >
                   <ScanLine className="size-4" />
                   {t("message.scanSigned")}
                 </button>
@@ -175,49 +187,56 @@ export function SignMessagePage() {
                   });
               }}
             >
-              {/* The message, as the page's subject */}
-              <GlowCard {...stagger}>
+              {/* The message, as the page's subject, typed straight onto its card */}
+              <GlowCard {...stagger} wash>
                 <MessageInput value={message} onChange={setMessage} autoFocus />
-                {/* What signing means, the device it's signed on, and what went wrong signing it */}
-                <CardRows className="mt-5">
-                  <CardRow tone="info" icon={Info} title={t("message.cautionTitle")} desc={t("message.caution")} />
-                  {quantumSafe && (
-                    <CardRow
-                      tone="info"
-                      icon={MessageSquareOff}
-                      title={t("pq.create.fact3")}
-                      desc={t("pq.create.fact3Desc")}
-                    />
-                  )}
-                  {account.hardware && !busy && <HardwareReady kind={account.hardware} active flat />}
-                  {account.hardware && busy && (
-                    <CardRow
-                      tone="info"
-                      icon={Usb}
-                      title={t("hardware.confirm.title", { device: DEVICE_NAME[account.hardware] })}
-                      desc={t("hardware.confirm.message", { device: DEVICE_NAME[account.hardware] })}
-                    />
-                  )}
-                  {error && (
-                    <CardRow
-                      tone="critical"
-                      icon={OctagonAlert}
-                      title={watch ? t("wallet.review.requestFailed") : t("message.signFailed")}
-                      desc={error}
-                    />
-                  )}
-                </CardRows>
               </GlowCard>
 
-              {/* Who signs it */}
-              <Panel className="p-4">
-                <Field label={t("message.signingAs")} hint={watch ? t("message.watchHint") : undefined}>
-                  {(id) => <AccountSelect id={id} noBalance />}
-                </Field>
-              </Panel>
+              {/* What signing means, the device it's signed on, and what went wrong signing it: a banner each */}
+              <Banners>
+                <CardRow tone="warn" icon={Info} title={t("message.cautionTitle")} desc={t("message.caution")} />
+                {quantumSafe && (
+                  <CardRow
+                    tone="info"
+                    icon={MessageSquareOff}
+                    title={t("pq.create.fact3")}
+                    desc={t("pq.create.fact3Desc")}
+                  />
+                )}
+                {account.hardware && !busy && <HardwareReady kind={account.hardware} active flat />}
+                {account.hardware && busy && (
+                  <CardRow
+                    tone="info"
+                    icon={Usb}
+                    title={t("hardware.confirm.title", { device: DEVICE_NAME[account.hardware] })}
+                    desc={t("hardware.confirm.message", { device: DEVICE_NAME[account.hardware] })}
+                  />
+                )}
+                {error && (
+                  <CardRow
+                    tone="critical"
+                    icon={OctagonAlert}
+                    title={watch ? t("wallet.review.requestFailed") : t("message.signFailed")}
+                    desc={error}
+                  />
+                )}
+              </Banners>
+
+              {/* Who signs it: the account, as Send's From, picked in its row */}
+              <section className="flex flex-col gap-2">
+                <h3 className="px-1 text-sm font-medium text-muted-foreground">{t("message.signingAs")}</h3>
+                <Rows as="dl">
+                  <Property label={t("message.account")}>
+                    <span className="-my-1.5 flex min-w-0 justify-end">
+                      <AccountSelect noBalance compact />
+                    </span>
+                  </Property>
+                </Rows>
+                {watch && <p className="px-1 text-sm text-muted-foreground">{t("message.watchHint")}</p>}
+              </section>
 
               <div className="flex justify-center">
-                <button type="submit" className="btn btn-primary btn-lg min-w-64" disabled={!ready}>
+                <button type="submit" className="btn btn-primary btn-lg min-w-64 rounded-full" disabled={!ready}>
                   {busy ? (
                     <Loader2 className="size-4 animate-spin" />
                   ) : watch ? (
@@ -292,41 +311,98 @@ function shareText(s: SignedMessage, t: (k: string) => string): string {
   return `${t("message.share.address")}: ${s.address}\n${t("message.share.message")}:\n${s.message}\n${t("message.share.signature")}: ${s.signature}`;
 }
 
-/** Signed is the finish, as a sent transaction's: the check, then what to share. */
+/**
+ * Signed is the finish: the message's card, lit as the form's, its tile
+ * popping in green and drawing its check, and what to share under it (the
+ * address, named where the wallet knows it, the message and the signature,
+ * each to copy, or all three together).
+ */
 function Signed({ signed, onAgain }: { signed: SignedMessage; onAgain: () => void }) {
   const t = useT();
+  const { info } = useWallet();
+  const accounts = info?.accounts ?? [];
+  const own = accounts.find((a) => sameAddress(a.address, signed.address));
   return (
-    <div className="flex flex-col items-center gap-6 pt-6 text-center">
-      <span className="scale-150">
-        <DrawnCheck />
-      </span>
-      <div className="flex flex-col items-center gap-2">
-        <h2 className="text-3xl font-semibold tracking-tight">{t("message.signed")}</h2>
-        <p className="max-w-md text-muted-foreground">{t("message.signedDesc")}</p>
-      </div>
+    <div className="flex flex-col gap-5">
+      <GlowCard wash>
+        <div className="flex flex-col items-center gap-3 py-3 text-center">
+          <StatusTile status="paid" arrive className="scale-125" />
+          <motion.div
+            className="flex flex-col items-center gap-1.5"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0, transition: { type: "spring", bounce: 0, visualDuration: 0.4, delay: 0.15 } }}
+          >
+            <h2 className="text-2xl font-semibold tracking-tight">{t("message.signed")}</h2>
+            <p className="max-w-md text-muted-foreground">{t("message.signedDesc")}</p>
+          </motion.div>
+        </div>
+      </GlowCard>
       <Rows as="dl" className="w-full text-left">
-        <Property label={t("message.share.address")} mono>
-          <span className="selectable truncate">{signed.address}</span>
+        <Property label={t("message.share.address")}>
+          <AddressAvatar address={signed.address} size={20} />
+          {own ? (
+            <Tooltip content={signed.address} mono>
+              <span className="truncate text-foreground">{accountLabel(own, accounts, t)}</span>
+            </Tooltip>
+          ) : (
+            <span className="selectable truncate font-mono text-sm">{shortHex(signed.address, 8, 6)}</span>
+          )}
           <CopyButton value={signed.address} className="-my-1 -mr-2" />
         </Property>
         <div className="flex flex-col gap-1.5 px-5 py-3">
           <dt>{t("message.share.message")}</dt>
-          <dd className="selectable rounded-xl bg-muted/60 p-3 break-words whitespace-pre-wrap text-muted-foreground">
-            {signed.message}
-          </dd>
+          <dd className="selectable break-words whitespace-pre-wrap text-foreground">{signed.message}</dd>
         </div>
-        <Property label={t("message.share.signature")} mono>
-          <span className="selectable truncate">{signed.signature}</span>
-          <CopyButton value={signed.signature} className="-my-1 -mr-2" />
-        </Property>
+        <div className="flex flex-col gap-1.5 px-5 py-3">
+          <dt className="flex items-center justify-between">
+            {t("message.share.signature")}
+            <CopyButton value={signed.signature} className="-my-1 -mr-2" />
+          </dt>
+          <dd className="selectable font-mono text-xs break-all text-muted-foreground">{signed.signature}</dd>
+        </div>
       </Rows>
       <div className="flex justify-center gap-3">
-        <CopyButton value={shareText(signed, t)} label className="btn-lg min-w-36" />
-        <button type="button" className="btn btn-primary btn-lg min-w-36" onClick={onAgain}>
+        <CopyAll text={shareText(signed, t)} />
+        <button type="button" className="btn btn-flat btn-lg min-w-36 rounded-full px-5" onClick={onAgain}>
           {t("message.another")}
         </button>
       </div>
     </div>
+  );
+}
+
+/** CopyAll copies what's shared, all three together: saying Copied for a moment. */
+function CopyAll({ text }: { text: string }) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="btn btn-primary btn-lg min-w-44 rounded-full px-5"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1500);
+        } catch {
+          /* clipboard denied: each part stays selectable */
+        }
+      }}
+    >
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={copied ? "done" : "copy"}
+          className="flex items-center gap-2"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ type: "spring", bounce: 0, visualDuration: 0.25 }}
+        >
+          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+          {copied ? t("common.copied") : t("message.copyAll")}
+        </motion.span>
+      </AnimatePresence>
+    </button>
   );
 }
 

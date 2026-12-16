@@ -760,6 +760,8 @@ const zhTW: LocaleDict = {
   "message.placeholder": "要簽署的文字，例如：我持有這個地址。2026-10-14",
   "message.bytes": "{n} / {max} 位元組",
   "message.signingAs": "簽署帳戶",
+  "message.account": "帳戶",
+  "message.copyAll": "全部複製",
   "message.cautionTitle": "簽署之前",
   "message.signFailed": "簽署失敗",
   "message.verifyFailed": "驗證失敗",

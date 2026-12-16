@@ -832,6 +832,8 @@ export const en = {
   "message.placeholder": "The text to sign, for example: I control this address. 2026-10-14",
   "message.bytes": "{n} / {max} bytes",
   "message.signingAs": "Signing as",
+  "message.account": "Account",
+  "message.copyAll": "Copy all three",
   "message.cautionTitle": "Before you sign",
   "message.signFailed": "Couldn't sign",
   "message.verifyFailed": "Couldn't verify",

@@ -824,6 +824,8 @@ const ptBR: LocaleDict = {
   "message.placeholder": "O texto a assinar, por exemplo: Eu controlo este endereço. 2026-10-14",
   "message.bytes": "{n} / {max} bytes",
   "message.signingAs": "Assinando como",
+  "message.account": "Conta",
+  "message.copyAll": "Copiar os três",
   "message.cautionTitle": "Antes de assinar",
   "message.signFailed": "Não foi possível assinar",
   "message.verifyFailed": "Não foi possível verificar",

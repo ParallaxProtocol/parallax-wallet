@@ -841,6 +841,8 @@ const de: LocaleDict = {
   "message.placeholder": "Der zu signierende Text, zum Beispiel: Ich kontrolliere diese Adresse. 2026-10-14",
   "message.bytes": "{n} / {max} Bytes",
   "message.signingAs": "Signieren als",
+  "message.account": "Konto",
+  "message.copyAll": "Alle drei kopieren",
   "message.cautionTitle": "Bevor Sie signieren",
   "message.signFailed": "Signieren fehlgeschlagen",
   "message.verifyFailed": "Prüfung fehlgeschlagen",

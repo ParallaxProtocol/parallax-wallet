@@ -77,16 +77,19 @@ const SPRING = { type: "spring", stiffness: 420, damping: 26 } as const;
  * watched fills in; when first shown it's drawn as it is, without the
  * flourish. `ring` (0–1) is drawn around it: an open request's time left,
  * a transaction's way to final; `dot` marks one not seen yet; `small` is
- * the mark on an avatar's corner.
+ * the mark on an avatar's corner; `arrive` plays the flourish as it first
+ * shows, for a step that is the moment it happened.
  */
 export function StatusTile({
   status,
   ring: fill,
   dot,
   small,
+  arrive = false,
   className = "",
 }: {
   status: Status;
+  arrive?: boolean;
   ring?: number;
   dot?: boolean;
   small?: boolean;
@@ -94,7 +97,8 @@ export function StatusTile({
 }) {
   const look = LOOK[status];
   // A state changed into while shown, not the one first drawn: only then the flourish
-  const prev = useRef(status);
+  // Arriving, it plays the flourish as it first shows too: a step that is the moment it happened (a message signed)
+  const prev = useRef<Status | null>(arrive ? null : status);
   const arrived = status !== prev.current;
   useEffect(() => {
     prev.current = status;
@@ -178,7 +182,7 @@ export function StatusTile({
         style={{
           boxShadow: `inset 0 1px 0 rgb(255 255 255 / 25%), 0 1px 2px rgb(0 0 0 / 25%), 0 4px 14px -4px color-mix(in oklab, ${look.color}, transparent 40%)`,
         }}
-        initial={false}
+        initial={arrive && LANDED.has(status) ? { scale: 0.6, backgroundColor: look.color } : false}
         animate={{
           backgroundColor: look.color,
           scale: ring ? 0.86 : arrived && LANDED.has(status) ? [0.6, 1.08, 1] : 1,

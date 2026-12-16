@@ -824,6 +824,8 @@ const ru: LocaleDict = {
   "message.placeholder": "Текст для подписи, например: Я контролирую этот адрес. 2026-10-14",
   "message.bytes": "{n} / {max} байт",
   "message.signingAs": "Подпись от имени",
+  "message.account": "Счёт",
+  "message.copyAll": "Копировать всё",
   "message.cautionTitle": "Перед подписью",
   "message.signFailed": "Не удалось подписать",
   "message.verifyFailed": "Не удалось проверить",

@@ -758,6 +758,8 @@ const zhSG: LocaleDict = {
   "message.placeholder": "要签名的文本，例如：我控制此地址。2026-10-14",
   "message.bytes": "{n} / {max} 字节",
   "message.signingAs": "签名账户",
+  "message.account": "账户",
+  "message.copyAll": "全部复制",
   "message.cautionTitle": "签名之前",
   "message.signFailed": "签名失败",
   "message.verifyFailed": "验证失败",
