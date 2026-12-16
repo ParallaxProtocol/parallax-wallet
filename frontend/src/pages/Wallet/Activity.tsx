@@ -1259,7 +1259,7 @@ function FilterCards({
             aria-selected={active}
             onClick={() => onChange(f)}
             whileTap={{ scale: 0.97 }}
-            className="flex items-center gap-2.5 rounded-2xl border bg-surface p-2.5 text-left shadow-[var(--shadow-panel)] transition-[border-color,box-shadow,background-color] duration-200 hover:bg-hover"
+            className="flex items-center gap-2.5 rounded-2xl border border-panel-edge bg-surface p-2.5 text-left shadow-[var(--shadow-panel)] transition-[border-color,box-shadow,background-color] duration-200 hover:bg-hover"
             style={
               active
                 ? {

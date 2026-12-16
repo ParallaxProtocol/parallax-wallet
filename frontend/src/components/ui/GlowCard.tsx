@@ -33,7 +33,7 @@ export function GlowCard({
         : "radial-gradient(closest-side, color-mix(in oklab, var(--app-brand-mark) 22%, transparent), color-mix(in oklab, #5b5bf0 8%, transparent) 55%, transparent)";
   return (
     <motion.section
-      className={`glass relative overflow-hidden p-6 ${tone === "dormant" ? "outline-1 -outline-offset-1 outline-border-strong outline-dashed" : ""} ${className}`}
+      className={`glass glow-card relative overflow-hidden p-6 ${tone === "dormant" ? "outline-1 -outline-offset-1 outline-border-strong outline-dashed" : ""} ${className}`}
       style={{ borderRadius: 24 }}
       {...rest}
     >

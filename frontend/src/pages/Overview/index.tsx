@@ -87,7 +87,7 @@ export default function Overview() {
           figure across the strip, the others making way, and unfolds its
           list below */}
       <motion.div variants={STAGGER.item}>
-        <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-panel)]">
+        <div className="overflow-hidden rounded-2xl border border-panel-edge bg-surface shadow-[var(--shadow-panel)]">
           <div className="flex">
             <AnimatePresence initial={false}>
               {(open === null || open === "peers") && (

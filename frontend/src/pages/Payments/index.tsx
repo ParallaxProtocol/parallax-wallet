@@ -895,7 +895,7 @@ function IncomingDetail({
         </motion.div>
       </motion.div>
 
-      <div className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border bg-surface/60">
+      <div className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-panel-edge bg-surface/60">
         {status === "paid" ? (
           <CardRow
             inPanel

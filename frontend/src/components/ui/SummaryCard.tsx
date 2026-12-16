@@ -50,7 +50,7 @@ export function SummaryCard({
       aria-selected={active}
       onClick={onClick}
       whileTap={{ scale: 0.98 }}
-      className="flex flex-col gap-2.5 rounded-2xl border bg-surface p-3.5 text-left shadow-[var(--shadow-panel)] transition-[border-color,box-shadow] duration-200 hover:bg-hover"
+      className="flex flex-col gap-2.5 rounded-2xl border border-panel-edge bg-surface p-3.5 text-left shadow-[var(--shadow-panel)] transition-[border-color,box-shadow] duration-200 hover:bg-hover"
       style={
         active
           ? {

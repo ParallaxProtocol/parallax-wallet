@@ -3,7 +3,7 @@ import type { CSSProperties, ElementType, ReactNode } from "react";
 export type Tone = "warn" | "critical" | null;
 
 const TONE: Record<"none" | "warn" | "critical", string> = {
-  none: "border-border",
+  none: "border-panel-edge",
   warn: "border-warn/50",
   critical: "border-critical/50",
 };
@@ -142,7 +142,7 @@ export function Property({ label, mono, children }: { label: string; mono?: bool
 export function StatStrip({ columns, children }: { columns?: string; children: ReactNode }) {
   return (
     <div
-      className="grid auto-cols-fr grid-flow-col divide-x divide-border rounded-2xl border border-border bg-surface shadow-[var(--shadow-panel)]"
+      className="grid auto-cols-fr grid-flow-col divide-x divide-border rounded-2xl border border-panel-edge bg-surface shadow-[var(--shadow-panel)]"
       style={columns ? { gridTemplateColumns: columns } : undefined}
     >
       {children}

@@ -30,8 +30,12 @@
   --faint: #67676e;
   --border: rgb(255 255 255 / 9%);
   --border-strong: rgb(255 255 255 / 14%);
-  /* Glass is lit from above: a faint top highlight and a soft drop */
-  --shadow-panel: 0 1px 0 rgb(255 255 255 / 6%) inset, 0 10px 30px -14px rgb(0 0 0 / 70%);
+  /* A panel's or a card's outline: none in the dark, as Apple's grouped
+     lists, the fill alone setting it off the black; the lines between its
+     rows stay (--border) */
+  --panel-edge: transparent;
+  /* Panels sit in the dark on their fill and a soft drop, without a lit top edge to outline them */
+  --shadow-panel: 0 10px 30px -14px rgb(0 0 0 / 70%);
   --shadow-control: 0 1px 0 rgb(255 255 255 / 8%) inset, 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-popover: 0 0 0 1px rgb(255 255 255 / 8%) inset, 0 16px 48px -8px rgb(0 0 0 / 80%);
   /* What floats over everything (tooltips, toasts): opaque, as glass over
@@ -70,6 +74,8 @@
   --glass-hover: rgb(255 255 255 / 9%);
   --glass-edge: rgb(255 255 255 / 12%);
   --glass-shine: inset 0 1px 0 rgb(255 255 255 / 8%);
+  /* A hero card's lit top edge (.glow-card): none in the dark, as its outline */
+  --glow-shine: 0 0 transparent;
   --glass-drop: 0 8px 24px -12px rgb(0 0 0 / 60%);
 
   /* Status grades, as mark colours (dots, bars, icons). Coloured text
@@ -107,6 +113,8 @@
   --faint: #a1a1a6;
   --border: rgb(0 0 0 / 8%);
   --border-strong: rgb(0 0 0 / 14%);
+  /* In the light a faint fill on light grey needs its outline */
+  --panel-edge: var(--border);
   --shadow-panel: 0 1px 0 rgb(255 255 255 / 90%) inset, 0 1px 2px rgb(0 0 0 / 4%), 0 10px 30px -16px rgb(0 0 0 / 16%);
   --shadow-control: 0 1px 1px rgb(0 0 0 / 6%);
   --shadow-popover: 0 0 0 1px rgb(0 0 0 / 7%), 0 16px 48px -8px rgb(0 0 0 / 24%);
@@ -134,6 +142,7 @@
   --glass-hover: rgb(255 255 255 / 85%);
   --glass-edge: rgb(0 0 0 / 9%);
   --glass-shine: inset 0 1px 0 rgb(255 255 255 / 90%);
+  --glow-shine: var(--glass-shine);
   --glass-drop: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px -12px rgb(0 0 0 / 18%);
   --good: #16a34a;
   --warn: #e39b12;
@@ -167,6 +176,12 @@ button.glass:hover,
 .glass:has(> .switcher-opener:hover) {
   background-color: var(--glass-hover);
 }
+/* A hero card (GlowCard) is glass laid on the page, not floating over it:
+   outlined and lit at its top edge only as panels are (--panel-edge) */
+.glow-card {
+  border-color: var(--panel-edge);
+  box-shadow: var(--glow-shine), var(--glass-drop);
+}
 /* What the glass covers up: a chosen option */
 .glass[aria-checked="true"] {
   border-color: var(--brand-mark);
@@ -191,6 +206,7 @@ button.glass:hover,
   --color-faint: var(--faint);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-panel-edge: var(--panel-edge);
   --color-glass-edge: var(--glass-edge);
   --color-brand: var(--brand);
   --color-brand-mark: var(--brand-mark);
