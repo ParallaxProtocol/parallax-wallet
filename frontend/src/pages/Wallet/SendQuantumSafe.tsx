@@ -13,7 +13,8 @@ import { formatFeeLax, formatGwei, formatInt, formatUnits } from "../../lib/form
 import { useT } from "../../i18n";
 import { Property, Rows } from "../../components/ui/Panel";
 import { TechnicalDetails } from "../../components/ui/TechnicalDetails";
-import { CardRow, CardRows } from "../../components/ui/CardRow";
+import { Banners, CardRow } from "../../components/ui/CardRow";
+import { StatusTile } from "../../components/ui/StatusTile";
 import { GlowCard } from "../../components/ui/GlowCard";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
 import { ReviewAmount, ReviewRecipient, SentHash, SentLayout, SentTo } from "./Send";
@@ -174,94 +175,97 @@ export function PQReviewStep({
 
   return (
     <div className="flex flex-col gap-5">
-      <GlowCard>
+      {/* What leaves the account and where it goes, under its tile: spinning while it's signed and sent */}
+      <GlowCard wash>
         <div className="flex flex-col items-center gap-5 py-2 text-center">
+          <StatusTile status={busy ? "pending" : "sent"} />
           <ReviewAmount valueWei={review.valueWei} />
           <ReviewRecipient address={review.to} />
         </div>
-        <CardRows className="mt-4">
-          {review.request && <PayRequestRows request={review.request} />}
-          {!quote.sufficient && (
-            <CardRow
-              tone="critical"
-              icon={OctagonAlert}
-              title={t("wallet.review.insufficientTitle")}
-              desc={t("wallet.err.insufficient")}
-            />
-          )}
-          {dear && (
-            <CardRow
-              tone="warn"
-              icon={TriangleAlert}
-              title={t("wallet.review.dearTitle")}
-              desc={t("wallet.review.dear", { price: formatGwei(quote.suggestedPriceWei) })}
-            />
-          )}
-          {quote.toContract && (
-            <CardRow
-              tone="warn"
-              icon={TriangleAlert}
-              title={t("wallet.review.toContractTitle")}
-              desc={t("wallet.review.toContract")}
-            />
-          )}
-          {quote.toSelf && (
-            <CardRow tone="info" icon={Info} title={t("wallet.review.toSelfTitle")} desc={t("wallet.review.toSelf")} />
-          )}
-          {/* The price chosen is more than the fee reserve holds: lowered on the form, it goes */}
-          {aboveReserve && !error && (
-            <CardRow
-              tone="critical"
-              icon={OctagonAlert}
-              title={t("pq.send.noRouteTitle")}
-              desc={t("pq.send.aboveReserve", { price: formatGwei(quote.reserveMaxPriceWei!) })}
-            />
-          )}
-          {/* Neither its fee reserve nor a relay service can send it: a transfer to the reserve on
+      </GlowCard>
+      {/* What to know before it goes: a banner each */}
+      <Banners>
+        {review.request && <PayRequestRows request={review.request} />}
+        {!quote.sufficient && (
+          <CardRow
+            tone="critical"
+            icon={OctagonAlert}
+            title={t("wallet.review.insufficientTitle")}
+            desc={t("wallet.err.insufficient")}
+          />
+        )}
+        {dear && (
+          <CardRow
+            tone="warn"
+            icon={TriangleAlert}
+            title={t("wallet.review.dearTitle")}
+            desc={t("wallet.review.dear", { price: formatGwei(quote.suggestedPriceWei) })}
+          />
+        )}
+        {quote.toContract && (
+          <CardRow
+            tone="warn"
+            icon={TriangleAlert}
+            title={t("wallet.review.toContractTitle")}
+            desc={t("wallet.review.toContract")}
+          />
+        )}
+        {quote.toSelf && (
+          <CardRow tone="info" icon={Info} title={t("wallet.review.toSelfTitle")} desc={t("wallet.review.toSelf")} />
+        )}
+        {/* The price chosen is more than the fee reserve holds: lowered on the form, it goes */}
+        {aboveReserve && !error && (
+          <CardRow
+            tone="critical"
+            icon={OctagonAlert}
+            title={t("pq.send.noRouteTitle")}
+            desc={t("pq.send.aboveReserve", { price: formatGwei(quote.reserveMaxPriceWei!) })}
+          />
+        )}
+        {/* Neither its fee reserve nor a relay service can send it: a transfer to the reserve on
               its way to wait for; else the way to add a relay service, and to fund the reserve
               unless it's set aside (trusted again on the account's Overview) or a transfer to it
               was cancelled (funded again once the cancel is final) */}
-          {quote.noRoute && !aboveReserve && !error && coming && (
-            <CardRow tone="info" icon={Clock} title={t("pq.fund.comingTitle")} desc={t("pq.fund.comingDesc")} />
-          )}
-          {quote.noRoute && !aboveReserve && !error && !coming && (
-            <CardRow
-              tone="critical"
-              icon={OctagonAlert}
-              title={t("pq.send.noRouteTitle")}
-              desc={noRouteDesc}
-              action={<RouteActions relays onFund={drained || cancelling ? undefined : () => setFunding(true)} />}
-            />
-          )}
-          {/* A payment relay services refused may still be made: not signed or queued until that's known */}
-          {refused && !error && <CardRow tone="info" icon={Clock} desc={t("pq.send.refusedMayRun")} />}
-          {quote.blocked && !refused && <CardRow tone="info" icon={Clock} desc={t("pq.send.blocked", { time })} />}
-          {quote.queued && !quote.blocked && !refused && (
-            <CardRow tone="info" icon={ListPlus} desc={t("pq.send.willQueue")} />
-          )}
-          {/* Refused for want of a fee reserve that can pay it, said as the account stands: set
+        {quote.noRoute && !aboveReserve && !error && coming && (
+          <CardRow tone="info" icon={Clock} title={t("pq.fund.comingTitle")} desc={t("pq.fund.comingDesc")} />
+        )}
+        {quote.noRoute && !aboveReserve && !error && !coming && (
+          <CardRow
+            tone="critical"
+            icon={OctagonAlert}
+            title={t("pq.send.noRouteTitle")}
+            desc={noRouteDesc}
+            action={<RouteActions relays onFund={drained || cancelling ? undefined : () => setFunding(true)} />}
+          />
+        )}
+        {/* A payment relay services refused may still be made: not signed or queued until that's known */}
+        {refused && !error && <CardRow tone="info" icon={Clock} desc={t("pq.send.refusedMayRun")} />}
+        {quote.blocked && !refused && <CardRow tone="info" icon={Clock} desc={t("pq.send.blocked", { time })} />}
+        {quote.queued && !quote.blocked && !refused && (
+          <CardRow tone="info" icon={ListPlus} desc={t("pq.send.willQueue")} />
+        )}
+        {/* Refused for want of a fee reserve that can pay it, said as the account stands: set
               aside, or a transfer to it on its way (since it was priced), with nothing but to wait */}
-          {error && needsReserve && coming && !drained && (
-            <CardRow tone="info" icon={Clock} title={t("pq.fund.comingTitle")} desc={t("pq.fund.comingDesc")} />
-          )}
-          {error && !(needsReserve && coming && !drained) && (
-            <CardRow
-              tone="critical"
-              icon={OctagonAlert}
-              title={t("wallet.review.sendFailed")}
-              desc={needsReserve && (drained || cancelling) ? noRouteDesc : error}
-              action={
-                (needsRelay || needsReserve) && (
-                  <RouteActions
-                    relays={needsRelay}
-                    onFund={needsReserve && !drained && !coming && !cancelling ? () => setFunding(true) : undefined}
-                  />
-                )
-              }
-            />
-          )}
-        </CardRows>
-      </GlowCard>
+        {error && needsReserve && coming && !drained && (
+          <CardRow tone="info" icon={Clock} title={t("pq.fund.comingTitle")} desc={t("pq.fund.comingDesc")} />
+        )}
+        {error && !(needsReserve && coming && !drained) && (
+          <CardRow
+            tone="critical"
+            icon={OctagonAlert}
+            title={t("wallet.review.sendFailed")}
+            desc={needsReserve && (drained || cancelling) ? noRouteDesc : error}
+            action={
+              (needsRelay || needsReserve) && (
+                <RouteActions
+                  relays={needsRelay}
+                  onFund={needsReserve && !drained && !coming && !cancelling ? () => setFunding(true) : undefined}
+                />
+              )
+            }
+          />
+        )}
+      </Banners>
       <FundReserveModal
         id={review.from.id}
         open={funding}
@@ -322,11 +326,21 @@ export function PQReviewStep({
           send();
         }}
       >
-        <button type="button" className="btn btn-secondary btn-lg min-w-36" onClick={onBack} disabled={busy}>
+        <button
+          type="button"
+          className="btn btn-secondary btn-lg min-w-36 rounded-full"
+          onClick={onBack}
+          disabled={busy}
+        >
           <ArrowLeft className="size-4" />
           {t("common.back")}
         </button>
-        <button type="submit" className="btn btn-primary btn-lg min-w-56" disabled={busy || !canGo} autoFocus>
+        <button
+          type="submit"
+          className="btn btn-primary btn-lg min-w-56 rounded-full"
+          disabled={busy || !canGo}
+          autoFocus
+        >
           {busy ? (
             <Loader2 className="size-4 animate-spin" />
           ) : queues ? (

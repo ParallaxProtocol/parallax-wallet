@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookUser,
+  Plus,
   Check,
   Info,
   Loader2,
@@ -68,7 +69,8 @@ import { TechnicalDetails } from "../../components/ui/TechnicalDetails";
 import { CopyButton, Notice } from "../../components/ui/bits";
 import { Segmented } from "../../components/ui/Segmented";
 import { Pill } from "../../components/ui/Pill";
-import { CardRow, CardRows } from "../../components/ui/CardRow";
+import { Banners, CardRow } from "../../components/ui/CardRow";
+import { StatusTile } from "../../components/ui/StatusTile";
 import { Address, BigAmount, DrawnCheck, Field, NodeOffRow, useSummary } from "./common";
 import { GlowCard } from "../../components/ui/GlowCard";
 import { Steps } from "./flow";
@@ -241,7 +243,20 @@ export default function SendPage() {
   return (
     <div className={`flex flex-col gap-6 p-5 ${PAGE_WIDE}`}>
       <ToolbarAccessory>
-        <Steps steps={steps} current={current} />
+        {/* On the form, the way to pay a request by its code; past it, where the send is */}
+        {step === "form" ? (
+          <motion.button
+            type="button"
+            onClick={() => setScanningReq(true)}
+            whileTap={{ scale: 0.96 }}
+            className="no-drag glass flex h-9 items-center gap-1.5 rounded-full px-3.5 font-medium text-foreground/80 transition-colors hover:text-foreground"
+          >
+            <ScanLine className="size-4" />
+            {t("payreq.scan.cta")}
+          </motion.button>
+        ) : (
+          <Steps steps={steps} current={current} />
+        )}
       </ToolbarAccessory>
       <AnimatePresence mode="wait">
         <motion.div key={step} {...swap}>
@@ -281,7 +296,11 @@ export default function SendPage() {
                 desc={t("offline.send.requestDesc")}
               />
               <div className="flex justify-center">
-                <button type="button" className="btn btn-primary btn-lg min-w-64" onClick={() => setScanning(true)}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-lg min-w-64 rounded-full"
+                  onClick={() => setScanning(true)}
+                >
                   <ScanLine className="size-4" />
                   {t("offline.send.scanSigned")}
                 </button>
@@ -475,7 +494,7 @@ function SendButton({ notReady, ready, busy }: { notReady: NotReady | null; read
   if (notReady && notReady.kind !== "stopped") {
     return (
       <div className="flex justify-center">
-        <button type="button" className="btn btn-primary btn-lg min-w-64" disabled>
+        <button type="button" className="btn btn-primary btn-lg min-w-64 rounded-full" disabled>
           <Loader2 className="size-4 animate-spin" />
           {notReady.kind === "syncing" ? t("wallet.send.syncing") : t("wallet.send.findingPeers")}
           {notReady.kind === "syncing" && progress > 0 && (
@@ -487,7 +506,11 @@ function SendButton({ notReady, ready, busy }: { notReady: NotReady | null; read
   }
   return (
     <div className="flex justify-center">
-      <button type="submit" className="btn btn-primary btn-lg min-w-64" disabled={!!notReady || !ready || busy}>
+      <button
+        type="submit"
+        className="btn btn-primary btn-lg min-w-64 rounded-full"
+        disabled={!!notReady || !ready || busy}
+      >
         {busy && <Loader2 className="size-4 animate-spin" />}
         {t("wallet.send.review")}
         {!busy && <ArrowRight className="size-4" />}
@@ -533,6 +556,10 @@ function SendForm({
   const pqFrom = account.kind === "pq";
   // Its recent counterparties, and its balance, a quantum-safe account's too
   const { view } = useSummary(from);
+  // The balance Max shows: the last read while another account's is, so the capsule doesn't jump
+  const lastBalance = useRef("");
+  if (view?.balanceWei) lastBalance.current = view.balanceWei;
+  const shownBalance = view?.balanceWei || lastBalance.current;
   const [busy, setBusy] = useState<"max" | "quote" | null>(null);
   // The account shown now: an answer for one no longer selected is dropped,
   // so a review is never of another account than the one it says
@@ -563,6 +590,8 @@ function SendForm({
   const [held, setHeld] = useState<{ amount: string; committedWei: string } | null>(null);
   const { to, amount, feeMode, gwei } = state;
   const amountId = useId();
+  const toId = useId();
+  const feeId = useId();
 
   const payReq = payRequest.request;
   // A request to match is paid exactly: its recipient and amount are its own
@@ -579,7 +608,58 @@ function SendForm({
 
   const price = () => (feeMode === "custom" && priceWei !== null ? priceWei.toString() : "");
 
-  const max = async () => {
+  // What it comes to, priced again as it's typed (a moment after the last key): the fee, the
+  // total, and what the account holds after; a quantum-safe account's fee at its most
+  const [live, setLive] = useState<{ fee: string; total: string; left: string | null; upTo: boolean } | null>(null);
+  const priceKey = feeMode === "custom" && priceWei !== null ? priceWei.toString() : "";
+  // Repricing, the last figures stay, dimmed, rather than dropping to dashes and back
+  const [pricing, setPricing] = useState(false);
+  useEffect(() => {
+    if (!toOk || valueWei === null || valueWei <= 0n || !feeOk || notReadyKind) {
+      setLive(null);
+      setPricing(false);
+      return;
+    }
+    setPricing(true);
+    let alive = true;
+    const value = valueWei;
+    const id = window.setTimeout(async () => {
+      try {
+        if (pqFrom) {
+          const q = await api.pqQuote(account.id, toTrim, value.toString(), priceKey);
+          const total = value + BigInt(q.feeWei) + BigInt(q.topUpWei || "0");
+          if (alive)
+            setLive({
+              fee: q.feeWei,
+              total: total.toString(),
+              left: q.sufficient ? (BigInt(q.balanceWei) - total).toString() : null,
+              upTo: true,
+            });
+        } else {
+          const q = await api.walletQuote(from, toTrim, value.toString(), priceKey);
+          if (alive)
+            setLive({
+              fee: q.feeWei,
+              total: q.totalWei,
+              left: q.sufficient ? (BigInt(q.balanceWei) - BigInt(q.totalWei)).toString() : null,
+              upTo: false,
+            });
+        }
+      } catch {
+        /* said on Review, where it's priced for good */
+        if (alive) setLive(null);
+      } finally {
+        if (alive) setPricing(false);
+      }
+    }, 350);
+    return () => {
+      alive = false;
+      window.clearTimeout(id);
+    };
+  }, [account.id, from, pqFrom, toOk, toTrim, valueWei, feeOk, priceKey, notReadyKind]);
+
+  // Max, or a part of it (½, ¼): what the account can send to this recipient at this fee
+  const max = async (part = 1) => {
     if (!toOk || !feeOk) return;
     const asked = account.id;
     setBusy("max");
@@ -588,9 +668,13 @@ function SendForm({
       const q = pqFrom ? await api.pqQuote(account.id, toTrim, "1", price()) : null;
       const most = q ? q.maxValueWei : (await api.walletQuote(from, toTrim, "0", price())).maxValueWei;
       if (current.current === asked) {
-        const shown = formatUnits(most, LAX_DECIMALS);
+        const shown = formatUnits((BigInt(most) / BigInt(part)).toString(), LAX_DECIMALS);
         set.setAmount(shown);
-        setHeld(q && BigInt(q.committedWei || "0") > 0n ? { amount: shown, committedWei: q.committedWei } : null);
+        setHeld(
+          q && part === 1 && BigInt(q.committedWei || "0") > 0n
+            ? { amount: shown, committedWei: q.committedWei }
+            : null,
+        );
       }
     } catch (e) {
       if (current.current === asked) setError(walletError(e, t));
@@ -638,7 +722,7 @@ function SendForm({
       }}
     >
       {/* The amount, large, as the page's subject */}
-      <GlowCard {...stagger}>
+      <GlowCard {...stagger} wash>
         <div className="flex flex-col items-center gap-3 py-4">
           <motion.label
             variants={STAGGER.item}
@@ -659,15 +743,32 @@ function SendForm({
                 {t("wallet.err.badAmount")}
               </span>
             ) : (
-              <button
-                type="button"
-                className="btn btn-flat btn-sm rounded-full px-4"
-                onClick={max}
-                disabled={!toOk || !!notReady || busy !== null}
-              >
-                {busy === "max" && <Loader2 className="size-3 animate-spin" />}
-                {t("wallet.send.max")}
-              </button>
+              // Max (the balance beside it, to see what it is) and its half and quarter, as capsules
+              <span className="flex gap-1.5">
+                <button
+                  type="button"
+                  className="btn btn-flat btn-sm rounded-full px-4 tabular-nums"
+                  onClick={() => max(1)}
+                  disabled={!toOk || !!notReady || busy !== null}
+                >
+                  {busy === "max" && <Loader2 className="size-3 animate-spin" />}
+                  {t("wallet.send.max")}
+                  {shownBalance && <span className="text-muted-foreground">· {formatLax(shownBalance, 2)}</span>}
+                </button>
+                {[2, 4].map((part) => (
+                  <Tooltip key={part} content={t(part === 2 ? "wallet.send.half" : "wallet.send.quarter")}>
+                    <button
+                      type="button"
+                      className="btn btn-flat btn-sm rounded-full px-3.5"
+                      aria-label={t(part === 2 ? "wallet.send.half" : "wallet.send.quarter")}
+                      onClick={() => max(part)}
+                      disabled={!toOk || !!notReady || busy !== null}
+                    >
+                      {part === 2 ? "½" : "¼"}
+                    </button>
+                  </Tooltip>
+                ))}
+              </span>
             )}
           </motion.div>
           {/* Max came out below the balance: what waiting payments hold back */}
@@ -677,84 +778,117 @@ function SendForm({
             </span>
           )}
         </div>
-        {/* Why it can't go yet, and what went wrong reviewing it */}
-        <CardRows className="mt-2">
-          {payReq && <PayRequestRows request={payReq} onClear={payRequest.onClear} />}
-          {payRequest.error && (
-            <CardRow tone="critical" icon={OctagonAlert} title={t("payreq.pay.readFailed")} desc={payRequest.error} />
-          )}
-          {notReady?.kind === "stopped" && <NodeOffRow desc={t("wallet.send.connectHint")} />}
-          {notReady?.kind === "syncing" && (
-            <CardRow
-              tone="info"
-              icon={RefreshCw}
-              title={t("wallet.send.syncingTitle")}
-              desc={t("wallet.err.syncing")}
-            />
-          )}
-          {notReady?.kind === "noPeers" && (
-            <CardRow tone="info" icon={Radar} title={t("wallet.send.noPeersTitle")} desc={t("wallet.err.noPeers")} />
-          )}
-          {error && <CardRow tone="critical" icon={OctagonAlert} title={t("wallet.send.quoteFailed")} desc={error} />}
-        </CardRows>
       </GlowCard>
 
-      {/* Where it comes from and goes to, and what the network takes */}
-      <Panel className="flex flex-col divide-y divide-border">
-        <div className="p-4">
-          <Field label={t("wallet.send.from")}>
-            {/* Only those that can send: a quantum-safe account once it's activated */}
-            {(id) => <AccountSelect id={id} balanceWei={view?.balanceWei || undefined} only={canSend} />}
-          </Field>
-        </div>
-        <div className="p-4">
-          <Field
-            label={t("wallet.send.to")}
-            error={toTrim && !toOk && !looksLikeName(toTrim) ? t("wallet.err.badRecipient") : null}
-            hint={locked ? t("payreq.pay.lockedTo") : <RecipientHint address={toOk ? toTrim : ""} />}
-            aside={
-              !locked && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={payRequest.onScan}>
-                  <ScanLine className="size-3.5" />
-                  {t("payreq.scan.cta")}
-                </button>
-              )
-            }
-          >
-            {(id) =>
-              locked ? (
-                <LockedRecipient id={id} address={toTrim} />
-              ) : (
-                <RecipientInput
-                  id={id}
-                  value={to}
-                  // A payment link pasted in is read as one, not taken for an address
-                  onChange={(v) => (looksLikePayURI(v) ? payRequest.onPaste(v.trim()) : set.setTo(v))}
-                  from={from}
-                  view={view}
-                />
-              )
-            }
-          </Field>
-        </div>
-        <div className="p-4">
-          <Field
-            label={t("wallet.send.fee")}
-            hint={feeMode === "suggested" ? t("wallet.send.feeSuggested") : t("wallet.send.feeCustom")}
-          >
-            {(id) => (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <FeeSwitch id={id} mode={feeMode} onMode={set.setFeeMode} gwei={gwei} onGwei={set.setGwei} />
-                {feeMode === "suggested" && suggestedWei && (
-                  <span className="text-sm text-muted-foreground tabular-nums">
-                    {t("wallet.send.feeRateValue", { price: formatGwei(suggestedWei) })}
-                  </span>
+      {/* The request it pays; why it can't go yet, and what went wrong reviewing it: a banner each */}
+      <Banners>
+        {payReq && <PayRequestRows request={payReq} onClear={payRequest.onClear} />}
+        {payRequest.error && (
+          <CardRow tone="critical" icon={OctagonAlert} title={t("payreq.pay.readFailed")} desc={payRequest.error} />
+        )}
+        {notReady?.kind === "stopped" && <NodeOffRow desc={t("wallet.send.connectHint")} />}
+        {notReady?.kind === "syncing" && (
+          <CardRow tone="info" icon={RefreshCw} title={t("wallet.send.syncingTitle")} desc={t("wallet.err.syncing")} />
+        )}
+        {notReady?.kind === "noPeers" && (
+          <CardRow tone="info" icon={Radar} title={t("wallet.send.noPeersTitle")} desc={t("wallet.err.noPeers")} />
+        )}
+        {error && <CardRow tone="critical" icon={OctagonAlert} title={t("wallet.send.quoteFailed")} desc={error} />}
+      </Banners>
+
+      {/* Who it goes to: those it last paid as people to pick, then the one picked, or the field for anyone else */}
+      <section className="flex flex-col gap-2">
+        <h3 className="px-1 text-sm font-medium text-muted-foreground">{t("wallet.send.to")}</h3>
+        {locked ? (
+          <Panel className="p-3">
+            <LockedRecipient id={toId} address={toTrim} />
+          </Panel>
+        ) : (
+          <>
+            <QuickRecipients
+              from={from}
+              view={view}
+              value={toOk ? toTrim : ""}
+              onPick={set.setTo}
+              onOther={() => set.setTo("")}
+            />
+            <Panel className="overflow-hidden">
+              <AnimatePresence mode="popLayout" initial={false}>
+                {toOk ? (
+                  <motion.div key="picked" {...SWAP}>
+                    <PickedRecipient address={toTrim} onChange={() => set.setTo("")} />
+                  </motion.div>
+                ) : (
+                  <motion.div key="field" {...SWAP} className="p-3">
+                    <RecipientInput
+                      id={toId}
+                      value={to}
+                      // A payment link pasted in is read as one, not taken for an address
+                      onChange={(v) => (looksLikePayURI(v) ? payRequest.onPaste(v.trim()) : set.setTo(v))}
+                      from={from}
+                      view={view}
+                    />
+                  </motion.div>
                 )}
-              </div>
+              </AnimatePresence>
+            </Panel>
+            {toTrim && !toOk && !looksLikeName(toTrim) ? (
+              <p className="px-1 text-sm text-critical-ink" role="alert">
+                {t("wallet.err.badRecipient")}
+              </p>
+            ) : (
+              !toOk && <p className="px-1 text-sm text-muted-foreground">{t("wallet.send.toHint")}</p>
             )}
-          </Field>
-        </div>
-      </Panel>
+          </>
+        )}
+      </section>
+
+      {/* What the network takes */}
+      <section className="flex flex-col gap-2">
+        <h3 className="px-1 text-sm font-medium text-muted-foreground">{t("wallet.send.fee")}</h3>
+        <Panel className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3">
+          <FeeSwitch id={feeId} mode={feeMode} onMode={set.setFeeMode} gwei={gwei} onGwei={set.setGwei} />
+          {feeMode === "suggested" && suggestedWei && (
+            <span className="pr-1 text-sm text-muted-foreground tabular-nums">
+              {t("wallet.send.feeRateValue", { price: formatGwei(suggestedWei) })}
+            </span>
+          )}
+        </Panel>
+        <p className="px-1 text-sm text-muted-foreground">
+          {feeMode === "suggested" ? t("wallet.send.feeSuggested") : t("wallet.send.feeCustom")}
+        </p>
+      </section>
+
+      {/* Where it comes from, and what it comes to, as it's typed */}
+      <Rows as="dl">
+        <Property label={t("wallet.send.from")}>
+          {/* Only those that can send: a quantum-safe account once it's activated */}
+          <span className="-my-1.5 flex min-w-0 justify-end">
+            <AccountSelect balanceWei={view?.balanceWei || undefined} only={canSend} compact />
+          </span>
+        </Property>
+        <Property label={t("wallet.review.fee")}>
+          <Repricing on={pricing && !!live}>
+            {live ? `${live.upTo ? `${t("wallet.send.upTo")} ` : ""}${formatLax(live.fee, 8)} LAX` : "—"}
+          </Repricing>
+        </Property>
+        <Property label={t("wallet.review.total")}>
+          <Repricing on={pricing && !!live}>
+            <span className="font-semibold text-foreground">{live ? `${formatLax(live.total, 8)} LAX` : "—"}</span>
+          </Repricing>
+        </Property>
+        <Property label={t("wallet.review.left")}>
+          <Repricing on={pricing && !!live}>
+            {!live ? (
+              "—"
+            ) : live.left === null ? (
+              <span className="text-critical-ink">{t("wallet.review.insufficientTitle")}</span>
+            ) : (
+              `${formatLax(live.left, 8)} LAX`
+            )}
+          </Repricing>
+        </Property>
+      </Rows>
 
       <SendButton notReady={notReady} ready={ready} busy={busy !== null} />
     </form>
@@ -916,62 +1050,64 @@ function Review({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* What leaves the account, large, and exactly where it goes */}
-      <GlowCard>
+      {/* What leaves the account, large, and exactly where it goes, under its tile: spinning while it's signed and sent */}
+      <GlowCard wash>
         <div className="flex flex-col items-center gap-5 py-2 text-center">
+          <StatusTile status={busy ? "pending" : "sent"} />
           <ReviewAmount valueWei={quote.valueWei} />
           <ReviewRecipient address={quote.to} />
         </div>
-        {/* What to know before it goes, and what went wrong sending it */}
-        <CardRows className="mt-4">
-          {payRequest && <PayRequestRows request={payRequest} />}
-          {!quote.sufficient && (
-            <CardRow
-              tone="critical"
-              icon={OctagonAlert}
-              title={t("wallet.review.insufficientTitle")}
-              desc={t("wallet.err.insufficient")}
-            />
-          )}
-          {dear && (
-            <CardRow
-              tone="warn"
-              icon={TriangleAlert}
-              title={t("wallet.review.dearTitle")}
-              desc={t("wallet.review.dear", { price: formatGwei(quote.suggestedPriceWei) })}
-            />
-          )}
-          {quote.toContract && (
-            <CardRow
-              tone="warn"
-              icon={TriangleAlert}
-              title={t("wallet.review.toContractTitle")}
-              desc={t("wallet.review.toContract")}
-            />
-          )}
-          {quote.toSelf && (
-            <CardRow tone="info" icon={Info} title={t("wallet.review.toSelfTitle")} desc={t("wallet.review.toSelf")} />
-          )}
-          {/* The device it signs on: how it stands until it's ready, then what to check on it */}
-          {hardware && !busy && <HardwareReady kind={hardware} active flat />}
-          {hardware && busy && (
-            <CardRow
-              tone="info"
-              icon={Usb}
-              title={t("hardware.confirm.title", { device: DEVICE_NAME[hardware] })}
-              desc={t("hardware.confirm.tx", { device: DEVICE_NAME[hardware] })}
-            />
-          )}
-          {error && (
-            <CardRow
-              tone="critical"
-              icon={OctagonAlert}
-              title={watchOnly ? t("wallet.review.requestFailed") : t("wallet.review.sendFailed")}
-              desc={error}
-            />
-          )}
-        </CardRows>
       </GlowCard>
+
+      {/* What to know before it goes, and what went wrong sending it: a banner each */}
+      <Banners>
+        {payRequest && <PayRequestRows request={payRequest} />}
+        {!quote.sufficient && (
+          <CardRow
+            tone="critical"
+            icon={OctagonAlert}
+            title={t("wallet.review.insufficientTitle")}
+            desc={t("wallet.err.insufficient")}
+          />
+        )}
+        {dear && (
+          <CardRow
+            tone="warn"
+            icon={TriangleAlert}
+            title={t("wallet.review.dearTitle")}
+            desc={t("wallet.review.dear", { price: formatGwei(quote.suggestedPriceWei) })}
+          />
+        )}
+        {quote.toContract && (
+          <CardRow
+            tone="warn"
+            icon={TriangleAlert}
+            title={t("wallet.review.toContractTitle")}
+            desc={t("wallet.review.toContract")}
+          />
+        )}
+        {quote.toSelf && (
+          <CardRow tone="info" icon={Info} title={t("wallet.review.toSelfTitle")} desc={t("wallet.review.toSelf")} />
+        )}
+        {/* The device it signs on: how it stands until it's ready, then what to check on it */}
+        {hardware && !busy && <HardwareReady kind={hardware} active flat />}
+        {hardware && busy && (
+          <CardRow
+            tone="info"
+            icon={Usb}
+            title={t("hardware.confirm.title", { device: DEVICE_NAME[hardware] })}
+            desc={t("hardware.confirm.tx", { device: DEVICE_NAME[hardware] })}
+          />
+        )}
+        {error && (
+          <CardRow
+            tone="critical"
+            icon={OctagonAlert}
+            title={watchOnly ? t("wallet.review.requestFailed") : t("wallet.review.sendFailed")}
+            desc={error}
+          />
+        )}
+      </Banners>
 
       <Rows as="dl">
         <Property label={t("wallet.send.from")}>
@@ -982,6 +1118,12 @@ function Review({
         <Property label={t("wallet.review.total")}>
           <span className="font-semibold text-foreground">{formatUnits(quote.totalWei, LAX_DECIMALS)} LAX</span>
         </Property>
+        {/* What the account holds once it's gone */}
+        {quote.sufficient && (
+          <Property label={t("wallet.review.left")}>
+            {formatUnits((BigInt(quote.balanceWei) - BigInt(quote.totalWei)).toString(), LAX_DECIMALS)} LAX
+          </Property>
+        )}
       </Rows>
       <TechnicalDetails>
         <Rows as="dl">
@@ -1018,19 +1160,28 @@ function Review({
           </Panel>
         )}
         <div className="flex justify-center gap-3">
-          <button type="button" className="btn btn-secondary btn-lg min-w-36" onClick={onBack} disabled={busy}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-lg min-w-36 rounded-full"
+            onClick={onBack}
+            disabled={busy}
+          >
             <ArrowLeft className="size-4" />
             {t("common.back")}
           </button>
           {watchOnly ? (
-            <button type="submit" className="btn btn-primary btn-lg min-w-56" disabled={busy || !quote.sufficient}>
+            <button
+              type="submit"
+              className="btn btn-primary btn-lg min-w-56 rounded-full"
+              disabled={busy || !quote.sufficient}
+            >
               {busy ? <Loader2 className="size-4 animate-spin" /> : <QrCode className="size-4" />}
               {t("offline.send.cta")}
             </button>
           ) : (
             <button
               type="submit"
-              className="btn btn-primary btn-lg min-w-56"
+              className="btn btn-primary btn-lg min-w-56 rounded-full"
               disabled={busy || !quote.sufficient}
               autoFocus
             >
@@ -1146,10 +1297,161 @@ export function SentLayout({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1, transition: { ...SPRING, delay: 0.35 } }}
       >
-        <button type="button" className="btn btn-primary btn-lg min-w-36" onClick={() => navigate("/")}>
+        <button type="button" className="btn btn-primary btn-lg min-w-36 rounded-full" onClick={() => navigate("/")}>
           {t("wallet.sent.done")}
         </button>
       </motion.div>
+    </div>
+  );
+}
+
+/** Repricing is a summary figure being priced again: dimmed, not taken away. */
+function Repricing({ on, children }: { on: boolean; children: ReactNode }) {
+  return <span className={`transition-opacity duration-200 ${on ? "opacity-50" : ""}`}>{children}</span>;
+}
+
+/** The recipient's row and field crossing over one another. */
+const SWAP = {
+  initial: { opacity: 0, y: 4 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -4, transition: { duration: 0.12 } },
+  transition: { type: "spring", bounce: 0, visualDuration: 0.3 },
+} as const;
+
+/** How many people the quick recipients offer. */
+const QUICK = 6;
+
+/**
+ * QuickRecipients are who the account is likely paying, as a phone's share
+ * sheet offers people: those it last sent to, then the contacts, each its
+ * avatar and name, one click to fill the recipient; the one filled ringed.
+ * The field under them takes anyone else. Nothing while there's no one.
+ */
+function QuickRecipients({
+  from,
+  view,
+  value,
+  onPick,
+  onOther,
+}: {
+  from: string;
+  view: AddressView | null;
+  value: string;
+  onPick: (address: string) => void;
+  /** Anyone else: the field, emptied. */
+  onOther: () => void;
+}) {
+  const t = useT();
+  const { info } = useWallet();
+  const { contacts, byAddress } = useContacts();
+  const people = useMemo(() => {
+    const out: string[] = [];
+    const add = (a: string) => {
+      if (a && !sameAddress(a, from) && !out.some((x) => sameAddress(x, a))) out.push(a);
+    };
+    for (const tx of view?.transactions ?? []) {
+      const a = toActivity(tx, from, false);
+      if (a.kind === "out" && !a.failed && !a.cancel) add(a.other);
+    }
+    for (const c of contacts ?? []) add(c.address);
+    return out.slice(0, QUICK);
+  }, [view, from, contacts]);
+  // While another account's history is read, the row stays as it was rather than collapsing and coming back
+  const last = useRef<string[]>([]);
+  if (view) last.current = people;
+  const shown = view ? people : last.current;
+  if (shown.length === 0) return null;
+  const accounts = info?.accounts ?? [];
+  const name = (a: string) => {
+    const own = accounts.find((x) => sameAddress(x.address, a));
+    return own ? accountLabel(own, accounts, t) : (byAddress(a)?.name ?? shortHex(a, 4, 3));
+  };
+  return (
+    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pt-1 pb-0.5">
+      {shown.map((a) => {
+        const on = sameAddress(a, value);
+        return (
+          <motion.button
+            key={a}
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            onClick={() => onPick(a)}
+            aria-pressed={on}
+            className="flex w-16 shrink-0 flex-col items-center gap-1.5 text-xs"
+          >
+            <span
+              className={`rounded-full p-0.5 transition-shadow duration-200 ${
+                on ? "shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--app-brand)]" : ""
+              }`}
+            >
+              <AddressAvatar address={a} size={40} />
+            </span>
+            <span
+              className={`w-full truncate text-center ${on ? "font-medium text-foreground" : "text-muted-foreground"}`}
+            >
+              {name(a)}
+            </span>
+          </motion.button>
+        );
+      })}
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.94 }}
+        onClick={onOther}
+        className="flex w-16 shrink-0 flex-col items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        <span className="p-0.5">
+          <span className="grid size-10 place-items-center rounded-full border-[1.5px] border-dashed border-border-strong">
+            <Plus className="size-4" />
+          </span>
+        </span>
+        <span className="w-full truncate text-center">{t("wallet.send.other")}</span>
+      </motion.button>
+    </div>
+  );
+}
+
+/**
+ * PickedRecipient is the recipient once one's picked or typed, as a row:
+ * its avatar (marked when the wallet knows it: a contact or one of its
+ * accounts), its name over its whole address grouped, or the address over
+ * what's known of it; Change empties it for another.
+ */
+function PickedRecipient({ address, onChange }: { address: string; onChange: () => void }) {
+  const t = useT();
+  const { info } = useWallet();
+  const { byAddress } = useContacts();
+  const accounts = info?.accounts ?? [];
+  const own = accounts.find((x) => sameAddress(x.address, address));
+  const name = own ? accountLabel(own, accounts, t) : byAddress(address)?.name;
+  return (
+    <div className="flex items-center gap-3.5 px-4 py-3">
+      <span className="relative shrink-0">
+        <AddressAvatar address={address} size={36} />
+        {name && (
+          <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-good text-white ring-2 ring-surface">
+            <Check className="size-2.5" strokeWidth={3.5} />
+          </span>
+        )}
+      </span>
+      <div className="@container min-w-0 flex-1">
+        {name ? (
+          <>
+            <div className="truncate font-semibold">{name}</div>
+            <GroupedAddress address={address} className="block truncate text-sm text-muted-foreground" />
+          </>
+        ) : (
+          <>
+            <GroupedAddress address={address} className="block truncate text-[15px]" />
+            <div className="truncate text-sm text-muted-foreground">
+              <RecipientHint address={address} />
+            </div>
+          </>
+        )}
+      </div>
+      <button type="button" className="btn btn-tinted btn-sm shrink-0 rounded-full" onClick={onChange}>
+        {t("wallet.send.change")}
+      </button>
     </div>
   );
 }

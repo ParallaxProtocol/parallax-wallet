@@ -24,6 +24,7 @@ export function AccountSelect({
   balanceWei,
   noBalance,
   only,
+  compact,
 }: {
   id?: string;
   /** The accounts it offers, where not every one can do what the page does. */
@@ -32,6 +33,12 @@ export function AccountSelect({
   balanceWei?: string;
   /** Leave balances out: where there is no chain to read them from (an offline signer). */
   noBalance?: boolean;
+  /**
+   * A capsule as tall as a summary row's value, rather than a field's well:
+   * set to a width the name and balance fit (the name's space is a
+   * container's, which takes no width from its text).
+   */
+  compact?: boolean;
 }) {
   const t = useT();
   const listId = useId();
@@ -105,7 +112,9 @@ export function AccountSelect({
         aria-expanded={several ? open : undefined}
         aria-controls={several && open ? listId : undefined}
         // A field's well, as tall as the Send page's To field (h-11); lit as a focused field while open
-        className={`input flex h-11 items-center gap-3 text-left ${several ? "" : "cursor-default"} ${
+        className={`input flex items-center text-left ${
+          compact ? "h-9 w-[22rem] max-w-full gap-2.5 rounded-full pr-3 pl-1.5" : "h-11 gap-3"
+        } ${several ? "" : "cursor-default"} ${
           open ? "border-brand-mark shadow-[var(--glass-shine),0_0_0_3px_var(--ring)]" : ""
         }`}
       >
@@ -113,7 +122,7 @@ export function AccountSelect({
           account={account}
           label={accountLabel(account, info.accounts, t)}
           balance={noBalance ? null : balanceOf(account)}
-          size={28}
+          size={compact ? 24 : 28}
           address={false}
         />
         {several && <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />}
