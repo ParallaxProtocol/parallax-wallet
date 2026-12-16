@@ -854,10 +854,11 @@ const fr: LocaleDict = {
     "Lisez tout le message et vérifiez que l’empreinte correspond à celle qu’affiche votre portefeuille en ligne. Chaque caractère affiché est exactement ce qui sera signé.",
   "message.offline.doneDesc": "Scannez ceci avec votre portefeuille en ligne. Il contient le message et sa signature.",
   "message.verify.scan": "Scanner ou ouvrir",
+  "message.verify.signedBy": "Signé par",
+  "message.verify.unknown": "Ni l'un de vos comptes, ni un contact.",
   "message.verify.scanTitle": "Scanner un message signé",
   "message.verify.scanDesc":
     "Présentez à la caméra le code QR d’un message signé, ou ouvrez son fichier, pour remplir les champs.",
-  "message.verify.known": "Il s’agit de {name}.",
   "message.verify.cta": "Vérifier",
   "message.verify.valid": "Signature valide",
   "message.verify.invalid": "Non signé par cette adresse",

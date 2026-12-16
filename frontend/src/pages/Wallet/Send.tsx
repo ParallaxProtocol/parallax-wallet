@@ -1417,7 +1417,16 @@ function QuickRecipients({
  * accounts), its name over its whole address grouped, or the address over
  * what's known of it; Change empties it for another.
  */
-function PickedRecipient({ address, onChange }: { address: string; onChange: () => void }) {
+export function PickedRecipient({
+  address,
+  onChange,
+  hint,
+}: {
+  address: string;
+  onChange: () => void;
+  /** What's said of an address the wallet doesn't know, if not Send's reminder to check it. */
+  hint?: ReactNode;
+}) {
   const t = useT();
   const { info } = useWallet();
   const { byAddress } = useContacts();
@@ -1443,9 +1452,7 @@ function PickedRecipient({ address, onChange }: { address: string; onChange: () 
         ) : (
           <>
             <GroupedAddress address={address} className="block truncate text-[15px]" />
-            <div className="truncate text-sm text-muted-foreground">
-              <RecipientHint address={address} />
-            </div>
+            <div className="truncate text-sm text-muted-foreground">{hint ?? <RecipientHint address={address} />}</div>
           </>
         )}
       </div>

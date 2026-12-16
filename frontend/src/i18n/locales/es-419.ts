@@ -850,10 +850,11 @@ const es: LocaleDict = {
     "Lee el mensaje completo y comprueba que la huella coincida con la que muestra tu billetera en línea. Cada carácter que ves es lo que se firmará.",
   "message.offline.doneDesc": "Escanéalo con tu billetera en línea. Contiene el mensaje y su firma.",
   "message.verify.scan": "Escanear o abrir",
+  "message.verify.signedBy": "Firmado por",
+  "message.verify.unknown": "No es una de tus cuentas ni un contacto.",
   "message.verify.scanTitle": "Escanea un mensaje firmado",
   "message.verify.scanDesc":
     "Acerca a la cámara el código QR de un mensaje firmado, o abre su archivo, para completar los campos.",
-  "message.verify.known": "Es {name}.",
   "message.verify.cta": "Verificar",
   "message.verify.valid": "Firma válida",
   "message.verify.invalid": "No lo firmó esta dirección",

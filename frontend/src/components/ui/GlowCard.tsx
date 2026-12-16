@@ -19,7 +19,7 @@ export function GlowCard({
   children,
   ...rest
 }: {
-  tone?: "warn" | "dormant" | null;
+  tone?: "warn" | "critical" | "dormant" | null;
   glowAt?: "left" | "right";
   wash?: boolean;
   className?: string;
@@ -28,9 +28,11 @@ export function GlowCard({
   const glow =
     tone === "warn"
       ? "radial-gradient(closest-side, color-mix(in oklab, var(--warn) 20%, transparent), transparent)"
-      : tone === "dormant"
-        ? "radial-gradient(closest-side, color-mix(in oklab, var(--muted-foreground) 10%, transparent), transparent)"
-        : "radial-gradient(closest-side, color-mix(in oklab, var(--app-brand-mark) 22%, transparent), color-mix(in oklab, #5b5bf0 8%, transparent) 55%, transparent)";
+      : tone === "critical"
+        ? "radial-gradient(closest-side, color-mix(in oklab, var(--critical) 20%, transparent), transparent)"
+        : tone === "dormant"
+          ? "radial-gradient(closest-side, color-mix(in oklab, var(--muted-foreground) 10%, transparent), transparent)"
+          : "radial-gradient(closest-side, color-mix(in oklab, var(--app-brand-mark) 22%, transparent), color-mix(in oklab, #5b5bf0 8%, transparent) 55%, transparent)";
   return (
     <motion.section
       className={`glass glow-card relative overflow-hidden p-6 ${tone === "dormant" ? "outline-1 -outline-offset-1 outline-border-strong outline-dashed" : ""} ${className}`}

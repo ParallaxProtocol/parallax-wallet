@@ -851,10 +851,11 @@ const ptBR: LocaleDict = {
     "Leia a mensagem inteira e confira se a impressão digital é a mesma que sua carteira online mostra. Cada caractere exibido é exatamente o que será assinado.",
   "message.offline.doneDesc": "Escaneie isto com sua carteira online. Contém a mensagem e a assinatura dela.",
   "message.verify.scan": "Escanear ou abrir",
+  "message.verify.signedBy": "Assinado por",
+  "message.verify.unknown": "Não é uma das suas contas nem um contato.",
   "message.verify.scanTitle": "Escanear uma mensagem assinada",
   "message.verify.scanDesc":
     "Aponte para a câmera o QR code de uma mensagem assinada, ou abra o arquivo dela, para preencher os campos.",
-  "message.verify.known": "Este é {name}.",
   "message.verify.cta": "Verificar",
   "message.verify.valid": "Assinatura válida",
   "message.verify.invalid": "Não foi assinada por este endereço",

@@ -858,10 +858,11 @@ export const en = {
     "Read the whole message and check the fingerprint matches the one your online wallet shows. Every character shown is what will be signed.",
   "message.offline.doneDesc": "Scan this with your online wallet. It holds the message and its signature.",
   "message.verify.scan": "Scan or open",
+  "message.verify.signedBy": "Signed by",
+  "message.verify.unknown": "Not one of your accounts or contacts.",
   "message.verify.scanTitle": "Scan a signed message",
   "message.verify.scanDesc":
     "Hold a signed message's QR code up to the camera, or open its file, to fill in the fields.",
-  "message.verify.known": "This is {name}.",
   "message.verify.cta": "Verify",
   "message.verify.valid": "Valid signature",
   "message.verify.invalid": "Not signed by this address",

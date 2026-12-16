@@ -868,10 +868,11 @@ const de: LocaleDict = {
     "Lesen Sie die gesamte Nachricht und prüfen Sie, ob der Fingerabdruck mit dem Ihrer Online-Wallet übereinstimmt. Jedes angezeigte Zeichen wird signiert.",
   "message.offline.doneDesc": "Scannen Sie dies mit Ihrer Online-Wallet. Es enthält die Nachricht und ihre Signatur.",
   "message.verify.scan": "Scannen oder öffnen",
+  "message.verify.signedBy": "Signiert von",
+  "message.verify.unknown": "Weder eines deiner Konten noch ein Kontakt.",
   "message.verify.scanTitle": "Signierte Nachricht scannen",
   "message.verify.scanDesc":
     "Halten Sie den QR-Code einer signierten Nachricht vor die Kamera oder öffnen Sie ihre Datei, um die Felder auszufüllen.",
-  "message.verify.known": "Das ist {name}.",
   "message.verify.cta": "Verifizieren",
   "message.verify.valid": "Gültige Signatur",
   "message.verify.invalid": "Nicht von dieser Adresse signiert",

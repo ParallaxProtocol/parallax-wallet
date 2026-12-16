@@ -182,7 +182,7 @@ export function StatusTile({
         style={{
           boxShadow: `inset 0 1px 0 rgb(255 255 255 / 25%), 0 1px 2px rgb(0 0 0 / 25%), 0 4px 14px -4px color-mix(in oklab, ${look.color}, transparent 40%)`,
         }}
-        initial={arrive && LANDED.has(status) ? { scale: 0.6, backgroundColor: look.color } : false}
+        initial={arrive ? { scale: 0.6, backgroundColor: look.color } : false}
         animate={{
           backgroundColor: look.color,
           scale: ring ? 0.86 : arrived && LANDED.has(status) ? [0.6, 1.08, 1] : 1,

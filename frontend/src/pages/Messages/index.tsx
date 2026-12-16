@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
-  ArrowRight,
   Check,
   Copy,
   FileCheck,
@@ -14,7 +13,6 @@ import {
   QrCode,
   ScanLine,
   Usb,
-  X,
 } from "lucide-react";
 import { api, MessageCheck, MessageRequest, SignedMessage, walletError } from "../../lib/api";
 import { DEVICE_NAME, HardwareReady } from "../../components/hardware/Device";
@@ -30,13 +28,22 @@ import { GlowCard } from "../../components/ui/GlowCard";
 import { Panel, Property, Rows } from "../../components/ui/Panel";
 import { CopyButton, Notice } from "../../components/ui/bits";
 import { AddressAvatar } from "../../components/ui/AddressAvatar";
-import { Banners, CardRow, CardRows } from "../../components/ui/CardRow";
+import { Banners, CardRow } from "../../components/ui/CardRow";
 import { StatusTile } from "../../components/ui/StatusTile";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { ScanCard } from "../../components/offline/QRScanner";
 import { DocCard } from "../../components/offline/parts";
-import { Address, DrawnCheck, Field } from "../Wallet/common";
 import { AccountSelect } from "../Wallet/AccountSelect";
+import { PickedRecipient, RecipientInput } from "../Wallet/Send";
+import { GroupedAddress } from "../../components/ui/AccountParts";
+
+/** The signer's row and field crossing over one another, as Send's recipient's. */
+const SWAP = {
+  initial: { opacity: 0, y: 4 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -4, transition: { duration: 0.12 } },
+  transition: { type: "spring", bounce: 0, visualDuration: 0.3 },
+} as const;
 import { Steps } from "../Wallet/flow";
 
 /** Messages are at most this many bytes, as the backend takes them (message.go). */
@@ -446,6 +453,8 @@ export function VerifyMessagePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [check, setCheck] = useState<(MessageCheck & { address: string; message: string }) | null>(null);
+  const addressId = useId();
+  const signatureId = useId();
 
   const name = (a: string) => {
     const accounts = info?.accounts ?? [];
@@ -471,10 +480,23 @@ export function VerifyMessagePage() {
   };
 
   const step = check ? "result" : scanning ? "scan" : "form";
-  const known = isAddress(addr) ? name(addr) : null;
   const swap = useStepSwap(step);
   return (
     <div className={`flex flex-col gap-6 p-5 ${PAGE_WIDE}`}>
+      {/* On the form, the way to fill all three from a code or a file */}
+      {step === "form" && (
+        <ToolbarAccessory>
+          <motion.button
+            type="button"
+            onClick={() => setScanning(true)}
+            whileTap={{ scale: 0.96 }}
+            className="no-drag glass flex h-9 items-center gap-1.5 rounded-full px-3.5 font-medium text-foreground/80 transition-colors hover:text-foreground"
+          >
+            <ScanLine className="size-4" />
+            {t("message.verify.scan")}
+          </motion.button>
+        </ToolbarAccessory>
+      )}
       <AnimatePresence mode="wait">
         <motion.div key={step} {...swap} className="flex flex-col gap-5">
           {check ? (
@@ -515,66 +537,74 @@ export function VerifyMessagePage() {
                 verify();
               }}
             >
-              {/* The message, as the page's subject */}
-              <GlowCard {...stagger}>
+              {/* The message, as the page's subject, typed straight onto its card */}
+              <GlowCard {...stagger} wash>
                 <MessageInput value={message} onChange={setMessage} autoFocus />
-                <CardRows className="mt-5">
-                  {error && (
-                    <CardRow tone="critical" icon={OctagonAlert} title={t("message.verifyFailed")} desc={error} />
-                  )}
-                </CardRows>
               </GlowCard>
+              <Banners>
+                {error && (
+                  <CardRow tone="critical" icon={OctagonAlert} title={t("message.verifyFailed")} desc={error} />
+                )}
+              </Banners>
 
-              {/* Who is said to have signed it, and the signature */}
-              <Panel className="flex flex-col divide-y divide-border">
-                <div className="p-4">
-                  <Field
-                    label={t("message.share.address")}
-                    error={addr && !isAddress(addr) ? t("message.err.address") : null}
-                    hint={known ? t("message.verify.known", { name: known }) : undefined}
-                  >
-                    {(id) => (
-                      <div className="flex items-center gap-2.5">
-                        {isAddress(addr) && <AddressAvatar address={addr} size={28} />}
-                        <input
-                          id={id}
-                          className="input h-11 flex-1 font-mono"
-                          value={address}
-                          placeholder="0x…"
-                          onChange={(e) => setAddress(e.target.value)}
-                          spellCheck={false}
-                          autoComplete="off"
+              {/* Who is said to have signed it: picked as Send's recipient is, a row once it's an address */}
+              <section className="flex flex-col gap-2">
+                <h3 className="px-1 text-sm font-medium text-muted-foreground">{t("message.verify.signedBy")}</h3>
+                <Panel className="overflow-hidden">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {isAddress(addr) ? (
+                      <motion.div key="picked" {...SWAP}>
+                        <PickedRecipient
+                          address={addr}
+                          onChange={() => setAddress("")}
+                          hint={t("message.verify.unknown")}
                         />
-                      </div>
+                      </motion.div>
+                    ) : (
+                      <motion.div key="field" {...SWAP} className="p-3">
+                        <RecipientInput
+                          id={addressId}
+                          value={address}
+                          onChange={setAddress}
+                          from=""
+                          view={null}
+                          autoFocus={false}
+                          placeholder="0x…"
+                        />
+                      </motion.div>
                     )}
-                  </Field>
-                </div>
-                <div className="p-4">
-                  <Field label={t("message.share.signature")}>
-                    {(id) => (
-                      <input
-                        id={id}
-                        className="input h-11 font-mono"
-                        value={signature}
-                        placeholder="0x…"
-                        onChange={(e) => setSignature(e.target.value)}
-                        spellCheck={false}
-                        autoComplete="off"
-                      />
-                    )}
-                  </Field>
-                </div>
-              </Panel>
+                  </AnimatePresence>
+                </Panel>
+                {addr && !isAddress(addr) && /^0x[0-9a-f]*$/i.test(addr) && (
+                  <p className="px-1 text-sm text-critical-ink" role="alert">
+                    {t("message.err.address")}
+                  </p>
+                )}
+              </section>
 
-              <div className="flex justify-center gap-3">
-                <button type="button" className="btn btn-secondary btn-lg min-w-36" onClick={() => setScanning(true)}>
-                  <ScanLine className="size-4" />
-                  {t("message.verify.scan")}
-                </button>
-                <button type="submit" className="btn btn-primary btn-lg min-w-64" disabled={!ready}>
+              {/* The signature, whole, wrapping as it's long */}
+              <section className="flex flex-col gap-2">
+                <label htmlFor={signatureId} className="px-1 text-sm font-medium text-muted-foreground">
+                  {t("message.share.signature")}
+                </label>
+                <Panel className="p-3">
+                  <textarea
+                    id={signatureId}
+                    className="w-full resize-none bg-transparent px-1 font-mono text-sm break-all outline-none placeholder:text-faint"
+                    rows={3}
+                    value={signature}
+                    placeholder="0x…"
+                    onChange={(e) => setSignature(e.target.value)}
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                </Panel>
+              </section>
+
+              <div className="flex justify-center">
+                <button type="submit" className="btn btn-primary btn-lg min-w-64 rounded-full" disabled={!ready}>
                   {busy ? <Loader2 className="size-4 animate-spin" /> : <FileCheck className="size-4" />}
                   {t("message.verify.cta")}
-                  {!busy && <ArrowRight className="size-4" />}
                 </button>
               </div>
             </form>
@@ -586,8 +616,10 @@ export function VerifyMessagePage() {
 }
 
 /**
- * VerifyResult answers, as Send's review shows a recipient: who signed it,
- * large, by name when this wallet knows them, the address under it.
+ * VerifyResult answers on the form's card: its tile popping in, green for a
+ * signature by that address, red for one that isn't (the card lit red),
+ * then who signed it, as a chip: by name where this wallet knows them, the
+ * address beside it; then the message, and Back and Verify another.
  */
 function VerifyResult({
   check,
@@ -604,28 +636,15 @@ function VerifyResult({
   const who = check.valid ? check.address : check.recovered;
   return (
     <>
-      <GlowCard>
-        <div className="flex flex-col items-center gap-5 py-2 text-center">
-          {check.valid ? (
-            <span className="scale-125">
-              <DrawnCheck />
-            </span>
-          ) : (
-            // The valid check's counterpart: a solid red disc, its cross springing in as the check draws
-            <span className="scale-125">
-              <motion.span
-                className="grid size-8 place-items-center rounded-full bg-critical text-white shadow-[0_0_20px_-4px_var(--critical)]"
-                initial={{ scale: 0.5, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: "spring", bounce: 0.35, visualDuration: 0.45 }}
-                aria-hidden
-              >
-                <X className="size-[18px]" strokeWidth={3} />
-              </motion.span>
-            </span>
-          )}
-          <div className="flex flex-col items-center gap-1.5">
-            <h2 className="text-3xl font-semibold tracking-tight">
+      <GlowCard wash={check.valid} tone={check.valid ? null : "critical"}>
+        <div className="flex flex-col items-center gap-3 py-3 text-center">
+          <StatusTile status={check.valid ? "paid" : "declined"} arrive className="scale-125" />
+          <motion.div
+            className="flex flex-col items-center gap-1.5"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0, transition: { type: "spring", bounce: 0, visualDuration: 0.4, delay: 0.15 } }}
+          >
+            <h2 className="text-2xl font-semibold tracking-tight">
               {check.valid ? t("message.verify.valid") : t("message.verify.invalid")}
             </h2>
             <p className="max-w-md text-muted-foreground">
@@ -633,34 +652,43 @@ function VerifyResult({
                 ? t("message.verify.validLead")
                 : t("message.verify.invalidLead", { address: shortHex(check.address, 8, 6) })}
             </p>
-          </div>
-          <span className="flex items-center gap-3.5 rounded-2xl bg-muted px-5 py-3.5">
-            <AddressAvatar address={who} size={40} />
+          </motion.div>
+          {/* Who signed it, as a chip: the name where it's known, the address beside it */}
+          <motion.span
+            className="mt-1 flex max-w-full items-center gap-2.5 rounded-full bg-muted py-1.5 pr-4 pl-1.5"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              transition: { type: "spring", bounce: 0.2, visualDuration: 0.4, delay: 0.25 },
+            }}
+          >
+            <AddressAvatar address={who} size={32} />
             {signerName ? (
-              <span className="flex min-w-0 flex-col items-start">
-                <span className="max-w-full truncate text-2xl font-semibold tracking-tight">{signerName}</span>
-                <span className="selectable font-mono text-sm text-muted-foreground">{shortHex(who, 10, 8)}</span>
+              <span className="flex min-w-0 items-baseline gap-2">
+                <span className="truncate font-semibold">{signerName}</span>
+                <Tooltip content={who} mono>
+                  <span className="font-mono text-xs text-muted-foreground">{shortHex(who, 6, 4)}</span>
+                </Tooltip>
               </span>
             ) : (
-              <Address value={who} className="text-left text-[15px] leading-relaxed" />
+              <GroupedAddress address={who} className="selectable truncate text-sm" />
             )}
-          </span>
+          </motion.span>
         </div>
       </GlowCard>
       <Rows as="dl">
         <div className="flex flex-col gap-1.5 px-5 py-3">
           <dt>{t("message.share.message")}</dt>
-          <dd className="selectable rounded-xl bg-muted/60 p-3 break-words whitespace-pre-wrap text-muted-foreground">
-            {check.message}
-          </dd>
+          <dd className="selectable break-words whitespace-pre-wrap text-foreground">{check.message}</dd>
         </div>
       </Rows>
       <div className="flex justify-center gap-3">
-        <button type="button" className="btn btn-secondary btn-lg min-w-36" onClick={onBack}>
+        <button type="button" className="btn btn-flat btn-lg min-w-36 rounded-full px-5" onClick={onBack}>
           <ArrowLeft className="size-4" />
           {t("common.back")}
         </button>
-        <button type="button" className="btn btn-primary btn-lg min-w-64" onClick={onAgain}>
+        <button type="button" className="btn btn-primary btn-lg min-w-56 rounded-full px-5" onClick={onAgain}>
           {t("message.verify.another")}
         </button>
       </div>
